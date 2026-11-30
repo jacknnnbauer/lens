@@ -106,8 +106,9 @@ h2 { font-size: clamp(26px, 3vw, 36px); line-height: 1.3; margin: 0 0 14px; }
 .tile p { margin: 0; color: var(--muted); font-size: 14.5px; flex: 1; }
 
 /* 主题条：横向滑动 */
-.themes { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 24px 14px; margin-inline: -24px; }
-.themes figure { flex: 0 0 min(340px, 78vw); margin: 0; scroll-snap-align: start; }
+/* 主题：平铺成网格，一眼看全（不用左右滑） */
+.themes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 16px; padding-top: 4px; }
+.themes figure { margin: 0; }
 .themes img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--rule); box-shadow: var(--shadow); }
 .themes figcaption { font-size: 13.5px; margin-top: 8px; }
 .themes figcaption b { font-weight: 700; margin-right: 6px; }
@@ -192,6 +193,7 @@ footer { padding-block: 36px 48px; color: var(--muted); font-size: 13.5px; borde
 footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; }
 footer a { color: var(--muted); }
 
+@media (max-width: 1100px) { .themes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 900px) {
   .split, .feat-head, .split.wide-tall { grid-template-columns: 1fr; gap: 24px; }
   .split.wide-tall .shot:last-child { max-width: 420px; justify-self: center; }
@@ -207,7 +209,8 @@ footer a { color: var(--muted); }
 }
 @media (max-width: 600px) {
   .wrap { padding-inline: 16px; }
-  .themes { padding-inline: 16px; margin-inline: -16px; }
+  .themes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+  .themes figcaption span { display: block; }
   .site-head .wrap { gap: 14px; }
   .site-nav { gap: 14px; font-size: 14px; }
   .brand span { display: none; }

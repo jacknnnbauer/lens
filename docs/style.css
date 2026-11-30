@@ -96,6 +96,8 @@ h2 { font-size: clamp(26px, 3vw, 36px); line-height: 1.3; margin: 0 0 14px; }
 .feat p.lede { grid-column: 1; color: var(--muted); margin: 6px 0 0; max-width: 40em; }
 .feat .more { grid-column: 2; grid-row: 1 / span 3; align-self: end; font-size: 16px; }
 .split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; }
+/* 横图 + 竖图（查词页 + 小窗）：按宽高比分栏，两张一样高 */
+.split.wide-tall { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 32px; }
 
 /* 小功能格 */
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
@@ -191,7 +193,8 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: s
 footer a { color: var(--muted); }
 
 @media (max-width: 900px) {
-  .split, .feat-head { grid-template-columns: 1fr; gap: 24px; }
+  .split, .feat-head, .split.wide-tall { grid-template-columns: 1fr; gap: 24px; }
+  .split.wide-tall .shot:last-child { max-width: 420px; justify-self: center; }
   .feat .more { grid-column: 1; grid-row: auto; }
   .grid { grid-template-columns: 1fr 1fr; }
   .index { grid-template-columns: 1fr 1fr; }

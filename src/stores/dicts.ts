@@ -1,7 +1,8 @@
 // 词典库：列表、导入进度、删除。
 
 import { create } from "zustand";
-import { importDicts, listDicts, listProfiles, onIndexProgress, removeDict, renameDict, reorderDicts, setProfileDict, relinkDict, reindexDict } from "../ipc/dicts";
+import { createProfile, deleteProfile, importDicts, listDicts, listProfiles, onIndexProgress, removeDict, renameDict, renameProfile, reorderDicts, reorderProfiles, setProfileDict, relinkDict, reindexDict } from "../ipc/dicts";
+import { useSettings } from "./settings";
 import { useLookup } from "./lookup";
 import type { DictInfo, IndexProgress, ProfileInfo } from "../ipc/types";
 
@@ -21,6 +22,12 @@ interface DictsState {
   relink: (id: string, path: string) => Promise<void>;
   /** 重建索引（自动重建失败时手动再试） */
   reindex: (id: string) => Promise<void>;
+  /** 新建场景配置组，返回新组的 id（失败时 null，错误写进 error） */
+  createProfile: (name: string) => Promise<string | null>;
+  renameProfile: (id: string, name: string) => Promise<void>;
+  setProfileOrder: (ids: string[]) => Promise<void>;
+  /** 删除配置组：删的是当前组时后端已切到第一个组，这里重读设置并重查 */
+  deleteProfile: (id: string) => Promise<void>;
   /** 上移（-1）/ 下移（+1） */
   move: (id: string, dir: -1 | 1) => Promise<void>;
   /** 按新顺序排列（拖动把手）；当前查询随即按新顺序重查 */
@@ -135,6 +142,54 @@ export const useDicts = create<DictsState>((set, get) => ({
     try {
       await removeDict(id);
       await get().refresh();
+    } catch (e) {
+      set({ error: String(e) });
+    }
+  },
+
+  createProfile: async (name) => {
+    try {
+      set({ error: null });
+      const p = await createProfile(name);
+      await get().refresh();
+      return p.id;
+    } catch (e) {
+      set({ error: String(e) });
+      return null;
+    }
+  },
+
+  renameProfile: async (id, name) => {
+    const n = name.trim();
+    if (!n) return;
+    set((s) => ({ profiles: s.profiles.map((p) => (p.id === id ? { ...p, name: n } : p)), error: null }));
+    try {
+      await renameProfile(id, n);
+    } catch (e) {
+      set({ error: String(e) });
+    }
+    await get().refresh();
+  },
+
+  setProfileOrder: async (ids) => {
+    const byId = new Map(get().profiles.map((p) => [p.id, p]));
+    set({ profiles: ids.flatMap((x) => byId.get(x) ?? []) });
+    try {
+      await reorderProfiles(ids);
+    } catch (e) {
+      set({ error: String(e) });
+    }
+    await get().refresh();
+  },
+
+  deleteProfile: async (id) => {
+    const wasActive = useSettings.getState().settings?.activeProfile === id;
+    try {
+      set({ error: null });
+      await deleteProfile(id);
+      await useSettings.getState().load();
+      await get().refresh();
+      if (wasActive) await useLookup.getState().rerun();
     } catch (e) {
       set({ error: String(e) });
     }

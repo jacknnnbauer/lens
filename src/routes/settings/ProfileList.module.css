@@ -1,0 +1,154 @@
+.wrap {
+  margin: 4px 0 16px;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 12px 4px 8px;
+}
+
+.item + .item {
+  border-top: 1px solid var(--line);
+}
+
+.grip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--faint);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.grip:active {
+  cursor: grabbing;
+}
+
+.item[data-dragging] {
+  opacity: 0.45;
+}
+
+.item[data-drop-before]::before,
+.item[data-drop-after]::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+.item[data-drop-before]::before {
+  top: -1px;
+}
+
+.item[data-drop-after]::after {
+  bottom: -1px;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: default;
+}
+
+.current {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.nameInput {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg);
+  font: inherit;
+  color: var(--text);
+}
+
+.meta {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
+.acts {
+  display: flex;
+  gap: 6px;
+}
+
+.ghost,
+.danger {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.ghost:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.danger {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.add {
+  margin-top: 8px;
+  padding: 6px 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.add:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}

@@ -1,4 +1,4 @@
-// 左侧导航：页面入口、场景配置组（Ctrl+1/2/3）、本次会话最近查询。
+// 左侧导航：页面入口、场景配置组（Ctrl+1…9）、本次会话最近查询。
 
 import { useDicts } from "../stores/dicts";
 import { useLookup } from "../stores/lookup";

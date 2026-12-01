@@ -33,7 +33,7 @@ export function StatusBar({ capture }: { capture: CaptureStatus | null }) {
         </span>
       )}
       <span className={styles.keys}>
-        {tr("{k} 搜索 {s} 收藏 {b} 生词本 {h} 历史 Ctrl+1/2/3 配置组", { k: kSearch, s: kSave, b: kBook, h: kHist })}
+        {tr("{k} 搜索 {s} 收藏 {b} 生词本 {h} 历史 Ctrl+1…9 配置组", { k: kSearch, s: kSave, b: kBook, h: kHist })}
       </span>
     </footer>
   );

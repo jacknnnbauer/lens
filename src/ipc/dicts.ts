@@ -18,6 +18,25 @@ export function relinkDict(id: string, path: string): Promise<void> {
   return invoke("relink_dict", { id, path });
 }
 
+/** 新建场景配置组（排在最后，一部词典都不勾） */
+export function createProfile(name: string): Promise<ProfileInfo> {
+  return invoke<ProfileInfo>("create_profile", { name });
+}
+
+export function renameProfile(id: string, name: string): Promise<void> {
+  return invoke("rename_profile", { id, name });
+}
+
+/** 调整配置组先后（左侧栏顺序、Ctrl+1…9） */
+export function reorderProfiles(ids: string[]): Promise<void> {
+  return invoke("reorder_profiles", { ids });
+}
+
+/** 删除配置组，词典不动；删的是当前组时后端切到第一个组 */
+export function deleteProfile(id: string): Promise<void> {
+  return invoke("delete_profile", { id });
+}
+
 /** 后台重建这部词典的索引（文件换过），立即返回；进度见 onIndexProgress */
 export function reindexDict(id: string): Promise<void> {
   return invoke("reindex_dict", { id });

@@ -240,6 +240,72 @@ pub fn delete(conn: &Connection, id: &str) -> Result<bool> {
     Ok(conn.execute("DELETE FROM dict WHERE id = ?1", params![id])? > 0)
 }
 
+/// 新建场景配置组：排在最后；一部词典都不勾（用户自己挑），词典顺序沿用共用的顺序。
+pub fn create_profile(conn: &Connection, id: &str, name: &str) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "INSERT INTO profile (id, name, sort) VALUES (?1, ?2, (SELECT COALESCE(MAX(sort) + 1, 0) FROM profile))",
+        params![id, name],
+    )?;
+    // 顺序是各组共用的：照第一个组抄（排序时 reorder 会写进每个组）
+    let first: Option<String> = tx.query_row("SELECT id FROM profile WHERE id <> ?1 ORDER BY sort LIMIT 1", params![id], |r| r.get(0)).optional()?;
+    match first {
+        Some(src) => tx.execute(
+            "INSERT INTO profile_dict (profile_id, dict_id, enabled, sort)
+             SELECT ?1, dict_id, 0, sort FROM profile_dict WHERE profile_id = ?2",
+            params![id, src],
+        )?,
+        None => tx.execute(
+            "INSERT INTO profile_dict (profile_id, dict_id, enabled, sort)
+             SELECT ?1, id, 0, ROW_NUMBER() OVER (ORDER BY created_at, rowid) - 1 FROM dict",
+            params![id],
+        )?,
+    };
+    tx.commit()?;
+    Ok(())
+}
+
+/// 改场景配置组的名称。返回是否真的改到了一行。
+pub fn rename_profile(conn: &Connection, id: &str, name: &str) -> Result<bool> {
+    Ok(conn.execute("UPDATE profile SET name = ?2 WHERE id = ?1", params![id, name])? > 0)
+}
+
+/// 按 `ids` 的先后排列场景配置组（Ctrl+1…9 跟着这个顺序）；不在 `ids` 里的排在后面。
+pub fn reorder_profiles(conn: &Connection, ids: &[String]) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    let mut order: Vec<String> = ids.to_vec();
+    for (id, _, _) in profiles(&tx)? {
+        if !order.contains(&id) {
+            order.push(id);
+        }
+    }
+    {
+        let mut stmt = tx.prepare("UPDATE profile SET sort = ?2 WHERE id = ?1")?;
+        for (i, id) in order.iter().enumerate() {
+            stmt.execute(params![id, i as i64])?;
+        }
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// 删除场景配置组（词典本身不动）。至少要留一个组。返回是否真的删掉了一行。
+pub fn delete_profile(conn: &Connection, id: &str) -> Result<bool> {
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM profile", [], |r| r.get(0))?;
+    let exists: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM profile WHERE id = ?1)", params![id], |r| r.get(0))?;
+    if !exists {
+        return Ok(false);
+    }
+    if count <= 1 {
+        return Err(Error::Other(crate::i18n::t("至少要留一个场景配置组", "Keep at least one profile").into()));
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM profile_dict WHERE profile_id = ?1", params![id])?;
+    tx.execute("DELETE FROM profile WHERE id = ?1", params![id])?;
+    tx.commit()?;
+    Ok(true)
+}
+
 /// 场景配置组及其启用的词典数。
 pub fn profiles(conn: &Connection) -> Result<Vec<(String, String, i64)>> {
     let mut stmt = conn.prepare(
@@ -270,6 +336,65 @@ mod tests {
             provider: None,
             options: None,
         }
+    }
+
+    fn ids(list: Vec<(String, String, i64)>) -> Vec<String> {
+        list.into_iter().map(|p| p.0).collect()
+    }
+
+    #[test]
+    fn new_profile_starts_empty_but_follows_the_shared_order() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        migrations::apply(&mut conn)?;
+        for (i, id) in ["a", "b", "c"].iter().enumerate() {
+            insert(&conn, &row(id, i as i64))?;
+        }
+        reorder(&conn, &["c".to_string(), "a".to_string()])?;
+        create_profile(&conn, "p-ja", "日语")?;
+        assert_eq!(ids(profiles(&conn)?), ["reading", "translate", "coding", "p-ja"]);
+        assert!(enabled_for_profile(&conn, "p-ja")?.is_empty());
+        assert_eq!(profile_order(&conn, "p-ja")?, ["c", "a", "b"]);
+        set_profile_enabled(&conn, "p-ja", "b", true)?;
+        assert_eq!(enabled_for_profile(&conn, "p-ja")?, ["b"]);
+        // 之后导入的词典也进新组（默认启用，和其他组一样）
+        insert(&conn, &row("d", 9))?;
+        assert_eq!(profile_order(&conn, "p-ja")?, ["c", "a", "b", "d"]);
+        Ok(())
+    }
+
+    #[test]
+    fn profiles_can_be_renamed_reordered_and_deleted() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        migrations::apply(&mut conn)?;
+        insert(&conn, &row("a", 0))?;
+        assert!(rename_profile(&conn, "coding", "德语")?);
+        assert!(!rename_profile(&conn, "nope", "x")?);
+        reorder_profiles(&conn, &["coding".to_string(), "reading".to_string()])?;
+        let list = profiles(&conn)?;
+        assert_eq!(list.iter().map(|p| (p.0.as_str(), p.1.as_str())).collect::<Vec<_>>(), [("coding", "德语"), ("reading", "阅读"), ("translate", "翻译")]);
+        assert!(delete_profile(&conn, "reading")?);
+        assert_eq!(ids(profiles(&conn)?), ["coding", "translate"]);
+        // 词典本身还在，别的组的勾选不受影响
+        assert_eq!(list_ids(&conn)?, ["a"]);
+        assert_eq!(enabled_for_profile(&conn, "translate")?, ["a"]);
+        let left: i64 = conn.query_row("SELECT COUNT(*) FROM profile_dict WHERE profile_id = 'reading'", [], |r| r.get(0))?;
+        assert_eq!(left, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn the_last_profile_cannot_be_deleted() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        migrations::apply(&mut conn)?;
+        assert!(delete_profile(&conn, "reading")?);
+        assert!(delete_profile(&conn, "translate")?);
+        assert!(delete_profile(&conn, "coding").is_err());
+        assert_eq!(ids(profiles(&conn)?), ["coding"]);
+        Ok(())
+    }
+
+    fn list_ids(conn: &Connection) -> Result<Vec<String>> {
+        Ok(list(conn)?.into_iter().map(|r| r.id).collect())
     }
 
     #[test]

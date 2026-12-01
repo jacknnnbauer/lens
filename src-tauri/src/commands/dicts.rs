@@ -4,7 +4,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use crate::app_state::AppState;
 use crate::db::dicts;
 use crate::dict::import;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::online::{self, cache, credentials, KeyKind, OnlineMode, OnlineOptions};
 
 pub const EVENT_INDEX_PROGRESS: &str = "dict:index-progress";
@@ -303,4 +303,76 @@ pub struct ProfileInfo {
 pub async fn list_profiles(state: State<'_, AppState>) -> Result<Vec<ProfileInfo>> {
     let rows = state.db.with_conn(dicts::profiles)?;
     Ok(rows.into_iter().map(|(id, name, dict_count)| ProfileInfo { id, name, dict_count }).collect())
+}
+
+/// 配置组名称：去掉首尾空白，不能为空，最长 20 个字
+pub fn profile_name(name: &str) -> Result<String> {
+    let n = name.trim();
+    if n.is_empty() {
+        return Err(Error::Other(crate::i18n::t("名称不能为空", "The name can't be empty").into()));
+    }
+    if n.chars().count() > 20 {
+        return Err(Error::Other(crate::i18n::t("名称最长 20 个字", "Names can be at most 20 characters").into()));
+    }
+    Ok(n.to_string())
+}
+
+/// 新建场景配置组（排在最后，一部词典都不勾）
+#[tauri::command]
+pub async fn create_profile(state: State<'_, AppState>, name: String) -> Result<ProfileInfo> {
+    let name = profile_name(&name)?;
+    let id = format!("p-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+    state.db.with_conn(|c| dicts::create_profile(c, &id, &name))?;
+    Ok(ProfileInfo { id, name, dict_count: 0 })
+}
+
+#[tauri::command]
+pub async fn rename_profile(state: State<'_, AppState>, id: String, name: String) -> Result<()> {
+    let name = profile_name(&name)?;
+    state.db.with_conn(|c| dicts::rename_profile(c, &id, &name))?;
+    Ok(())
+}
+
+/// 调整配置组的先后（左侧栏顺序、Ctrl+1…9）
+#[tauri::command]
+pub async fn reorder_profiles(state: State<'_, AppState>, ids: Vec<String>) -> Result<()> {
+    state.db.with_conn(|c| dicts::reorder_profiles(c, &ids))
+}
+
+/// 删除配置组：词典不动。删的是当前组就切到第一个组；
+/// 阅读页、查词小窗固定用这个组的，改回「跟随当前配置组」。
+#[tauri::command]
+pub async fn delete_profile(state: State<'_, AppState>, id: String) -> Result<()> {
+    if !state.db.with_conn(|c| dicts::delete_profile(c, &id))? {
+        return Ok(());
+    }
+    let s = state.settings.get()?;
+    let first = state.db.with_conn(dicts::profiles)?.into_iter().next().map(|p| p.0).unwrap_or_default();
+    let mut patch = serde_json::json!({});
+    if s.active_profile == id {
+        patch["activeProfile"] = first.into();
+    }
+    if s.reading.profile == id {
+        patch["reading"] = serde_json::json!({ "profile": "" });
+    }
+    if s.capture.popup_profile == id {
+        patch["capture"] = serde_json::json!({ "popupProfile": "" });
+    }
+    if patch.as_object().is_some_and(|o| !o.is_empty()) {
+        state.settings.patch(patch)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod profile_name_tests {
+    use super::profile_name;
+
+    #[test]
+    fn profile_names_are_trimmed_and_bounded() {
+        assert_eq!(profile_name("  日语 ").ok().as_deref(), Some("日语"));
+        assert!(profile_name("   ").is_err());
+        assert!(profile_name(&"长".repeat(21)).is_err());
+        assert!(profile_name(&"长".repeat(20)).is_ok());
+    }
 }

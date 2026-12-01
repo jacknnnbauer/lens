@@ -54,7 +54,7 @@ const PRESETS: Array<{ id: LayoutPreset; name: string; hint: string; regions: Pa
 const SHORTCUTS: Array<[string, string]> = [
   ["↑ ↓", "候选 / 义项移动"],
   ["Tab / Shift+Tab", "下一本 / 上一本词典"],
-  ["Ctrl+1 / 2 / 3", "切换场景配置组"],
+  ["Ctrl+1 … 9", "切换场景配置组"],
   ["F11 / Esc", "进入 / 退出沉浸模式"],
   ["鼠标侧键 · Alt+← / Alt+→", "主窗口：后退 / 前进（回到刚才查的词或页面）"],
   ["Enter", "查词小窗：展开到主窗口（改过词时先在小窗里查）"],

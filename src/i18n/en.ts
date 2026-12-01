@@ -174,7 +174,7 @@ export const en: Record<string, string> = {
   "配置组：{name}": "Profile: {name}",
   "划词：{how}": "Capture: {how}",
   "未启用": "off",
-  "{k} 搜索 {s} 收藏 {b} 生词本 {h} 历史 Ctrl+1/2/3 配置组": "{k} search  {s} save  {b} wordbook  {h} history  Ctrl+1/2/3 profiles",
+  "{k} 搜索 {s} 收藏 {b} 生词本 {h} 历史 Ctrl+1…9 配置组": "{k} search  {s} save  {b} wordbook  {h} history  Ctrl+1…9 profiles",
 
   // ── 右侧查询详情 ──
   "查询详情": "Lookup details",
@@ -1492,7 +1492,7 @@ export const en: Record<string, string> = {
   "{profile}用 {dict}": "Use {dict} in {profile}",
   "{n} 典": "{n} dicts",
   "还没有导入词典。": "No dictionaries imported yet.",
-  "勾选每个场景查词时用哪些词典，同一部词典可以用在多个场景。左侧栏或 Ctrl+1 / 2 / 3 切换场景；词典的先后顺序在词典库（Ctrl+L）里拖动调整。": "Tick the dictionaries each profile looks words up in; one dictionary can be in several profiles. Switch profiles in the sidebar or with Ctrl+1 / 2 / 3. Drag dictionaries in the Library (Ctrl+L) to change their order.",
+  "勾选每个场景查词时用哪些词典，同一部词典可以用在多个场景。左侧栏或 Ctrl+1…9 切换场景；词典的先后顺序在词典库（Ctrl+L）里拖动调整。": "Tick the dictionaries each profile looks words up in; one dictionary can be in several profiles. Switch profiles in the sidebar or with Ctrl+1…9. Drag dictionaries in the Library (Ctrl+L) to change their order.",
   "输入单词、短语，或粘贴一句话": "Type a word or phrase, or paste a sentence",
   "翻章": "Chapters",
   "← 上一章": "← Previous",
@@ -1705,4 +1705,10 @@ export const en: Record<string, string> = {
   "文件更新了，正在重建索引…": "File changed — rebuilding the index…",
   "重建索引": "Rebuild index",
   "重建 {name} 的索引": "Rebuild the index of {name}",
+  "按用途或语种分组（如「英语」「日语」），每组勾自己的词典。双击名称改名，拖动左侧把手调整先后，左侧栏和 Ctrl+1…9 跟着这个顺序。": "Group dictionaries by purpose or language (e.g. English, Japanese) and tick each profile's dictionaries below. Double-click a name to rename it; drag the handle to reorder — the sidebar and Ctrl+1…9 follow this order.",
+  "配置组 {n}": "Profile {n}",
+  "配置组的新名称": "New profile name",
+  "删除配置组 {name}": "Delete profile {name}",
+  "+ 新建配置组": "+ New profile",
+  "至少要留一个场景配置组": "Keep at least one profile",
 };

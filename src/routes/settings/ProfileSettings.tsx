@@ -4,6 +4,7 @@
 import { useDicts } from "../../stores/dicts";
 import { useSettings } from "../../stores/settings";
 import { tr } from "../../i18n";
+import { ProfileList } from "./ProfileList";
 import styles from "./SettingsPage.module.css";
 
 /** 阅读页点词用哪组词典：跟随当前配置组、固定某一组，或自选（表格多一列「阅读」） */
@@ -62,6 +63,8 @@ export function ProfileSettings() {
   return (
     <section id="set-profiles" className={styles.section} aria-labelledby="h-profiles">
       <h2 id="h-profiles">{tr("场景配置组")}</h2>
+      <p className={styles.hint}>{tr("按用途或语种分组（如「英语」「日语」），每组勾自己的词典。双击名称改名，拖动左侧把手调整先后，左侧栏和 Ctrl+1…9 跟着这个顺序。")}</p>
+      <ProfileList />
       {dicts.length > 0 && <ReadingDicts />}
       {dicts.length === 0 ? (
         <p className={styles.hint}>{tr("还没有导入词典。")}</p>
@@ -135,7 +138,7 @@ export function ProfileSettings() {
         </div>
       )}
       <p className={styles.hint}>
-        {tr("勾选每个场景查词时用哪些词典，同一部词典可以用在多个场景。左侧栏或 Ctrl+1 / 2 / 3 切换场景；词典的先后顺序在词典库（Ctrl+L）里拖动调整。")}
+        {tr("勾选每个场景查词时用哪些词典，同一部词典可以用在多个场景。左侧栏或 Ctrl+1…9 切换场景；词典的先后顺序在词典库（Ctrl+L）里拖动调整。")}
       </p>
     </section>
   );

@@ -1,6 +1,6 @@
 // settings 相关命令的类型化封装。
 
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 /** 主窗口画好第一帧，请后端显示窗口 */
 export const mainReady = () => invoke<void>("main_ready").catch(() => undefined);
@@ -284,6 +284,18 @@ export interface UpdateInfo {
   newer: boolean;
   url: string | null;
   notes: string | null;
+  /** 能在软件里直接下载安装（安装版的正式构建）；便携版只能去发布页下载 */
+  canInstall: boolean;
+}
+
+/** 下载安装新版本的进度 */
+export type UpdateProgress = { phase: "downloading"; downloaded: number; total: number | null } | { phase: "installing" };
+
+/** 下载并安装新版本：成功时程序会退出、装完自动重新打开，所以只有失败时才会返回（抛错） */
+export function installUpdate(onProgress: (p: UpdateProgress) => void): Promise<void> {
+  const channel = new Channel<UpdateProgress>();
+  channel.onmessage = onProgress;
+  return invoke<void>("install_update", { onProgress: channel });
 }
 
 /** auto：启动时自动检查（关了或一天内查过返回 null，失败也返回 null） */

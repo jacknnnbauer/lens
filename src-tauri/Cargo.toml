@@ -62,6 +62,7 @@ panic = "unwind"
 strip = true
 
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-updater = "2"
 # 与 Tauri/wry 使用的版本一致，用于 WebView2 PrintToPdf
 webview2-com = "0.39.1"
 windows = { version = "0.62", features = [

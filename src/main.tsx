@@ -21,7 +21,8 @@ if (import.meta.env.DEV) {
     import("./export/resources"),
     import("./export-templates/article"),
     import("./dict-render/prepare"),
-  ]).then(([l, s, b, r, t, res, art, prep]) => {
+    import("./stores/updater"),
+  ]).then(([l, s, b, r, t, res, art, prep, upd]) => {
     Object.assign(window, {
       __lens: {
         useLookup: l.useLookup,
@@ -32,6 +33,7 @@ if (import.meta.env.DEV) {
         inlineEntry: res.inlineEntry,
         buildArticleBody: art.buildArticleBody,
         prepareEntry: prep.prepareEntry,
+        useUpdater: upd.useUpdater,
       },
     });
   });

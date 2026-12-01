@@ -216,6 +216,11 @@ pub fn run() {
             commands::articles::open_from_args(app, &args);
         }));
     }
+    // 软件里一键更新（只有 Windows 安装版用得上；签名公钥和 latest.json 地址在 tauri.conf.json）
+    #[cfg(windows)]
+    {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
     fatal::install_panic_dialog();
     let result = builder
         .plugin(tauri_plugin_opener::init())
@@ -348,6 +353,7 @@ pub fn run() {
             commands::settings::hide_to_tray,
             commands::settings::quit_app,
             commands::settings::check_update,
+            commands::settings::install_update,
             commands::settings::set_settings,
             commands::settings::app_paths,
             commands::settings::save_custom_theme,

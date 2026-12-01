@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { comboOf, pressed, type KeyAction } from "../../keys";
 import { checkUpdate, mainReady, setUiZoom } from "../../ipc/settings";
+import { useUpdater } from "../../stores/updater";
+import { UpdateBanner } from "../../components/UpdateBanner";
 import { toast } from "../../stores/toast";
 import { Onboarding } from "../../components/vocab/Onboarding";
 import { TrayHint } from "../../components/TrayHint";
@@ -162,7 +164,12 @@ export function MainWindow() {
   useEffect(() => {
     const t = setTimeout(() => {
       checkUpdate(true).then(
-        (u) => u?.newer && toast(tr("Lens 有新版本 {v}", { v: u.latest ?? "" }), tr("设置 › 关于 › 去下载")),
+        (u) => {
+          if (!u?.newer) return;
+          // 安装版：右下角更新条，一键更新；便携版只能自己去下载
+          if (u.canInstall) useUpdater.getState().offer(u);
+          else toast(tr("Lens 有新版本 {v}", { v: u.latest ?? "" }), tr("设置 › 关于 › 去下载"));
+        },
         () => undefined,
       );
     }, 5000);
@@ -433,6 +440,7 @@ export function MainWindow() {
       <PdfImportProgress />
       <WeeklyDialog />
       <Toast />
+      <UpdateBanner />
       <BatchDialog />
       {!immersive && <BatchChip />}
       {!immersive && <StudyJobChip />}

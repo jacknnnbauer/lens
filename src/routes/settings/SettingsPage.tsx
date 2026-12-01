@@ -12,6 +12,7 @@ import { htmlToMarkdown, sourceLine } from "../../copy/convert";
 import { importCocaPdf } from "../../coca/importCocaPdf";
 import { PdfPasswordError } from "../../pdf/pdfjs";
 import { aiKeyStatus, aiSetKey, aiTest, aiUsage, aiUsageClear, cocaImport, cocaStatus, type CocaStatus, type ModelUsage, type UsageSummary } from "../../ipc/ai";
+import { useUpdater } from "../../stores/updater";
 import { appPaths, checkUpdate, type AiPrefs, type AppPaths, type Audience, type UpdateInfo, type Copy, type ExportPrefs, type Immersive, type Layout, type LayoutPreset } from "../../ipc/settings";
 import { useSettings } from "../../stores/settings";
 import { useDicts } from "../../stores/dicts";
@@ -367,9 +368,10 @@ function Audiences() {
   );
 }
 
-/** 关于 › 检查更新 */
+/** 关于 › 检查更新：安装版有新版本时直接「更新并重启」（进度和主窗口右下角的更新条共用），便携版去发布页下载 */
 function UpdateCheck() {
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "done"; info: UpdateInfo } | { kind: "error"; message: string }>({ kind: "idle" });
+  const phase = useUpdater((s) => s.phase);
   const run = async () => {
     setState({ kind: "busy" });
     try {
@@ -380,26 +382,44 @@ function UpdateCheck() {
       setState({ kind: "error", message: String(e) });
     }
   };
+  const updating = phase.kind === "downloading" || phase.kind === "installing";
+  const status = updating
+    ? phase.kind === "installing"
+      ? tr("正在安装 {v}…", { v: phase.version })
+      : tr("正在下载 {v}…", { v: phase.version }) + (phase.percent !== null ? ` ${phase.percent}%` : "")
+    : phase.kind === "error"
+      ? tr("更新没有成功：{e}", { e: phase.message })
+      : state.kind === "busy"
+        ? tr("正在检查…")
+        : state.kind === "error"
+          ? state.message
+          : state.kind === "done"
+            ? state.info.newer
+              ? tr("有新版本 {v}", { v: state.info.latest ?? "" })
+              : state.info.latest
+                ? tr("已是最新版本")
+                : tr("还没有公开发布的版本")
+            : tr("从 GitHub 发布页读取最新版本号，不上传任何数据");
+  const info = state.kind === "done" && state.info.newer ? state.info : null;
   return (
     <div className={styles.row}>
       <span>
         {tr("检查更新")}
-        <small role="status">
-          {state.kind === "busy"
-            ? tr("正在检查…")
-            : state.kind === "error"
-              ? state.message
-              : state.kind === "done"
-                ? state.info.newer
-                  ? tr("有新版本 {v}", { v: state.info.latest ?? "" })
-                  : state.info.latest
-                    ? tr("已是最新版本")
-                    : tr("还没有公开发布的版本")
-                : tr("从 GitHub 发布页读取最新版本号，不上传任何数据")}
-        </small>
+        <small role="status">{status}</small>
       </span>
-      {state.kind === "done" && state.info.newer && state.info.url ? (
-        <button type="button" className={styles.ghost} onClick={() => state.info.url && void openUrl(state.info.url)}>
+      {updating ? null : info?.canInstall ? (
+        <span className={styles.buttons}>
+          <button type="button" className={styles.primary} onClick={() => void useUpdater.getState().install(info)}>
+            {phase.kind === "error" ? tr("重试") : tr("更新并重启")}
+          </button>
+          {info.url && (
+            <button type="button" className={styles.ghost} onClick={() => info.url && void openUrl(info.url)}>
+              {tr("更新说明 ↗")}
+            </button>
+          )}
+        </span>
+      ) : info?.url ? (
+        <button type="button" className={styles.ghost} onClick={() => info.url && void openUrl(info.url)}>
           {tr("去下载 ↗")}
         </button>
       ) : (

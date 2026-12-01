@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app_state::AppState;
 use crate::capture::{self, CaptureService};
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::settings::Settings;
 
 /// 主窗口画好第一帧：现在显示它（启动时先隐藏，免得闪空白窗口）
@@ -163,9 +163,58 @@ pub async fn check_update(state: State<'_, AppState>, auto: bool) -> Result<Opti
             return Ok(None);
         }
         state.settings.patch(serde_json::json!({ "general": { "lastUpdateCheck": now } }))?;
-        return Ok(crate::update::check(state.online.client()).await.ok());
+        return Ok(crate::update::check(state.online.client()).await.ok().map(with_install));
     }
-    crate::update::check(state.online.client()).await.map(Some)
+    crate::update::check(state.online.client()).await.map(|u| Some(with_install(u)))
+}
+
+fn with_install(mut u: crate::update::UpdateInfo) -> crate::update::UpdateInfo {
+    u.can_install = crate::update::installable();
+    u
+}
+
+/// 下载并安装新版本（Tauri 更新插件：读发布页的 latest.json，验过签名才安装）。
+/// Windows 上安装程序一启动本程序就退出，装完由安装程序重新打开；所以成功时这个命令不会返回。
+#[tauri::command]
+pub async fn install_update(app: AppHandle, on_progress: tauri::ipc::Channel<crate::update::Progress>) -> Result<()> {
+    #[cfg(windows)]
+    {
+        use crate::update::{Progress, PROGRESS_STEP};
+        use tauri_plugin_updater::UpdaterExt;
+        if !crate::update::installable() {
+            return Err(Error::Other(crate::i18n::t("这个版本不能在软件里更新，请到发布页下载", "This copy can't update itself. Download the new version from the releases page").into()));
+        }
+        let update = app
+            .updater()
+            .map_err(|e| Error::Online(e.to_string()))?
+            .check()
+            .await
+            .map_err(|e| Error::Online(crate::tf!("检查更新失败：{}", "Update check failed: {}", e)))?
+            .ok_or_else(|| Error::Other(crate::i18n::t("发布页上还没有能自动安装的新版本，请到发布页下载", "No auto-installable update was found. Download it from the releases page").into()))?;
+        let installing = on_progress.clone();
+        let (mut downloaded, mut reported) = (0u64, 0u64);
+        update
+            .download_and_install(
+                |chunk, total| {
+                    downloaded += chunk as u64;
+                    if downloaded - reported >= PROGRESS_STEP || total == Some(downloaded) {
+                        reported = downloaded;
+                        let _ = on_progress.send(Progress::Downloading { downloaded, total });
+                    }
+                },
+                || {
+                    let _ = installing.send(Progress::Installing);
+                },
+            )
+            .await
+            .map_err(|e| Error::Online(crate::tf!("下载或安装失败：{}", "Download or install failed: {}", e)))?;
+        app.restart();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, on_progress);
+        Err(Error::Other(crate::i18n::t("这个平台不能在软件里更新", "In-app updates are not available on this platform").into()))
+    }
 }
 
 /// 主窗口缩放的范围（百分比）

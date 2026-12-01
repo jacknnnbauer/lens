@@ -43,5 +43,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZCNDQ0NEE2OTY2NDdDNTYKUldSV2ZHU1dwa1JFYS9qMGh1Q3ZlemRUbW9ubUVmRk1YVGRUcEhUd1VmV3FVeGxLZTI2RmZUQUMK",
+      "endpoints": [
+        "https://github.com/jacknnnbauer/lens/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

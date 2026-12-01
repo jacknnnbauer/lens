@@ -521,6 +521,22 @@ kbd {
   color: var(--text);
 }
 
+.primary {
+  padding: 5px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.primary:hover {
+  filter: brightness(1.08);
+}
+
 .about {
   margin: 0;
   line-height: 1.8;

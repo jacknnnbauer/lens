@@ -21,7 +21,7 @@ interface Props {
 export function LibraryDialog({ open, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const downOnBackdrop = useRef(false);
-  const { dicts, imports, error, importPaths, remove, relink, move, setOrder, rename } = useDicts();
+  const { dicts, imports, error, importPaths, remove, relink, reindex, move, setOrder, rename } = useDicts();
   // 正在改名的词典（双击名称进入）
   const [renaming, setRenaming] = useState<string | null>(null);
   // 文件挪走了：选新位置，沿用原来的索引
@@ -104,12 +104,14 @@ export function LibraryDialog({ open, onClose }: Props) {
           {running.map((p) => (
             <li key={p.path}>
               <span className={styles.spinner} aria-hidden="true" />
-              {tr("正在建索引：{file}（{i}/{n}）", { file: fileName(p.path), i: p.index + 1, n: p.total })}
+              {p.reindex
+                ? tr("词典文件更新了，正在重建索引：{name}（{i}/{n}）", { name: p.name ?? fileName(p.path), i: p.index + 1, n: p.total })
+                : tr("正在建索引：{file}（{i}/{n}）", { file: fileName(p.path), i: p.index + 1, n: p.total })}
             </li>
           ))}
           {failed.map((p) => (
             <li key={p.path} className={styles.failed}>
-              {fileName(p.path)}: {p.error}
+              {p.reindex ? tr("重建索引失败：{name}", { name: p.name ?? fileName(p.path) }) : fileName(p.path)}: {p.error}
             </li>
           ))}
         </ul>
@@ -179,7 +181,12 @@ export function LibraryDialog({ open, onClose }: Props) {
                     {tr(KIND_LABEL[d.kind] ?? d.kind)}
                     {d.kind === "online" && ` · ${onlineMeta(d)}`}
                     {d.entryCount != null && ` · ${tr("{n} 条", { n: d.entryCount.toLocaleString() })}`}
-                    {!d.loaded && <span className={styles.failed}> · {tr(d.missing ? "找不到文件" : d.indexState === "error" ? "索引失败" : "未能加载")}</span>}
+                    {!d.loaded &&
+                      (d.indexState === "building" && !d.missing ? (
+                        <span> · {tr("文件更新了，正在重建索引…")}</span>
+                      ) : (
+                        <span className={styles.failed}> · {tr(d.missing ? "找不到文件" : d.indexState === "error" ? "索引失败" : "未能加载")}</span>
+                      ))}
                   </span>
                   {d.path && (
                     <span className={styles.path} title={d.path}>
@@ -211,6 +218,12 @@ export function LibraryDialog({ open, onClose }: Props) {
                     {d.missing && (
                       <button type="button" className={styles.ghost} onClick={() => void relocate(d.id, d.kind)} aria-label={tr("重新指定 {name} 的位置", { name: d.name })}>
                         {tr("重新指定位置…")}
+                      </button>
+                    )}
+                    {/* 自动重建失败、或加载不了：手动再建一次（文件在原位才有用） */}
+                    {!d.loaded && !d.missing && d.kind !== "online" && d.indexState !== "building" && (
+                      <button type="button" className={styles.ghost} onClick={() => void reindex(d.id)} aria-label={tr("重建 {name} 的索引", { name: d.name })}>
+                        {tr("重建索引")}
                       </button>
                     )}
                     <button type="button" className={styles.ghost} onClick={() => setConfirming(d.id)} aria-label={tr("移除 {name}", { name: d.name })}>

@@ -79,6 +79,8 @@ pub struct IndexProgress {
     pub dict_id: Option<String>,
     pub name: Option<String>,
     pub error: Option<String>,
+    /// 是重建已有词典的索引（文件换过），不是导入新词典
+    pub reindex: bool,
 }
 
 /// 后台依次导入；每个文件开始、完成或失败时推送 `dict:index-progress`。立即返回。
@@ -95,6 +97,7 @@ pub async fn import_dicts(app: AppHandle, paths: Vec<String>) -> Result<()> {
                 dict_id,
                 name,
                 error,
+                reindex: false,
             };
             tracing::info!(path = %path, index, total, "开始导入词典");
             let _ = app.emit(EVENT_INDEX_PROGRESS, progress("start", None, None, None));
@@ -118,6 +121,76 @@ pub async fn import_dicts(app: AppHandle, paths: Vec<String>) -> Result<()> {
             let _ = app.emit(EVENT_INDEX_PROGRESS, event);
         }
     });
+    Ok(())
+}
+
+/// 正在（或排队）重建索引的词典：启动时自动排的和手动点的不重复
+static REINDEXING: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// 后台依次重建这些词典的索引（文件换过），每部开始、完成或失败时推送 `dict:index-progress`。
+/// 原来建过全文索引（反查、正文搜索）的，重建完再排进全文索引队列，因为旧的已经对不上了。
+pub fn spawn_reindex(app: AppHandle, ids: Vec<String>) {
+    let ids: Vec<String> = match REINDEXING.lock() {
+        Ok(mut busy) => ids.into_iter().filter(|id| busy.insert(id.clone())).collect(),
+        Err(_) => return,
+    };
+    if ids.is_empty() {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        let total = ids.len();
+        for (index, id) in ids.into_iter().enumerate() {
+            let state = app.state::<AppState>();
+            let row = state.db.with_conn(dicts::list).ok().and_then(|rows| rows.into_iter().find(|r| r.id == id));
+            let path = row.as_ref().and_then(|r| r.path.clone()).unwrap_or_default();
+            let name = row.map(|r| r.name);
+            let had_fulltext = crate::fulltext::index_path(state.dicts.index_dir(), &id).exists();
+            let progress = |phase, error| IndexProgress {
+                path: path.clone(),
+                index,
+                total,
+                phase,
+                dict_id: Some(id.clone()),
+                name: name.clone(),
+                error,
+                reindex: true,
+            };
+            tracing::info!(dict = ?name, "开始重建词典索引");
+            let _ = app.emit(EVENT_INDEX_PROGRESS, progress("start", None));
+            let (app2, id2) = (app.clone(), id.clone());
+            let res = tokio::task::spawn_blocking(move || {
+                let state = app2.state::<AppState>();
+                state.res_cache.evict_dict(&id2);
+                import::reindex_dict(&state.db, &state.dicts, &id2)
+            })
+            .await;
+            let event = match res {
+                Ok(Ok(_)) => {
+                    if had_fulltext {
+                        if let Err(e) = super::fulltext::enqueue(&app, vec![id.clone()]) {
+                            tracing::warn!(error = %e, "重排全文索引失败");
+                        }
+                    }
+                    progress("done", None)
+                }
+                Ok(Err(e)) => progress("error", Some(e.to_string())),
+                Err(e) => {
+                    tracing::error!(error = %e, "重建索引任务 panic");
+                    progress("error", Some(crate::i18n::t("重建索引时发生内部错误", "Internal error while rebuilding the index").into()))
+                }
+            };
+            let _ = app.emit(EVENT_INDEX_PROGRESS, event);
+            if let Ok(mut busy) = REINDEXING.lock() {
+                busy.remove(&id);
+            }
+        }
+    });
+}
+
+/// 词典库里手动点「重建索引」
+#[tauri::command]
+pub async fn reindex_dict(app: AppHandle, id: String) -> Result<()> {
+    spawn_reindex(app, vec![id]);
     Ok(())
 }
 
@@ -162,6 +235,7 @@ pub fn announce_builtin(app: &AppHandle, meta: &crate::dict::DictMeta) {
         dict_id: Some(meta.id.clone()),
         name: Some(meta.name.clone()),
         error: None,
+        reindex: false,
     };
     let _ = app.emit(EVENT_INDEX_PROGRESS, event);
 }

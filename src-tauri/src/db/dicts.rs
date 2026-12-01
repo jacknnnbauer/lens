@@ -170,6 +170,19 @@ pub fn set_options(conn: &Connection, id: &str, options: &str) -> Result<()> {
     Ok(())
 }
 
+/// 词典文件的指纹（见 dict::import::file_signature）；导入早于 0.53 的词典没有
+pub fn file_sig(conn: &Connection, id: &str) -> Result<Option<String>> {
+    Ok(conn
+        .query_row("SELECT file_sig FROM dict WHERE id = ?1", params![id], |r| r.get::<_, Option<String>>(0))
+        .optional()?
+        .flatten())
+}
+
+pub fn set_file_sig(conn: &Connection, id: &str, sig: Option<&str>) -> Result<()> {
+    conn.execute("UPDATE dict SET file_sig = ?2 WHERE id = ?1", params![id, sig])?;
+    Ok(())
+}
+
 pub fn rename(conn: &Connection, id: &str, name: &str) -> Result<()> {
     conn.execute("UPDATE dict SET name = ?2 WHERE id = ?1", params![id, name])?;
     Ok(())

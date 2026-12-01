@@ -28,6 +28,8 @@ pub struct AppState {
     /// 内置 WordNet：启动时在后台解压，读完前用 `wordnet()` 取会稍等
     wordnet: std::sync::RwLock<Option<Arc<crate::wordnet::WordNet>>>,
     wordnet_pending: (Mutex<bool>, Condvar),
+    /// 启动时发现文件换过、等着重建索引的词典
+    pub stale_dicts: Mutex<Vec<String>>,
 }
 
 impl AppState {
@@ -44,7 +46,11 @@ impl AppState {
             Err(e) => tracing::warn!(error = %e, "清理残留索引文件失败"),
         }
         let dicts = DictRegistry::new(index_dir);
-        dicts.load_all(&db)?;
+        let report = dicts.load_all_checked(&db)?;
+        // 文件换过的词典先标成「正在建索引」，窗口出来后在后台重建（lib.rs）
+        for id in &report.stale {
+            db.with_conn(|c| crate::db::dicts::set_index_state(c, id, crate::db::dicts::IndexState::Building, None))?;
+        }
         let online = OnlineRegistry::new()?;
         online.load_all(&db)?;
         // 在线缓存保留 3 倍有效期：过期部分只用于离线回退
@@ -76,6 +82,7 @@ impl AppState {
             res_cache: ResourceCache::default(),
             lookups: Arc::new(Cancels::default()),
             fulltext: Default::default(),
+            stale_dicts: Mutex::new(report.stale),
         })
     }
 

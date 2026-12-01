@@ -1700,4 +1700,9 @@ export const en: Record<string, string> = {
   "更新没有成功": "Update didn't complete",
   "更新没有成功：{e}": "Update didn't complete: {e}",
   "更新说明 ↗": "Release notes ↗",
+  "词典文件更新了，正在重建索引：{name}（{i}/{n}）": "Dictionary file changed — rebuilding the index: {name} ({i}/{n})",
+  "重建索引失败：{name}": "Couldn't rebuild the index: {name}",
+  "文件更新了，正在重建索引…": "File changed — rebuilding the index…",
+  "重建索引": "Rebuild index",
+  "重建 {name} 的索引": "Rebuild the index of {name}",
 };

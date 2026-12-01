@@ -120,6 +120,14 @@ pub struct LoadedDict {
 }
 
 /// 按数据库里的一行打开词典（索引必须已建好）。
+/// load_all_checked 的结果
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct LoadReport {
+    pub loaded: usize,
+    /// 文件换过、要重建索引的词典 id
+    pub stale: Vec<String>,
+}
+
 pub fn open_dict(row: &dicts::DictRow, index_dir: &Path) -> Result<LoadedDict> {
     let path = row
         .path
@@ -155,19 +163,53 @@ impl DictRegistry {
     }
 
     /// 启动时加载所有索引就绪的词典；单部失败只记日志，不影响其他词典。返回成功加载的数量。
+    #[cfg(test)]
     pub fn load_all(&self, db: &Db) -> Result<usize> {
+        Ok(self.load_all_checked(db)?.loaded)
+    }
+
+    /// 加载全部本地词典，同时找出文件换过、索引已经对不上的（不加载，交给 reindex_dict 重建）：
+    /// - 记下的文件指纹和现在的不同；
+    /// - 上次重建到一半就退出了（状态还是 building）；
+    /// - 0.53 以前导入、没有指纹的：词条数对不上才算（打开时报 InvalidDict），能打开就补记指纹。
+    pub fn load_all_checked(&self, db: &Db) -> Result<LoadReport> {
+        use dicts::IndexState;
         let rows = db.with_conn(dicts::list)?;
-        let mut loaded = 0;
-        for row in rows.iter().filter(|r| r.index_state == dicts::IndexState::Ready) {
+        let mut report = LoadReport::default();
+        for row in rows.iter().filter(|r| r.kind != "online") {
+            let Ok(kind) = DictKind::parse(&row.kind) else { continue };
+            let current = row.path.as_deref().and_then(|p| import::file_signature(kind, Path::new(p)));
+            if row.index_state == IndexState::Building && current.is_some() {
+                report.stale.push(row.id.clone());
+                continue;
+            }
+            if row.index_state != IndexState::Ready {
+                continue;
+            }
+            let stored = db.with_conn(|c| dicts::file_sig(c, &row.id))?;
+            if let (Some(s), Some(c)) = (&stored, &current) {
+                if s != c {
+                    tracing::info!(dict = %row.name, "词典文件换过，需要重建索引");
+                    report.stale.push(row.id.clone());
+                    continue;
+                }
+            }
             match open_dict(row, &self.index_dir) {
                 Ok(d) => {
                     self.insert(d)?;
-                    loaded += 1;
+                    report.loaded += 1;
+                    if stored.is_none() {
+                        db.with_conn(|c| dicts::set_file_sig(c, &row.id, current.as_deref()))?;
+                    }
+                }
+                Err(Error::InvalidDict(e)) if current.is_some() => {
+                    tracing::info!(dict = %row.name, error = %e, "词典文件和索引对不上，需要重建索引");
+                    report.stale.push(row.id.clone());
                 }
                 Err(e) => tracing::warn!(dict = %row.name, error = %e, "词典加载失败，已跳过"),
             }
         }
-        Ok(loaded)
+        Ok(report)
     }
 
     pub fn insert(&self, dict: LoadedDict) -> Result<()> {

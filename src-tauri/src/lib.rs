@@ -293,6 +293,12 @@ pub fn run() {
             tracing::info!(root = %state.root.display(), version = env!("CARGO_PKG_VERSION"), schema, dicts, "Lens 启动");
             let capture_settings = state.settings.get()?.capture;
             app.manage(state);
+            // 词典文件换过（启动时比对指纹）：后台原地重建索引，进度推给词典库
+            let stale = app.state::<AppState>().stale_dicts.lock().map(|mut v| std::mem::take(&mut *v)).unwrap_or_default();
+            if !stale.is_empty() {
+                tracing::info!(n = stale.len(), "有词典文件换过，后台重建索引");
+                commands::dicts::spawn_reindex(app.handle().clone(), stale);
+            }
             // 后台：读 COCA 词频表，再把以前按屈折形式收藏的词并到原形下（不拖慢启动）
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -365,6 +371,7 @@ pub fn run() {
             commands::dicts::remove_dict,
             commands::dicts::builtin_dict_add,
             commands::dicts::relink_dict,
+            commands::dicts::reindex_dict,
             commands::dicts::reorder_dicts,
             commands::dicts::list_profiles,
             commands::dicts::set_profile_dict,

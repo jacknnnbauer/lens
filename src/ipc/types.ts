@@ -96,6 +96,8 @@ export interface IndexProgress {
   dictId: string | null;
   name: string | null;
   error: string | null;
+  /** 重建已有词典的索引（词典文件换过），不是导入新词典 */
+  reindex: boolean;
 }
 
 export interface ProfileInfo {

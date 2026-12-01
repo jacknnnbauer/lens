@@ -18,6 +18,11 @@ export function relinkDict(id: string, path: string): Promise<void> {
   return invoke("relink_dict", { id, path });
 }
 
+/** 后台重建这部词典的索引（文件换过），立即返回；进度见 onIndexProgress */
+export function reindexDict(id: string): Promise<void> {
+  return invoke("reindex_dict", { id });
+}
+
 /** 把内置词典加回词典库 */
 export function builtinDictAdd(): Promise<boolean> {
   return invoke("builtin_dict_add");

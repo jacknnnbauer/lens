@@ -93,7 +93,13 @@ pub async fn fulltext_status(state: State<'_, AppState>) -> Result<Vec<FtStatus>
 
 /// 把这些词典排进建索引的队列（已有索引的会重建）
 #[tauri::command]
-pub async fn fulltext_build(app: AppHandle, state: State<'_, AppState>, dict_ids: Vec<String>) -> Result<()> {
+pub async fn fulltext_build(app: AppHandle, dict_ids: Vec<String>) -> Result<()> {
+    enqueue(&app, dict_ids)
+}
+
+/// 排进全文索引队列，后台线程没在跑就启动它（重建词典索引后也走这里补建）
+pub fn enqueue(app: &AppHandle, dict_ids: Vec<String>) -> Result<()> {
+    let state = app.state::<AppState>();
     let jobs = &state.fulltext;
     let mut queue = jobs.queue.lock().map_err(|_| Error::LockPoisoned)?;
     let current = jobs.current.lock().map_err(|_| Error::LockPoisoned)?.as_ref().map(|c| c.0.clone());

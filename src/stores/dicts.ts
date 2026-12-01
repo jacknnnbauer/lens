@@ -1,7 +1,7 @@
 // 词典库：列表、导入进度、删除。
 
 import { create } from "zustand";
-import { importDicts, listDicts, listProfiles, onIndexProgress, removeDict, renameDict, reorderDicts, setProfileDict, relinkDict } from "../ipc/dicts";
+import { importDicts, listDicts, listProfiles, onIndexProgress, removeDict, renameDict, reorderDicts, setProfileDict, relinkDict, reindexDict } from "../ipc/dicts";
 import { useLookup } from "./lookup";
 import type { DictInfo, IndexProgress, ProfileInfo } from "../ipc/types";
 
@@ -19,6 +19,8 @@ interface DictsState {
   rename: (id: string, name: string) => Promise<void>;
   /** 词典文件挪了位置：重新指定文件 */
   relink: (id: string, path: string) => Promise<void>;
+  /** 重建索引（自动重建失败时手动再试） */
+  reindex: (id: string) => Promise<void>;
   /** 上移（-1）/ 下移（+1） */
   move: (id: string, dir: -1 | 1) => Promise<void>;
   /** 按新顺序排列（拖动把手）；当前查询随即按新顺序重查 */
@@ -28,6 +30,9 @@ interface DictsState {
   /** 在场景配置组里启用 / 停用词典；改的是当前配置组时，当前查询随即重查 */
   setInProfile: (profile: string, dict: string, enabled: boolean, active: boolean) => Promise<void>;
 }
+
+const BUILDING_POLL_MS = 2000;
+let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useDicts = create<DictsState>((set, get) => ({
   dicts: [],
@@ -40,6 +45,13 @@ export const useDicts = create<DictsState>((set, get) => ({
     try {
       const [dicts, profiles] = await Promise.all([listDicts(), listProfiles()]);
       set({ dicts, profiles, loaded: true, error: null });
+      // 有词典在后台重建索引（启动时发现文件换过）：窗口可能错过了完成事件，隔一会儿再看
+      if (dicts.some((d) => d.indexState === "building") && !pollTimer) {
+        pollTimer = setTimeout(() => {
+          pollTimer = undefined;
+          void get().refresh();
+        }, BUILDING_POLL_MS);
+      }
     } catch (e) {
       set({ error: String(e), loaded: true });
     }
@@ -128,6 +140,16 @@ export const useDicts = create<DictsState>((set, get) => ({
     }
   },
 
+  reindex: async (id) => {
+    try {
+      set({ error: null });
+      await reindexDict(id);
+      await get().refresh();
+    } catch (e) {
+      set({ error: String(e) });
+    }
+  },
+
   relink: async (id, path) => {
     try {
       set({ error: null });
@@ -144,6 +166,8 @@ export async function subscribeDictEvents(): Promise<() => void> {
   return onIndexProgress((p) => {
     useDicts.setState((s) => ({ imports: { ...s.imports, [p.path]: p } }));
     if (p.phase !== "start") void useDicts.getState().refresh();
+    // 重建好的词典马上能查：当前结果按新索引重查一遍
+    if (p.reindex && p.phase === "done") void useLookup.getState().rerun();
   });
 }
 

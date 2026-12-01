@@ -1,6 +1,6 @@
 //! 导入词典：识别格式 → 校验 → 写数据库 → 建索引 → 加载进注册表。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::{index, json, mdx, open_dict, stardict, DictKind, DictMeta, DictRegistry};
 use crate::db::dicts::{self, DictRow, IndexState};
@@ -79,6 +79,8 @@ pub fn import_dict(db: &Db, registry: &DictRegistry, path: &Path) -> Result<Dict
         return Err(Error::AlreadyImported(path_str));
     }
 
+    // 指纹在解析前取：解析期间文件又被换掉，下次启动还能发现
+    let sig = file_signature(kind, &abs);
     // 先解析校验，失败时数据库里不留任何记录
     let prepared = Prepared::load(kind, &abs)?;
 
@@ -106,6 +108,7 @@ pub fn import_dict(db: &Db, registry: &DictRegistry, path: &Path) -> Result<Dict
     match built {
         Ok((keys, loaded)) => {
             db.with_conn(|c| dicts::set_index_state(c, &id, IndexState::Ready, row.entry_count))?;
+            db.with_conn(|c| dicts::set_file_sig(c, &id, sig.as_deref()))?;
             let meta = loaded.source.meta().clone();
             registry.insert(loaded)?;
             tracing::info!(dict = %meta.name, entries = meta.entry_count, keys, "词典导入完成");
@@ -152,10 +155,95 @@ pub fn relink_dict(db: &Db, registry: &DictRegistry, id: &str, path: &Path) -> R
     row.path = Some(path_str);
     let loaded = open_dict(&row, registry.index_dir())?;
     db.with_conn(|c| dicts::set_paths(c, id, row.path.as_deref(), row.index_path.as_deref()))?;
+    db.with_conn(|c| dicts::set_file_sig(c, id, file_signature(kind, &abs).as_deref()))?;
     let meta = loaded.source.meta().clone();
     registry.insert(loaded)?;
     tracing::info!(dict = %meta.name, "词典已重新指定位置");
     Ok(meta)
+}
+
+/// 建索引要读的全部文件：mdx 加同名的 mdd（x.mdd、x.1.mdd…），StarDict 的 .ifo/.idx/.dict/.syn（含压缩版）。
+/// css、js 不在内：它们每次查词都现读，换了不用重建。
+pub fn source_files(kind: DictKind, path: &Path) -> Vec<PathBuf> {
+    let mut files = vec![path.to_path_buf()];
+    match kind {
+        DictKind::Mdx => files.extend(mdx::discover_mdds(path)),
+        DictKind::Stardict => {
+            let base = path.with_extension("");
+            for ext in ["idx", "idx.gz", "dict", "dict.dz", "syn"] {
+                let p = PathBuf::from(format!("{}.{ext}", base.display()));
+                if p.is_file() {
+                    files.push(p);
+                }
+            }
+        }
+        _ => {}
+    }
+    files
+}
+
+/// 词典文件的指纹：每个文件的名字、大小、修改时间。主文件不在时为 None。
+/// 不读文件内容，几百 MB 的 mdd 也是瞬间算完。
+pub fn file_signature(kind: DictKind, path: &Path) -> Option<String> {
+    if !path.is_file() {
+        return None;
+    }
+    let parts: Vec<String> = source_files(kind, path)
+        .iter()
+        .filter_map(|p| {
+            let m = std::fs::metadata(p).ok()?;
+            let mtime = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+            Some(format!("{}:{}:{}", p.file_name()?.to_string_lossy(), m.len(), mtime))
+        })
+        .collect();
+    Some(parts.join(";"))
+}
+
+/// 词典文件换过（作者出了新版、用户改了 mdd）：原地重建索引。
+/// 词典 id 不变，所以配置组里的勾选、顺序、改过的名称、分类都保留。
+pub fn reindex_dict(db: &Db, registry: &DictRegistry, id: &str) -> Result<DictMeta> {
+    let row = db
+        .with_conn(dicts::list)?
+        .into_iter()
+        .find(|r| r.id == id)
+        .ok_or_else(|| Error::Other(crate::i18n::t("找不到这部词典", "Dictionary not found").into()))?;
+    let kind = DictKind::parse(&row.kind)?;
+    let path = PathBuf::from(
+        row.path
+            .clone()
+            .ok_or_else(|| Error::InvalidDict(crate::tf!("词典 {} 缺少文件路径", "Dictionary {} has no file path", row.name)))?,
+    );
+    // 先放掉旧索引的映射，再删旧文件（Windows 上映射着的文件删不掉）
+    drop(registry.remove(id)?);
+    delete_index_files(registry.index_dir(), id);
+    db.with_conn(|c| dicts::set_index_state(c, id, IndexState::Building, None))?;
+    let sig = file_signature(kind, &path);
+    let built = Prepared::load(kind, &path).and_then(|prepared| {
+        let (fst_path, dup_path) = index::index_paths(registry.index_dir(), id);
+        prepared.build_index(registry.index_dir(), id, &fst_path, &dup_path)?;
+        let mut fresh = row.clone();
+        fresh.entry_count = Some(prepared.entry_count() as i64);
+        fresh.index_path = Some(fst_path.to_string_lossy().into_owned());
+        fresh.index_state = IndexState::Ready;
+        drop(prepared);
+        open_dict(&fresh, registry.index_dir()).map(|d| (fresh, d))
+    });
+    match built {
+        Ok((fresh, loaded)) => {
+            db.with_conn(|c| dicts::set_paths(c, id, fresh.path.as_deref(), fresh.index_path.as_deref()))?;
+            db.with_conn(|c| dicts::set_index_state(c, id, IndexState::Ready, fresh.entry_count))?;
+            db.with_conn(|c| dicts::set_file_sig(c, id, sig.as_deref()))?;
+            let meta = loaded.source.meta().clone();
+            registry.insert(loaded)?;
+            tracing::info!(dict = %meta.name, entries = meta.entry_count, "词典索引已重建");
+            Ok(meta)
+        }
+        Err(e) => {
+            tracing::warn!(dict = %row.name, error = %e, "重建索引失败");
+            db.with_conn(|c| dicts::set_index_state(c, id, IndexState::Error, None))?;
+            Err(e)
+        }
+    }
 }
 
 /// 删除词典：数据库记录、注册表、索引目录下的 `<id>.*` 文件。
@@ -353,6 +441,82 @@ mod tests {
         )?;
         let fresh = DictRegistry::new(registry.index_dir().to_path_buf());
         assert_eq!(fresh.load_all(&db)?, 0);
+        Ok(())
+    }
+
+    fn small(path: &Path, entries: &[(&str, &str)]) -> Result<()> {
+        let list: Vec<String> = entries.iter().map(|(h, b)| format!(r#"{{"headword":"{h}","html":"{b}"}}"#)).collect();
+        std::fs::write(path, format!(r#"{{"name":"s","version":1,"entries":[{}]}}"#, list.join(",")))?;
+        Ok(())
+    }
+
+    #[test]
+    fn edited_file_with_same_entry_count_is_flagged_stale() -> Result<()> {
+        let (dir, db, registry) = setup()?;
+        let path = dir.path().join("small.json");
+        small(&path, &[("a", "A")])?;
+        let meta = import_dict(&db, &registry, &path)?;
+        // 词条数不变、内容改了：旧索引的位置对不上，不能照旧加载
+        small(&path, &[("a", "Apple, revised")])?;
+        let fresh = DictRegistry::new(registry.index_dir().to_path_buf());
+        let report = fresh.load_all_checked(&db)?;
+        assert_eq!((report.loaded, report.stale), (0, vec![meta.id]));
+        Ok(())
+    }
+
+    #[test]
+    fn reindex_keeps_id_name_and_profiles() -> Result<()> {
+        let (dir, db, registry) = setup()?;
+        let path = dir.path().join("small.json");
+        small(&path, &[("a", "A")])?;
+        let meta = import_dict(&db, &registry, &path)?;
+        db.with_conn(|c| dicts::rename(c, &meta.id, "我的词典"))?;
+        db.with_conn(|c| dicts::set_profile_enabled(c, "coding", &meta.id, true))?;
+        let before = db.with_conn(|c| dicts::enabled_pairs(c))?;
+        small(&path, &[("a", "A2"), ("b", "B")])?;
+
+        let fresh = DictRegistry::new(registry.index_dir().to_path_buf());
+        assert_eq!(fresh.load_all_checked(&db)?.stale, vec![meta.id.clone()]);
+        let again = reindex_dict(&db, &fresh, &meta.id)?;
+        assert_eq!((again.id.as_str(), again.name.as_str(), again.entry_count), (meta.id.as_str(), "我的词典", 2));
+        assert_eq!(lookup_all(&fresh, &meta.id, "b")?, [("b".into(), EntryBody::Html("B".into()))]);
+        assert_eq!(lookup_all(&fresh, &meta.id, "a")?, [("a".into(), EntryBody::Html("A2".into()))]);
+        assert_eq!(db.with_conn(|c| dicts::enabled_pairs(c))?, before);
+
+        // 重建后再启动：照常加载，不再判为过期
+        let next = DictRegistry::new(registry.index_dir().to_path_buf());
+        let report = next.load_all_checked(&db)?;
+        assert_eq!((report.loaded, report.stale.len()), (1, 0));
+        Ok(())
+    }
+
+    #[test]
+    fn dicts_imported_before_signatures_get_one_on_first_load() -> Result<()> {
+        let (dir, db, registry) = setup()?;
+        let path = dir.path().join("small.json");
+        small(&path, &[("a", "A")])?;
+        let meta = import_dict(&db, &registry, &path)?;
+        db.with_conn(|c| dicts::set_file_sig(c, &meta.id, None))?;
+        let fresh = DictRegistry::new(registry.index_dir().to_path_buf());
+        let report = fresh.load_all_checked(&db)?;
+        assert_eq!((report.loaded, report.stale.len()), (1, 0));
+        assert!(db.with_conn(|c| dicts::file_sig(c, &meta.id))?.is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn signature_covers_the_mdd_next_to_the_mdx() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mdx = dir.path().join("x.mdx");
+        std::fs::write(&mdx, b"main")?;
+        std::fs::write(dir.path().join("x.mdd"), b"res")?;
+        let a = file_signature(DictKind::Mdx, &mdx).ok_or_else(|| Error::Other("无签名".into()))?;
+        std::fs::write(dir.path().join("x.mdd"), b"resources, updated")?;
+        let b = file_signature(DictKind::Mdx, &mdx).ok_or_else(|| Error::Other("无签名".into()))?;
+        assert_ne!(a, b);
+        std::fs::write(dir.path().join("x.1.mdd"), b"more")?;
+        assert_ne!(file_signature(DictKind::Mdx, &mdx), Some(b));
+        assert_eq!(file_signature(DictKind::Mdx, &dir.path().join("gone.mdx")), None);
         Ok(())
     }
 

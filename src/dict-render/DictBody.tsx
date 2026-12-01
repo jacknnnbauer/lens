@@ -15,12 +15,14 @@ import { tr } from "../i18n";
 // 滚动条照抄界面的细滚动条（base.css）：全局样式进不了 Shadow DOM 和 iframe，词典里自带的滚动区域会显示系统的粗滚动条
 // :host 用 flow-root：有的词典把整个词条包在 float:left 的容器里（如美国传统词典的 #results），
 // 普通 block 会塌成 0 高，卡片底边距失效、内容压到边框上
+// * 限宽：词典 CSS 常按 GoldenDict 的宽窗口写死宽度（如 width: 48em），卡片比它窄、字号又大，
+// 会撑出卡片右边；只限 max-width，词典想要更宽可以自己写 max-width 覆盖（通配符优先级为 0）
 export const BASE_CSS = `
 :host { display: flow-root; color: var(--text); font-family: var(--font-gloss); font-size: var(--gloss-size, 17px);
   line-height: 1.65; overflow-wrap: anywhere; }
+* { max-width: 100%; }
 .lens-plain { white-space: pre-wrap; }
-img { max-width: 100%; height: auto; }
-table { max-width: 100%; }
+img { height: auto; }
 a { color: var(--accent); }
 a[data-sound], a[data-entry] { cursor: pointer; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }

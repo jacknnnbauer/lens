@@ -3,12 +3,14 @@
 // 输入框是单行起步、随内容长高的 textarea：长句子折行显示全，不会被挤出框外。
 // 框里是纯汉字的词（铬钼钢）时：点哪个字查哪个字（钼），拖选查几个字；Enter 仍查整个词。
 // 粘贴的是一整句时：句子留在框里，点句中的词就选中并查它，Shift+点 / 拖选查一段；光标移到词上按 Enter 也行。
+// 带 `*` 时是通配符：下拉框列出匹配的词头（最多 50 个），Enter 查第一个（或选中的那个）。
 
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { suggest } from "../ipc/lookup";
 import { SearchIcon } from "./icons";
-import { isHanPhrase, isSentence, wordSpan } from "./sentence";
+import { isHanPhrase, isHeadwordHit, isSentenceInput, markHeadword, wordSpan } from "./sentence";
 import { markHint } from "./Hint";
+import { isWildcard, WILDCARD_LIMIT } from "./wildcard";
 import styles from "./SearchBox.module.css";
 import { tr } from "../i18n";
 
@@ -84,14 +86,26 @@ export const SearchBox = forwardRef<SearchBoxHandle, Props>(function SearchBox({
     timer.current = setTimeout(() => {
       onSearch(q, false);
       const seq = ++suggestSeq.current;
-      if (onPickInSentence && isSentence(q)) {
-        setItems([]);
-        setOpen(false);
-        return;
-      }
-      suggest(q, 8)
+      const wild = isWildcard(q);
+      // 像句子的（长的中文词头也像）：词典里正好有这个词头时照常给候选
+      const sentence = !wild && onPickInSentence && isSentenceInput(q);
+      suggest(q, wild ? WILDCARD_LIMIT : 8)
         .then((list) => {
           if (seq !== suggestSeq.current) return;
+          if (wild) {
+            // 没有匹配的也打开下拉框，说一声
+            setItems(list);
+            setOpen(true);
+            return;
+          }
+          if (sentence) {
+            if (!isHeadwordHit(q, list)) {
+              setItems([]);
+              setOpen(false);
+              return;
+            }
+            markHeadword(q);
+          }
           setItems(list);
           setOpen(list.length > 0 && !(list.length === 1 && list[0] === q.trim().toLowerCase()));
         })
@@ -103,7 +117,7 @@ export const SearchBox = forwardRef<SearchBoxHandle, Props>(function SearchBox({
   // 点击时传入鼠标位置：中文词挨着没有空格，光标落在两个词之间时要看点的是哪个字
   const pickInSentence = (point?: { x: number; y: number }) => {
     const el = input.current;
-    if (!el || !onPickInSentence || !isSentence(value)) return false;
+    if (!el || !onPickInSentence || !isSentenceInput(value)) return false;
     let [from, to] = [el.selectionStart ?? 0, el.selectionEnd ?? 0];
     if (point && from === to && from > 0 && charHit(el, from - 1, point)) from = to = from - 1;
     const span = wordSpan(value, from, to);
@@ -149,7 +163,10 @@ export const SearchBox = forwardRef<SearchBoxHandle, Props>(function SearchBox({
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (open && active >= 0) pick(items[active]);
-      else if (pickInSentence()) return;
+      else if (isWildcard(value)) {
+        if (items.length > 0) pick(items[0]);
+        return;
+      } else if (pickInSentence()) return;
       else runNow(value);
       // 查完全选，直接输入下一个词就会替换掉
       requestAnimationFrame(() => input.current?.select());
@@ -207,7 +224,12 @@ export const SearchBox = forwardRef<SearchBoxHandle, Props>(function SearchBox({
           {value ? tr("Esc 清空") : "Ctrl+K"}
         </span>
       </label>
-      {open && (
+      {open && items.length === 0 && isWildcard(value) && (
+        <p className={`${styles.list} ${styles.empty}`} role="status">
+          {tr("没有匹配的词头")}
+        </p>
+      )}
+      {open && items.length > 0 && (
         <ul id={listId} role="listbox" aria-label={tr("候选词")} className={styles.list}>
           {items.map((s, i) => (
             <li key={s} role="presentation">

@@ -259,6 +259,7 @@ export function PopupWindow() {
               lookupWord(w);
             }}
             hideSentence={!(pasted && pasted.query === handle.query)}
+            inPopup
           />
         )}
         {hits.length > 0 ? (

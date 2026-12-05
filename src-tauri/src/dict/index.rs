@@ -209,6 +209,28 @@ impl DictIndex {
         out
     }
 
+    /// 通配符查询：`*` 代表任意多个字符（可以没有）。按字典序返回最多 `limit` 个归一化键。
+    /// 第一个 `*` 前面的部分当前缀收窄范围；以 `*` 开头时扫一遍全部词头。全是 `*` 时返回空。
+    pub fn wildcard(&self, pattern: &str, limit: usize) -> Vec<String> {
+        let pattern = normalize_key(pattern);
+        if limit == 0 || pattern.chars().all(|c| c == '*') {
+            return Vec::new();
+        }
+        let lead = pattern.split('*').next().unwrap_or("");
+        let mut stream = self.map.search(Str::new(lead).starts_with()).into_stream();
+        let mut out = Vec::new();
+        while let Some((k, _)) = stream.next() {
+            let k = String::from_utf8_lossy(k);
+            if glob_match(&pattern, &k) {
+                out.push(k.into_owned());
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
     /// 模糊查询（Levenshtein 距离 ≤ `max_dist`），按（距离, 键）排序，最多 `limit` 个。
     /// 输入短于 `MIN_FUZZY_CHARS` 个字符时返回空。
     pub fn fuzzy(&self, key: &str, max_dist: u32, limit: usize) -> Result<Vec<(String, Vec<u64>)>> {
@@ -238,6 +260,26 @@ impl DictIndex {
         // 下标越界说明 .dup 与 .fst 不匹配；返回空而不是 panic，由上层当作未命中
         usize::try_from(v & !DUP_FLAG).ok().and_then(|i| self.dups.group(i)).unwrap_or_default()
     }
+}
+
+/// `*` 通配：key 以第一段开头、以最后一段结尾，中间各段按顺序出现
+fn glob_match(pattern: &str, key: &str) -> bool {
+    let parts: Vec<&str> = pattern.split('*').collect();
+    if parts.len() == 1 {
+        return pattern == key;
+    }
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if key.len() < first.len() + last.len() || !key.starts_with(first) || !key.ends_with(last) {
+        return false;
+    }
+    let mut rest = &key[first.len()..key.len() - last.len()];
+    for mid in &parts[1..parts.len() - 1] {
+        match rest.find(mid) {
+            Some(i) => rest = &rest[i + mid.len()..],
+            None => return false,
+        }
+    }
+    true
 }
 
 /// 按字符计的 OSA（受限 Damerau-Levenshtein）距离，仅用于给模糊结果排序：
@@ -405,6 +447,30 @@ mod tests {
             times[times.len() * 95 / 100],
             fuzzy.len()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn glob_matches_star_anywhere() {
+        assert!(glob_match("16.4*", "16.42 动词"));
+        assert!(glob_match("*不定式）", "16.42 动词 + “-ing”形式（不可用不定式）"));
+        assert!(glob_match("*ing*不定式*", "16.42 动词 + “-ing”形式（不可用不定式）"));
+        assert!(glob_match("a*a", "aba"));
+        assert!(!glob_match("a*a", "a"));
+        assert!(!glob_match("ab*", "xab"));
+        assert!(!glob_match("*xyz", "xyza"));
+        assert!(glob_match("*", "anything"));
+    }
+
+    #[test]
+    fn wildcard_finds_keys_in_order_and_limits() -> Result<()> {
+        let (_d, idx) = build(&[("running", 0), ("Ring", 1), ("bring", 2), ("rain", 3), ("16.42 动词（不定式）", 4)])?;
+        assert_eq!(idx.wildcard("*ing", 10), ["bring", "ring", "running"]);
+        assert_eq!(idx.wildcard("R*n*", 10), ["rain", "ring", "running"]);
+        assert_eq!(idx.wildcard("*ing", 2), ["bring", "ring"]);
+        assert_eq!(idx.wildcard("16.4*", 10), ["16.42 动词（不定式）"]);
+        assert!(idx.wildcard("***", 10).is_empty());
+        assert!(idx.wildcard("zz*", 10).is_empty());
         Ok(())
     }
 }

@@ -1,4 +1,6 @@
 mod ai;
+#[cfg(test)]
+mod ai_live_tests;
 mod builtin_dict;
 mod anki_pkg;
 mod app_state;
@@ -9,6 +11,7 @@ mod capture;
 mod clipboard;
 mod coca;
 mod commands;
+mod context_ai;
 mod context_sense;
 mod db;
 mod dict;
@@ -42,6 +45,7 @@ mod senses;
 mod settings;
 mod themes;
 mod update;
+mod store;
 mod vocab;
 mod vocab_test;
 mod word_family;
@@ -195,8 +199,14 @@ pub fn run() {
         }
     }
     let mut context = tauri::generate_context!();
+    // 便携版、微软商店版各用自己的单实例标识和网页数据目录，不和安装版互相干扰
+    let separate = portable.is_some() || store::packaged();
     if let Some(base) = portable {
         context.config_mut().identifier = portable::identifier(base);
+    } else if store::packaged() {
+        context.config_mut().identifier = "com.lens.app.store".into();
+    }
+    if separate {
         // 主窗口改到 setup 里创建，才能指定数据目录
         for window in &mut context.config_mut().app.windows {
             window.create = false;
@@ -261,7 +271,7 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(protocol::handle(&app, &path)));
         })
         .setup(move |app| {
-            if portable.is_some() {
+            if separate {
                 let windows = app.config().app.windows.clone();
                 for config in &windows {
                     portable::window(WebviewWindowBuilder::from_config(app.handle(), config)?).build()?;
@@ -271,7 +281,11 @@ pub fn run() {
             let root = match (std::env::var_os("LENS_DATA_DIR"), portable) {
                 (Some(dir), _) => std::path::PathBuf::from(dir),
                 (None, Some(base)) => portable::data_dir(base),
-                (None, None) => app.path().data_dir()?.join("Lens"),
+                // 商店版用包自己的文件夹，和安装版的数据分开（见 store.rs）
+                (None, None) => match store::data_root() {
+                    Some(dir) => dir,
+                    None => app.path().data_dir()?.join("Lens"),
+                },
             };
             std::fs::create_dir_all(&root)?;
             let guard = logging::init(&root.join("logs"))?;
@@ -411,6 +425,8 @@ pub fn run() {
             commands::ai::expression_generate,
             commands::ai::translate_cached,
             commands::ai::translate_sentence,
+            commands::ai::context_sense_ai_cached,
+            commands::ai::context_sense_ai,
             commands::ai::expression_cached,
             commands::ai::expression_entry_generate,
             commands::ai::expression_entry_cached,
@@ -452,6 +468,7 @@ pub fn run() {
             commands::ai::coca_save,
             commands::ai::coca_lookup,
             commands::ai::ai_key_status,
+            commands::ai::ai_key_saved,
             commands::ai::ai_set_key,
             commands::ai::ai_test,
             commands::ai::ai_examples,

@@ -10,7 +10,9 @@ import { DictCard } from "../../components/DictCard";
 import { ExportDialog } from "../../components/ExportDialog";
 import { DownloadIcon, StarIcon } from "../../components/icons";
 import { SearchBox, type SearchBoxHandle } from "../../components/SearchBox";
-import { isHanPhrase, isSentence } from "../../components/sentence";
+import { isHanPhrase, isHeadwordHit, isSentenceInput, markHeadword } from "../../components/sentence";
+import { suggest } from "../../ipc/lookup";
+import { isWildcard } from "../../components/wildcard";
 import { ExpressionCard } from "../../components/ExpressionCard";
 import { TranslateCard } from "../../components/TranslateCard";
 import { BreakdownCard } from "../../components/BreakdownCard";
@@ -162,12 +164,34 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
   const [settledBox, setSettledBox] = useState("");
   const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(settleTimer.current), []);
+  const boxLatest = useRef("");
   const onSearchBox = (q: string, commit: boolean) => {
+    boxLatest.current = q;
+    // 通配符只在下拉框里给候选，不查词、不出英文怎么说和翻译
+    if (isWildcard(q)) {
+      clearTimeout(settleTimer.current);
+      setBoxText("");
+      setSettledBox("");
+      void search("", { commit });
+      return;
+    }
     setBoxText(q);
     clearTimeout(settleTimer.current);
     if (commit) setSettledBox(q);
     else settleTimer.current = setTimeout(() => setSettledBox(q), TRANSLATE_SETTLE_MS);
-    void search(isSentence(q) ? "" : q, { commit });
+    const sentence = isSentenceInput(q);
+    void search(sentence ? "" : q, { commit });
+    // 像句子的也可能是词典里的长词头（16.42 动词 + “-ing”形式（不可用不定式））：确认有就当词查
+    if (sentence) {
+      boxLatest.current = q;
+      void suggest(q, 8)
+        .then((list) => {
+          if (boxLatest.current !== q || !isHeadwordHit(q, list)) return;
+          markHeadword(q);
+          void search(q, { commit });
+        })
+        .catch(() => undefined);
+    }
   };
   const pickInSentence = (sentence: string, hlStart: number, hlEnd: number) => {
     const q = sentence.slice(hlStart, hlEnd);

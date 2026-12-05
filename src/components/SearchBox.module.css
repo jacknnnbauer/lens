@@ -68,6 +68,9 @@
 }
 
 .list {
+  /* 通配符最多列 50 个：超出时在框里滚动 */
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
   position: absolute;
   z-index: 10;
   top: calc(100% + 6px);
@@ -98,4 +101,10 @@
 .option:hover,
 .option[aria-selected="true"] {
   background: var(--hl);
+}
+
+.empty {
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--faint);
 }

@@ -168,8 +168,14 @@ export interface ExportPrefs {
   dir: string | null;
 }
 
-/** AI 双语例句（DeepSeek）；Key 存在凭据管理器，不在这里 */
+/** AI 服务与双语例句等；Key 存在凭据管理器（每个服务一条），不在这里 */
 export interface AiPrefs {
+  /** 用哪家服务（src/ai/services.ts）；旧设置没有，按 deepseek */
+  service?: string;
+  /** 非 DeepSeek 服务的模型名；空 = 这家服务的默认模型 */
+  serviceModel?: string;
+  /** 自定义服务的地址 */
+  baseUrl?: string;
   /** DeepSeek 的模型 */
   deepseekModel: string;
   count: number;
@@ -271,6 +277,8 @@ export interface AppPaths {
   logs: string;
   version: string;
   portable: boolean;
+  /** 微软商店版：由商店更新 */
+  store: boolean;
 }
 
 export function appPaths(): Promise<AppPaths> {

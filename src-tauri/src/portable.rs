@@ -49,10 +49,11 @@ pub fn prepare(base: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 便携版的窗口都要经过这里：不指定数据目录，Tauri 会在 `%LOCALAPPDATA%` 下建一个
+/// 所有窗口都要经过这里：便携版不指定数据目录，Tauri 会在 `%LOCALAPPDATA%` 下建一个；
+/// 微软商店版要和安装版分开（共用会互相占用，见 store.rs），放到包自己的文件夹
 pub fn window<'a, R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'a, R, M>) -> WebviewWindowBuilder<'a, R, M> {
-    match base() {
-        Some(base) => builder.data_directory(data_dir(base).join("webview")),
+    match base().map(data_dir).or_else(crate::store::data_root) {
+        Some(dir) => builder.data_directory(dir.join("webview")),
         None => builder,
     }
 }

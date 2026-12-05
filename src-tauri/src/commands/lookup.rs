@@ -130,6 +130,14 @@ pub async fn cancel_lookup(state: State<'_, AppState>, request_id: String) -> Re
 
 #[tauri::command]
 pub async fn suggest(state: State<'_, AppState>, prefix: String, limit: usize) -> Result<Vec<String>> {
+    // 带 `*` 的按通配符找词头（`16.4*`、`*不定式*`）；大词典以 `*` 开头要扫全部词头，放到阻塞线程里
+    if let Some(pattern) = query::wildcard_pattern(&prefix) {
+        let dicts = locals(profile_sources(&state)?);
+        let limit = limit.clamp(1, 50);
+        return tauri::async_runtime::spawn_blocking(move || query::wildcard_suggestions(&dicts, &pattern, limit))
+            .await
+            .map_err(|e| crate::error::Error::Other(e.to_string()));
+    }
     let prefix = query::normalize_query(&prefix);
     if prefix.is_empty() {
         return Ok(Vec::new());

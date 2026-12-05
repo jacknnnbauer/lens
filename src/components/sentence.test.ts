@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isHanPhrase, isSentence, splitWords, wordSpan } from "./sentence";
+import { isHanPhrase, isHeadwordHit, isSentence, isSentenceInput, markHeadword, splitWords, wordSpan } from "./sentence";
 
 describe("isSentence", () => {
   it("把词和词组当词条", () => {
@@ -76,5 +76,21 @@ describe("isHanPhrase", () => {
   it("两个字以上的纯汉字才算", () => {
     for (const q of ["铬钼钢", " 精品店 ", "画蛇添足"]) expect(isHanPhrase(q)).toBe(true);
     for (const q of ["钼", "boutique", "铬钼钢 steel", "咖啡、沙拉"]) expect(isHanPhrase(q)).toBe(false);
+  });
+});
+
+describe("长的中文词头不当句子", () => {
+  const head = "16.42 动词 + “-ing”形式（不可用不定式）";
+  it("词典里有这个词头时不算句子", () => {
+    expect(isSentence(head)).toBe(true);
+    expect(isSentenceInput(head)).toBe(true);
+    expect(isHeadwordHit(head, ["16.42 动词 + “-ing”形式（不可用不定式）", "16.43 x"])).toBe(true);
+    markHeadword(head);
+    expect(isSentenceInput(head)).toBe(false);
+    expect(isSentenceInput(`  ${head} `)).toBe(false);
+  });
+  it("只有前缀相同不算", () => {
+    expect(isHeadwordHit("我今天去了图书馆借了三本书", ["我今天去了图书馆借了三本书和两本杂志"])).toBe(false);
+    expect(isHeadwordHit("Take Off", ["take off"])).toBe(true);
   });
 });

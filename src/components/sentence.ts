@@ -53,6 +53,26 @@ export function isSentence(q: string): boolean {
   return han >= 10 || (han >= 4 && /[，。！？；：、,.!?;]/.test(t));
 }
 
+// 有的词典词头本身很长，像一句话（语法书的「16.42 动词 + “-ing”形式（不可用不定式）」）：
+// 查过词典、确认正好有这个词头的，记下来，不再当句子处理。
+const headwords = new Set<string>();
+const headKey = (q: string) => q.trim().split(/\s+/).join(" ").toLowerCase();
+
+/** 词典候选里有没有和输入完全相同的词头（忽略大小写和多余空白） */
+export function isHeadwordHit(q: string, suggestions: string[]): boolean {
+  const k = headKey(q);
+  return suggestions.some((s) => headKey(s) === k);
+}
+
+export function markHeadword(q: string) {
+  headwords.add(headKey(q));
+}
+
+/** 搜索框里的内容要不要按句子处理：像句子，又不是词典里的词头 */
+export function isSentenceInput(q: string): boolean {
+  return isSentence(q) && !headwords.has(headKey(q));
+}
+
 /**
  * 句中选区扩到整词：光标落在词里取这个词（正好在两个词之间时取后一个，没有后一个就取前一个）；
  * 选了一段就扩到两端的词。选区里没有词时返回 null。

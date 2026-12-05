@@ -60,6 +60,8 @@ pub struct AppPaths {
     pub logs: PathBuf,
     pub version: &'static str,
     pub portable: bool,
+    /// 微软商店版（MSIX 包）：由商店更新，不显示软件内更新
+    pub store: bool,
 }
 
 /// 设置页「数据」一节：数据目录、设置文件与日志的位置。
@@ -72,6 +74,7 @@ pub async fn app_paths(state: State<'_, AppState>) -> Result<AppPaths> {
         data,
         version: env!("CARGO_PKG_VERSION"),
         portable: crate::portable::base().is_some(),
+        store: crate::store::packaged(),
     })
 }
 
@@ -156,6 +159,10 @@ const DAY_MS: i64 = 86_400_000;
 /// 检查新版本。auto = 启动时自动检查：设置里关了、或一天内查过就直接返回 None，失败也只返回 None。
 #[tauri::command]
 pub async fn check_update(state: State<'_, AppState>, auto: bool) -> Result<Option<crate::update::UpdateInfo>> {
+    // 微软商店版由商店负责更新：既不自动检查，也不提示去发布页下载
+    if crate::store::packaged() {
+        return Ok(None);
+    }
     if auto {
         let g = state.settings.get()?.general;
         let now = crate::db::now_ms();

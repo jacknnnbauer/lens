@@ -50,7 +50,7 @@ export function TranslateCard({ sentence, before = null, after = null, auto, inP
       <header className={shared.head}>
         <button type="button" className={shared.title} onClick={open} disabled={!open} aria-expanded={status !== "idle"}>
           {tr("翻译")}
-          {status === "idle" && <span className={shared.sub}>{tr("点开，用 DeepSeek 翻成中文")}</span>}
+          {status === "idle" && <span className={shared.sub}>{tr("点开，用 AI 翻成中文")}</span>}
         </button>
         {status === "done" && (
           <button type="button" className={styles.copy} aria-label={tr("复制译文")} title={tr("复制译文")} onClick={() => void copy()}>
@@ -86,10 +86,10 @@ export function TranslateCard({ sentence, before = null, after = null, auto, inP
 
       {status === "nokey" &&
         (inPopup ? (
-          <p className={shared.error}>{tr("要先在主窗口的 设置 › AI 例句 填写 DeepSeek API Key。")}</p>
+          <p className={shared.error}>{tr("要先在主窗口的 设置 › AI 服务 里配好 AI 服务。")}</p>
         ) : (
           <p className={shared.error}>
-            {tr("要先填写 DeepSeek API Key。")}{" "}
+            {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
             <button type="button" className={shared.link} onClick={() => openSettingsAt("set-ai")}>
               {tr("去填写")}
             </button>

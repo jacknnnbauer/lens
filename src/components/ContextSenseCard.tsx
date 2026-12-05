@@ -2,10 +2,14 @@
 // 句子来自划词 / 窗口内查词捕获的语境句；也可以自己粘贴一句话，再点其中的词（主窗口直接粘进搜索框，见 SentencePicker）。
 
 import { Fragment, useEffect, useState } from "react";
+import { useStore } from "zustand";
 import { tr } from "../i18n";
 import { contextSense, type ContextSenseResult } from "../ipc/lookup";
+import { createContextAi } from "../stores/contextAi";
 import type { Card } from "../stores/lookup";
 import styles from "./ContextSenseCard.module.css";
+import { footText, openSettingsAt } from "./ExpressionCard";
+import shared from "./ExpressionCard.module.css";
 import { splitWords } from "./sentence";
 
 export interface SentenceCtx {
@@ -28,11 +32,13 @@ interface Props {
   allowPaste?: boolean;
   /** 给了就能在句子里点词换查：点一个词查它，Shift+点从当前词扩到这里（区间是 UTF-16） */
   onPickSpan?: (start: number, end: number) => void;
+  /** 查词小窗：没有设置页，缺 Key 时只提示去主窗口填 */
+  inPopup?: boolean;
 }
 
 const POS_NAME: Record<string, string> = { "n.": "名词", "v.": "动词", "adj.": "形容词", "adv.": "副词" };
 
-export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allowPaste = true, onPickSpan }: Props) {
+export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allowPaste = true, onPickSpan, inPopup = false }: Props) {
   const [result, setResult] = useState<ContextSenseResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pasting, setPasting] = useState(false);
@@ -43,18 +49,27 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
   // 词义判断靠英文义项、COCA 搭配和词性规则：点的是中文词就只显示句子，供换词
   const english = /[A-Za-z]/.test(word);
 
+  const [aiStore] = useState(createContextAi);
+  const ai = useStore(aiStore);
+
   useEffect(() => {
     setResult(null);
     setError(null);
-    if (!ctx || !word || !english || hits.length === 0) return;
+    if (!ctx || !word || !english || hits.length === 0) {
+      void aiStore.getState().show(null);
+      return;
+    }
     let alive = true;
-    contextSense({
+    const input = {
       word,
       sentence: ctx.sentence,
       hlStart: ctx.hlStart,
       hlEnd: ctx.hlEnd,
       dicts: hits.map((c) => ({ id: c.id, name: c.name, entries: c.entries.map((e) => e.html) })),
-    }).then(
+    };
+    // AI 判断过的这句直接显示（只读缓存，不花钱）
+    void aiStore.getState().show(input);
+    contextSense(input).then(
       (r) => alive && setResult(r),
       (e) => alive && setError(String(e)),
     );
@@ -194,6 +209,64 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
             </>
           )}
         </>
+      )}
+
+      {ctx && result && (ai.status !== "idle" || !result.best || !result.confident) && (
+        <div className={styles.ai}>
+          {ai.status === "idle" && (
+            <button type="button" className={styles.link} onClick={() => void ai.run()}>
+              {tr("用 AI 判断这句里的意思")}
+            </button>
+          )}
+          {ai.status === "loading" && !ai.result && <p className={styles.note}>{tr("AI 判断中…")}</p>}
+          {ai.result && (ai.status === "done" || ai.status === "loading") && (
+            <>
+              <p className={styles.sense} aria-busy={ai.status === "loading" || undefined}>
+                <span className={styles.k}>{tr("AI 判断")}</span>
+                <span className={styles.v}>{ai.result.zh}</span>
+              </p>
+              <p className={styles.meta}>
+                {ai.result.sense ? (
+                  <span>
+                    {tr("{dict} · 义项 {n}：{label}", {
+                      dict: ai.result.sense.firstDict,
+                      n: ai.result.sense.senseNo,
+                      label: ai.result.sense.label,
+                    })}
+                  </span>
+                ) : (
+                  <span>{tr("词典里没有完全贴切的义项")}</span>
+                )}
+              </p>
+              {ai.result.why && <p className={styles.why}>{ai.result.why}</p>}
+              <footer className={shared.foot}>
+                <span>{footText(ai.result)}</span>
+                <button type="button" className={shared.link} disabled={ai.status === "loading"} onClick={() => void ai.run(true)}>
+                  {tr("重新判断")}
+                </button>
+              </footer>
+            </>
+          )}
+          {ai.status === "error" && (
+            <p className={shared.error}>
+              {ai.error}{" "}
+              <button type="button" className={shared.link} onClick={() => void ai.run()}>
+                {tr("重试")}
+              </button>
+            </p>
+          )}
+          {ai.status === "nokey" &&
+            (inPopup ? (
+              <p className={shared.error}>{tr("要先在主窗口的 设置 › AI 服务 里配好 AI 服务。")}</p>
+            ) : (
+              <p className={shared.error}>
+                {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
+                <button type="button" className={shared.link} onClick={() => openSettingsAt("set-ai")}>
+                  {tr("去填写")}
+                </button>
+              </p>
+            ))}
+        </div>
       )}
     </section>
   );

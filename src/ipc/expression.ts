@@ -10,8 +10,25 @@ export interface ExpressionItem {
   note: string;
 }
 
+/** 短的中文词：一种用法 */
+export interface UsageItem {
+  /** 中文搭配，如「敷衍了事」 */
+  usage: string;
+  en: string;
+  /** 英文例句 */
+  example: string;
+  exampleZh: string;
+}
+
+/** 「如果你想说……」 */
+export interface UsageTip {
+  zh: string;
+  en: string;
+}
+
 export interface ExpressionResult {
-  expression: { items: ExpressionItem[] };
+  /** 句子给 items（五种风格）；短词给 usages + tips（按用法），items 为空 */
+  expression: { items: ExpressionItem[]; usages?: UsageItem[]; tips?: UsageTip[] };
   model: string;
   /** 缓存里取的：当时生成的时间；刚生成的为 null */
   cachedAt: number | null;

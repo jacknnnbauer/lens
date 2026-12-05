@@ -70,7 +70,8 @@ export function ReaderPage() {
   // 把文件拖进窗口
   useEffect(() => {
     const off = getCurrentWebview().onDragDropEvent((e) => {
-      if (e.payload.type === "drop") void importPaths(e.payload.paths);
+      // 开着对话框（如词典库）时拖进来的东西归对话框处理
+      if (e.payload.type === "drop" && !document.querySelector("dialog[open]")) void importPaths(e.payload.paths);
     });
     return () => void off.then((f) => f());
   }, [importPaths]);

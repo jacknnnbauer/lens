@@ -1,11 +1,13 @@
 // 英文怎么说：搜索框里是中文意思（或一整句英文）时出现在查词结果最上面。
-// 折叠着不花钱；点开才用 DeepSeek 生成五种说法（有缓存直接显示）。英文里的词点了就查。
+// 折叠着不花钱；点开才用 AI 生成（有缓存直接显示）：句子给五种说法，短词按常见用法给说法和例句。
+// 英文里的词点了就查。
 
 import { useEffect } from "react";
 import { tr } from "../i18n";
 import { expressionMode, isShortPhrase, tooLong } from "../expression/detect";
-import type { EntryResult } from "../ipc/expression";
+import type { EntryResult, ExpressionResult } from "../ipc/expression";
 import { useExpression } from "../stores/expression";
+import { currentAiName } from "../ai/services";
 import { useSettings } from "../stores/settings";
 import { useRoute } from "../stores/route";
 import { toast } from "../stores/toast";
@@ -50,9 +52,12 @@ function ClickableEnglish({ text, onLookup }: { text: string; onLookup: (w: stri
   return <>{out}</>;
 }
 
-// 和长难句拆解一样的费用说明
-export const footText = (r: { cachedAt: number | null; costUsd: number }) =>
-  `DeepSeek · ${r.cachedAt !== null ? `${tr("已存本机，再看不花钱")} · ${isoMinute(r.cachedAt)}` : fen(r.costUsd)}`;
+// 和长难句拆解一样的费用说明：服务名 · 缓存时间或这次花了多少（只有 DeepSeek 能估出钱数，其他服务不写）
+export const footText = (r: { cachedAt: number | null; costUsd: number }) => {
+  const name = currentAiName();
+  if (r.cachedAt !== null) return `${name} · ${tr("已存本机，再看不花钱")} · ${isoMinute(r.cachedAt)}`;
+  return r.costUsd > 0 ? `${name} · ${fen(r.costUsd)}` : name;
+};
 
 /** 「更多说法」：短的中文说法在五种风格下面可以展开分组词条 */
 function EntrySection({ text, onLookup, onCopy }: { text: string; onLookup: (w: string) => void; onCopy: (en: string) => void }) {
@@ -87,7 +92,7 @@ function EntrySection({ text, onLookup, onCopy }: { text: string; onLookup: (w: 
       )}
       {entryStatus === "nokey" && (
         <p className={styles.error}>
-          {tr("要先填写 DeepSeek API Key。")}{" "}
+          {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
           <button type="button" className={styles.link} onClick={() => openSettingsAt("set-ai")}>
             {tr("去填写")}
           </button>
@@ -156,6 +161,52 @@ function EntryBody({ result, onLookup, onCopy, onRedo }: { result: EntryResult; 
   );
 }
 
+/** 短词按用法：中文搭配 → 英文说法，下面一句例句和翻译；最后是「如果你想说」 */
+function UsageList({ result, onLookup, onCopy }: { result: ExpressionResult; onLookup: (w: string) => void; onCopy: (en: string) => void }) {
+  const { usages = [], tips = [] } = result.expression;
+  return (
+    <>
+      <ol className={styles.list}>
+        {usages.map((u, i) => (
+          <li key={i} className={styles.usage}>
+            <span className={styles.usageZh}>{u.usage}</span>
+            <p className={styles.en}>
+              <ClickableEnglish text={u.en} onLookup={onLookup} />
+            </p>
+            <button type="button" className={styles.copy} aria-label={tr("复制这个说法")} title={tr("复制这个说法")} onClick={() => onCopy(u.en)}>
+              <CopyIcon />
+            </button>
+            {u.example && (
+              <p className={styles.example}>
+                <ClickableEnglish text={u.example} onLookup={onLookup} />
+              </p>
+            )}
+            {u.exampleZh && <p className={styles.note}>{u.exampleZh}</p>}
+          </li>
+        ))}
+      </ol>
+      {tips.length > 0 && (
+        <section className={styles.group} aria-label={tr("如果你想说")}>
+          <h4 className={styles.groupName}>{tr("如果你想说")}</h4>
+          <ul className={styles.entryList}>
+            {tips.map((t, i) => (
+              <li key={i} className={styles.entryItem}>
+                <p className={styles.en}>
+                  {t.zh && <span className={styles.tipZh}>{t.zh}</span>}
+                  <ClickableEnglish text={t.en} onLookup={onLookup} />
+                </p>
+                <button type="button" className={styles.copy} aria-label={tr("复制这一句")} title={tr("复制这一句")} onClick={() => onCopy(t.en)}>
+                  <CopyIcon />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
 export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (w: string) => void }) {
   const mode = expressionMode(input);
   const audiences = useSettings((s) => s.settings?.expression?.audiences) ?? [];
@@ -167,6 +218,8 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
   const { status, result, error, show, run } = useExpression();
   const text = input.trim();
   const long = tooLong(text);
+  // 短的中文词按用法给（和 Rust 的 expression_ai::is_usage_input 一致）
+  const short = mode === "zh" && isShortPhrase(text);
 
   // 输入或对象变了：有缓存就直接显示，没有就折叠着
   useEffect(() => {
@@ -204,7 +257,7 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
       <header className={styles.head}>
         <button type="button" className={styles.title} onClick={open} disabled={!open} aria-expanded={status !== "idle"}>
           {tr(mode === "zh" ? "英文怎么说" : "换个说法")}
-          {status === "idle" && <span className={styles.sub}>{long ? tr("太长了，挑一两句再试") : tr("点开，用 DeepSeek 给出五种说法")}</span>}
+          {status === "idle" && <span className={styles.sub}>{long ? tr("太长了，挑一两句再试") : short ? tr("点开，用 AI 给出常见用法和例句") : tr("点开，用 AI 给出五种说法")}</span>}
         </button>
         <select className={styles.audience} value={audience?.id ?? ""} onChange={(e) => pickAudience(e.target.value)} aria-label={tr("对象")}>
           <option value="">{tr("不指定对象")}</option>
@@ -219,7 +272,7 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
 
       {status === "loading" && (
         <ol className={styles.list} aria-busy="true">
-          {[0, 1, 2, 3, 4].map((i) => (
+          {(short ? [0, 1, 2, 3] : [0, 1, 2, 3, 4]).map((i) => (
             <li key={i} className={styles.skeleton} />
           ))}
         </ol>
@@ -227,21 +280,25 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
 
       {status === "done" && result && (
         <>
-          <ol className={styles.list}>
-            {result.expression.items.map((it) => (
-              <li key={it.style} className={styles.item}>
-                <span className={styles.style}>{tr(it.style)}</span>
-                <p className={styles.en}>
-                  <ClickableEnglish text={it.en} onLookup={onLookup} />
-                </p>
-                <button type="button" className={styles.copy} aria-label={tr("复制这一句")} title={tr("复制这一句")} onClick={() => void copy(it.en)}>
-                  <CopyIcon />
-                </button>
-                {it.note && <p className={styles.note}>{it.note}</p>}
-              </li>
-            ))}
-          </ol>
-          {mode === "zh" && isShortPhrase(text) && <EntrySection text={text} onLookup={onLookup} onCopy={(en) => void copy(en)} />}
+          {(result.expression.usages?.length ?? 0) > 0 ? (
+            <UsageList result={result} onLookup={onLookup} onCopy={(en) => void copy(en)} />
+          ) : (
+            <ol className={styles.list}>
+              {result.expression.items.map((it) => (
+                <li key={it.style} className={styles.item}>
+                  <span className={styles.style}>{tr(it.style)}</span>
+                  <p className={styles.en}>
+                    <ClickableEnglish text={it.en} onLookup={onLookup} />
+                  </p>
+                  <button type="button" className={styles.copy} aria-label={tr("复制这一句")} title={tr("复制这一句")} onClick={() => void copy(it.en)}>
+                    <CopyIcon />
+                  </button>
+                  {it.note && <p className={styles.note}>{it.note}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+          {short && <EntrySection text={text} onLookup={onLookup} onCopy={(en) => void copy(en)} />}
           <footer className={styles.foot}>
             <span>{footText(result)}</span>
             <button type="button" className={styles.link} onClick={() => void run(text, note, true)}>
@@ -262,7 +319,7 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
 
       {status === "nokey" && (
         <p className={styles.error}>
-          {tr("要先填写 DeepSeek API Key。")}{" "}
+          {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
           <button
             type="button"
             className={styles.link}

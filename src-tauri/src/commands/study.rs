@@ -159,7 +159,7 @@ pub async fn book_guide_ai(state: State<'_, AppState>, id: i64, cached_only: boo
     let hash = state.db.with_conn(|c| articles::book_hash(c, id))?.ok_or_else(deleted)?;
     let settings = state.settings.get()?;
     let (cfg, spoilers) = (settings.ai, settings.study.spoilers);
-    let model = cfg.deepseek_model.clone();
+    let model = cfg.active_model();
     let file = ai_guide_file(&state, &hash, &model, spoilers);
     if !force {
         if let Some(g) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<crate::wiki::BookGuide>(&t).ok()) {
@@ -169,9 +169,7 @@ pub async fn book_guide_ai(state: State<'_, AppState>, id: i64, cached_only: boo
     if cached_only {
         return Ok(None);
     }
-    let key = crate::online::credentials::read(crate::ai::KEY_ID)?.ok_or_else(|| {
-        Error::Online(crate::tf!("还没有填写 {} API Key（设置 › AI 例句）", "No {} API key yet (Settings › AI examples)", crate::ai::NAME))
-    })?;
+    let conn = crate::ai::conn(&state)?;
     // 章节标题（默认范围里的正文）和开头一段正文
     let all = scans(&state, id).await?;
     let ps = parts(&all);
@@ -199,11 +197,8 @@ pub async fn book_guide_ai(state: State<'_, AppState>, id: i64, cached_only: boo
     let author = article.meta.author.clone();
     let input = crate::guide_ai::Input { title: &article.meta.title, author: author.as_deref(), parts: &titles, excerpt: &excerpt, spoilers };
     let user = crate::guide_ai::prompt(&input);
-    let (text, _) = crate::ai::complete_json(
-        state.online.client(),
-        &state.db,
-        &key,
-        &model,
+    let (text, _) = crate::ai::complete_json(&state.db,
+        &conn,
         &article.meta.title,
         crate::guide_ai::SYSTEM,
         &user,

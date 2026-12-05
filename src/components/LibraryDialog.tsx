@@ -1,6 +1,7 @@
 // 词典库（简版）：已导入词典列表、导入（文件对话框）、导入进度、删除；在线词典的添加与设置。
 
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useRef, useState } from "react";
 import { fileName, useDicts } from "../stores/dicts";
 import { CloseIcon, GripIcon, PlusIcon } from "./icons";
@@ -44,6 +45,15 @@ export function LibraryDialog({ open, onClose }: Props) {
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+
+  // 打开时把拖进窗口的文件或文件夹当词典导入（文件夹里的 .mdx / .ifo 由后台找出来）
+  useEffect(() => {
+    if (!open) return;
+    const off = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type === "drop") void importPaths(e.payload.paths);
+    });
+    return () => void off.then((f) => f());
+  }, [open, importPaths]);
 
   const pick = async () => {
     const picked = await openFileDialog({
@@ -237,7 +247,7 @@ export function LibraryDialog({ open, onClose }: Props) {
           ))}
         </ul>
       )}
-      <p className={styles.note}>{tr("查词结果与导出按这里的顺序排列，拖动左侧把手或用 Alt+↑ / Alt+↓ 调整。双击词典名称可以改名。移除只删除 Lens 的索引，不会删除你的词典文件；移除在线词典会一并删除它的缓存和 Key。")}</p>
+      <p className={styles.note}>{tr("查词结果与导出按这里的顺序排列，拖动左侧把手或用 Alt+↑ / Alt+↓ 调整。双击词典名称可以改名。词典文件或整个文件夹可以直接拖进这个窗口导入。移除只删除 Lens 的索引，不会删除你的词典文件；移除在线词典会一并删除它的缓存和 Key。")}</p>
     </dialog>
   );
 }

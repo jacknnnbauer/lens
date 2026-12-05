@@ -21,6 +21,39 @@ pub fn detect_kind(path: &Path) -> Result<DictKind> {
     }
 }
 
+/// 文件夹最多往下找几层（防止误拖整个磁盘时扫个没完）
+const MAX_DEPTH: usize = 6;
+
+/// 把选中或拖进来的路径展开成要导入的词典文件：文件原样保留（from_dir = false）；
+/// 文件夹递归找 .mdx / .ifo（from_dir = true，按路径排序）。文件夹里的 .json 不算：太常见，多半不是词典。
+pub fn expand_dict_paths(paths: &[PathBuf]) -> Vec<(PathBuf, bool)> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let mut items: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
+        items.sort();
+        for p in items {
+            if p.is_dir() {
+                if depth < MAX_DEPTH {
+                    walk(&p, depth + 1, out);
+                }
+            } else if matches!(detect_kind(&p), Ok(DictKind::Mdx | DictKind::Stardict)) {
+                out.push(p);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            let mut found = Vec::new();
+            walk(p, 1, &mut found);
+            out.extend(found.into_iter().map(|f| (f, true)));
+        } else {
+            out.push((p.clone(), false));
+        }
+    }
+    out
+}
+
 /// 解析校验完、尚未写库的词典。
 enum Prepared {
     Json(json::JsonDictFile),
@@ -841,6 +874,39 @@ mod tests {
             Err(Error::UnsupportedFormat(m)) if m.contains("3.0")
         ));
         assert!(db.with_conn(dicts::list)?.is_empty());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod expand_tests {
+    use super::*;
+
+    #[test]
+    fn folders_expand_to_dictionary_files_inside_them() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("牛津/sub"))?;
+        for f in ["牛津/OALD.mdx", "牛津/OALD.mdd", "牛津/sub/朗文.MDX", "牛津/style.css", "牛津/notes.json", "b.ifo", "b.dict.dz"] {
+            std::fs::write(root.join(f), b"x")?;
+        }
+        let single = root.join("roots.json");
+        std::fs::write(&single, b"{}")?;
+        let got = expand_dict_paths(&[root.join("牛津"), single.clone(), root.join("b.ifo")]);
+        let names: Vec<(String, bool)> = got
+            .iter()
+            .map(|(p, from_dir)| (p.strip_prefix(root).unwrap_or(p).to_string_lossy().replace('\\', "/"), *from_dir))
+            .collect();
+        // 文件夹里只认 .mdx / .ifo（.json 太常见，只在直接选中时才当词典）；直接选中的文件原样保留
+        assert_eq!(
+            names,
+            vec![
+                ("牛津/OALD.mdx".to_string(), true),
+                ("牛津/sub/朗文.MDX".to_string(), true),
+                ("roots.json".to_string(), false),
+                ("b.ifo".to_string(), false),
+            ]
+        );
         Ok(())
     }
 }

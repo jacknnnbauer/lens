@@ -1,4 +1,5 @@
-//! AI 双语例句：调用 DeepSeek（OpenAI 兼容接口）。
+//! AI 服务（OpenAI 兼容的 chat/completions）：DeepSeek、OpenRouter、硅基流动、本机的 Ollama / LM Studio，或自定义地址。
+//! 各项 AI 功能都从这里发请求；下面先是双语例句。
 //! 提示里带上词典简释和 COCA 搭配词，让例句用真实、高频的搭配；输出用 JSON Output 模式
 //! （response_format = json_object，提示里给出格式示例）。
 //! API Key 存在 Windows 凭据管理器（与在线词典的 Key 同一处），结果按（词, 模型）缓存在数据库里。
@@ -11,11 +12,94 @@ use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
 
-const ENDPOINT: &str = "https://api.deepseek.com/chat/completions";
-/// 凭据管理器里的条目名（`Lens/online/` 前缀下）
-pub const KEY_ID: &str = "ai-deepseek";
-/// 服务商的名字（提示文字里用）
-pub const NAME: &str = "DeepSeek";
+/// 一家 AI 服务的预设
+#[derive(Debug, PartialEq)]
+pub struct Preset {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// OpenAI 兼容地址，到 /v1（DeepSeek 没有 /v1）为止；自定义为空
+    pub base_url: &'static str,
+    /// 默认模型；自定义为空
+    pub model: &'static str,
+    /// 要不要 API Key（本机服务不要）
+    pub needs_key: bool,
+}
+
+pub const PRESETS: [Preset; 6] = [
+    Preset { id: "deepseek", name: "DeepSeek", base_url: "https://api.deepseek.com", model: "deepseek-flash", needs_key: true },
+    // openrouter/free：在当时可用的免费模型里随机挑一个
+    Preset { id: "openrouter", name: "OpenRouter", base_url: "https://openrouter.ai/api/v1", model: "openrouter/free", needs_key: true },
+    Preset { id: "siliconflow", name: "硅基流动", base_url: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen3-8B", needs_key: true },
+    Preset { id: "ollama", name: "Ollama", base_url: "http://localhost:11434/v1", model: "qwen3:8b", needs_key: false },
+    Preset { id: "lmstudio", name: "LM Studio", base_url: "http://localhost:1234/v1", model: "", needs_key: false },
+    Preset { id: "custom", name: "自定义服务", base_url: "", model: "", needs_key: false },
+];
+
+/// 按 id 找预设；不认识的按 DeepSeek
+pub fn preset(id: &str) -> &'static Preset {
+    PRESETS.iter().find(|p| p.id == id).unwrap_or(&PRESETS[0])
+}
+
+/// 凭据管理器里这家服务的 Key 条目名（`Lens/online/` 前缀下）；DeepSeek 沿用旧条目
+pub fn key_id(service: &str) -> String {
+    format!("ai-{}", preset(service).id)
+}
+
+/// 一次调用要用的连接：地址、Key、模型、服务名（报错和记账用）
+#[derive(Debug, Clone)]
+pub struct Conn {
+    pub endpoint: String,
+    pub key: Option<String>,
+    pub model: String,
+    pub name: String,
+    /// 预设的 id（deepseek / openrouter / …）
+    pub service: &'static str,
+}
+
+/// 由设置和 Key 组出连接；缺地址、缺模型、要 Key 却没有时报错
+pub fn connect(cfg: &crate::settings::Ai, key: Option<String>) -> Result<Conn> {
+    let p = cfg.preset();
+    let name = crate::i18n::t(p.name, if p.id == "siliconflow" { "SiliconFlow" } else if p.id == "custom" { "Custom service" } else { p.name }).to_string();
+    let base = if p.id == "custom" { cfg.base_url.trim() } else { p.base_url };
+    if base.is_empty() {
+        return Err(Error::Online(crate::i18n::t("还没有填写 AI 服务的地址（设置 › AI 服务）", "No AI service address yet (Settings › AI)").into()));
+    }
+    let model = cfg.active_model();
+    if model.is_empty() {
+        return Err(Error::Online(crate::i18n::t("还没有填写模型名（设置 › AI 服务）", "No model name yet (Settings › AI)").into()));
+    }
+    let key = key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
+    if p.needs_key && key.is_none() {
+        return Err(Error::Online(crate::tf!("还没有填写 {} API Key（设置 › AI 服务）", "No {} API key yet (Settings › AI)", name)));
+    }
+    let base = base.trim_end_matches('/');
+    let endpoint = if base.ends_with("/chat/completions") { base.to_string() } else { format!("{base}/chat/completions") };
+    Ok(Conn { endpoint, key, model, name, service: p.id })
+}
+
+/// 按当前设置连接：读设置和这家服务的 Key
+pub fn conn(state: &crate::app_state::AppState) -> Result<Conn> {
+    let cfg = state.settings.get()?.ai;
+    let key = crate::online::credentials::read(&key_id(&cfg.service))?;
+    connect(&cfg, key)
+}
+
+/// 当前服务有没有可用的 Key（不要 Key 的服务算有）
+pub fn has_key(cfg: &crate::settings::Ai) -> bool {
+    !cfg.preset().needs_key || crate::online::credentials::read(&key_id(&cfg.service)).ok().flatten().is_some()
+}
+
+/// 从模型的回答里取出 JSON：去掉 <think> 思考段、```json 包裹和前后的客套话
+pub fn json_part(text: &str) -> &str {
+    let t = match text.rfind("</think>") {
+        Some(i) => &text[i + "</think>".len()..],
+        None => text,
+    };
+    match (t.find('{'), t.rfind('}')) {
+        (Some(a), Some(b)) if a < b => &t[a..=b],
+        _ => text.trim(),
+    }
+}
 /// 旧版另一家 AI 服务的 Key 条目名
 const OLD_AI_KEY_ID: &str = "ai-anthropic";
 
@@ -114,7 +198,7 @@ pub struct Examples {
     pub cached_at: Option<i64>,
 }
 
-const SYSTEM: &str = "You write example sentences for a Chinese learner's English dictionary app. \
+pub const SYSTEM: &str = "You write example sentences for a Chinese learner's English dictionary app. \
 Sentences must sound like natural, contemporary American English that a native speaker would actually write or say. \
 Build each sentence around a real, high-frequency collocation of the headword; prefer the COCA collocations provided, \
 and never invent unusual word combinations. Vary the senses, structures and contexts (daily life, work, news, academic). \
@@ -237,74 +321,161 @@ pub fn parse_chat_response(v: &Value) -> Result<Vec<Example>> {
     parse_examples(text)
 }
 
-fn http_error(status: u16, body: &str) -> Error {
+fn http_error(name: &str, status: u16, body: &str) -> Error {
     let detail = serde_json::from_str::<Value>(body)
         .ok()
         .and_then(|v| v.pointer("/error/message").and_then(Value::as_str).map(str::to_string))
         // 没有标准的错误信息时带上返回内容的开头，方便排查
         .unwrap_or_else(|| body.trim().chars().take(200).collect());
     let msg = match status {
-        401 => crate::i18n::t("API Key 无效，请在设置 › AI 例句里重新填写", "The API key is invalid. Re-enter it in Settings › AI examples").to_string(),
+        401 => crate::i18n::t("API Key 无效，请在设置 › AI 服务里重新填写", "The API key is invalid. Re-enter it in Settings › AI").to_string(),
         402 => crate::i18n::t("账户余额不足，请先充值", "Insufficient balance. Please top up your account").to_string(),
         403 => crate::tf!("没有权限：{}", "Permission denied: {}", detail),
         404 => crate::tf!("找不到模型：{}", "Model not found: {}", detail),
-        429 => crate::i18n::t("请求太频繁或额度不足，稍后再试", "Rate limited or out of credit. Try again later").to_string(),
-        500..=599 => crate::tf!("{} 服务暂时不可用，稍后再试", "The {} service is temporarily unavailable. Try again later", NAME),
+        // OpenRouter 免费模型每天的次数用完了：说清楚什么时候恢复
+        429 if detail.contains("per-day") => crate::tf!(
+            "{} 今天的免费次数用完了（未充值的账户每天 50 次），北京时间 8 点（UTC 0 点）恢复；在 OpenRouter 充值 10 美元后每天 1000 次",
+            "{} free requests for today are used up (50 a day without credit). They reset at 00:00 UTC; adding $10 of credit raises the limit to 1000 a day",
+            name
+        ),
+        // 免费模型的每分钟、每天次数用完了也是 429
+        429 => crate::tf!("{} 请求太频繁或今天的免费额度用完了，稍后再试：{}", "{} rate limit or today's free quota reached. Try again later: {}", name, detail),
+        500..=599 => crate::tf!("{} 服务暂时不可用，稍后再试", "The {} service is temporarily unavailable. Try again later", name),
         _ => crate::tf!("请求失败（{}）：{}", "Request failed ({}): {}", status, detail),
     };
     Error::Online(msg)
 }
 
-/// 发给 DeepSeek 的请求：认证头和 JSON 正文。`.json()` 已经带了 Content-Type，不能再加一个——
+/// AI 请求专用的网络客户端：免费服务、本机模型都可能慢，连接给 20 秒；
+/// 空闲连接 15 秒就丢掉，免得复用一条已被服务器关掉的连接（第二次请求「error sending request」）
+fn ai_client() -> &'static reqwest::Client {
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .user_agent(concat!("Lens/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(20))
+            .pool_idle_timeout(Duration::from_secs(15))
+            .build()
+            .unwrap_or_default()
+    })
+}
+
+/// 发请求：认证头（有 Key 时）和 JSON 正文。`.json()` 已经带了 Content-Type，不能再加一个——
 /// 重复的 Content-Type 会被 DeepSeek 拒绝（415）
-pub fn request(client: &reqwest::Client, key: &str, body: &Value) -> reqwest::RequestBuilder {
-    client.post(ENDPOINT).bearer_auth(key).json(body)
+fn request(client: &reqwest::Client, conn: &Conn, body: &Value) -> reqwest::RequestBuilder {
+    let r = client.post(&conn.endpoint).json(body);
+    match &conn.key {
+        Some(k) => r.bearer_auth(k),
+        None => r,
+    }
+}
+
+/// 错误连同它的原因一起写出来（reqwest 只说「error sending request」，真正的原因在 source 里）
+pub fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut parts = vec![e.to_string()];
+    let mut cur = e.source();
+    while let Some(c) = cur {
+        let t = c.to_string();
+        if !parts.iter().any(|p| p.contains(&t)) {
+            parts.push(t);
+        }
+        cur = c.source();
+    }
+    parts.join("：")
+}
+
+/// 按服务调整请求：DeepSeek 原样；其他服务的免费、本机模型常是推理模型，先写一长段思考，
+/// 输出上限放宽到 2 倍（最多 16000；放得太宽，慢的推理模型会想好几分钟）；OpenRouter 再把推理压到最低
+pub fn tuned(conn: &Conn, body: &Value) -> Value {
+    let mut b = body.clone();
+    if conn.service == "deepseek" {
+        return b;
+    }
+    if let Some(mt) = b.get("max_tokens").and_then(Value::as_u64).filter(|&m| m >= 1000) {
+        b["max_tokens"] = json!((mt * 2).min(16000));
+    }
+    if conn.service == "openrouter" {
+        b["reasoning"] = json!({ "effort": "low" });
+    }
+    b
+}
+
+fn slow(conn: &Conn) -> Error {
+    Error::Online(crate::tf!("{} 等太久没有回应，再试一次", "{} took too long to answer. Please try again", conn.name))
+}
+
+async fn post(conn: &Conn, body: &Value, timeout: Duration) -> Result<(u16, String)> {
+    let client = ai_client();
+    let mut sent = request(client, conn, body).timeout(timeout).send().await;
+    // 连接没建立起来（或刚好用到一条断掉的连接）：马上重试一次
+    if matches!(&sent, Err(e) if e.is_connect() || (e.is_request() && !e.is_timeout())) {
+        sent = request(client, conn, body).timeout(timeout).send().await;
+    }
+    let resp = sent.map_err(|e| {
+        if e.is_timeout() {
+            return slow(conn);
+        }
+        Error::Online(crate::tf!("连不上 {}：{}", "Could not reach {}: {}", conn.name, error_chain(&e)))
+    })?;
+    let status = resp.status().as_u16();
+    let text = resp.text().await.map_err(|e| if e.is_timeout() { slow(conn) } else { Error::Online(error_chain(&e)) })?;
+    Ok((status, text))
+}
+
+/// 发请求并取回 JSON 响应。有的服务或模型不支持 JSON 模式（response_format）：
+/// 400 时去掉这一项再试一次（提示里本来就写了要输出 JSON）
+async fn send(conn: &Conn, body: &Value, timeout: Duration) -> Result<Value> {
+    let body = tuned(conn, body);
+    // 免费、本机模型慢得多：多等一半，最多两分钟（免费路由偶尔挑到卡住的模型，等再久也没用，不如重试换一个）
+    let timeout = if conn.service == "deepseek" { timeout } else { (timeout * 3 / 2).min(Duration::from_secs(120)).max(timeout) };
+    let (mut status, mut text) = post(conn, &body, timeout).await?;
+    if status == 400 && body.get("response_format").is_some() {
+        let mut plain = body.clone();
+        if let Some(o) = plain.as_object_mut() {
+            o.remove("response_format");
+        }
+        (status, text) = post(conn, &plain, timeout).await?;
+    }
+    if !(200..300).contains(&status) {
+        return Err(http_error(&conn.name, status, &text));
+    }
+    serde_json::from_str(&text).map_err(|e| Error::Online(e.to_string()))
+}
+
+/// 发请求、记账、取出模型的文字。非 DeepSeek 服务被截断时自动再要一次（免费路由每次换模型，常常就好了）
+async fn ask(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value, timeout: Duration) -> Result<String> {
+    let mut tries = if conn.service == "deepseek" { 1 } else { 2 };
+    loop {
+        tries -= 1;
+        let v = send(conn, body, timeout).await?;
+        match db.with_conn(|c| settle(c, conn, label, &v, crate::db::now_ms())) {
+            Err(e) if tries > 0 && is_truncated(&e) => continue,
+            r => return r.map(|(text, _)| text),
+        }
+    }
 }
 
 /// 连通性测试：用当前模型发一句最短的请求（输出最多 16 个 token），确认网络、API Key、模型名都没问题。返回用量
-pub async fn ping(client: &reqwest::Client, key: &str, model: &str) -> Result<Usage> {
+pub async fn ping(conn: &Conn) -> Result<Usage> {
     let body = json!({
-        "model": model,
+        "model": conn.model,
         "max_tokens": 16,
         "messages": [{ "role": "user", "content": "Reply with the single word OK." }],
         "stream": false
     });
-    let resp = request(client, key, &body)
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await
-        .map_err(|e| Error::Online(crate::tf!("连不上 {} API：{}", "Could not reach the {} API: {}", NAME, e)))?;
-    let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| Error::Online(e.to_string()))?;
-    if !(200..300).contains(&status) {
-        return Err(http_error(status, &text));
-    }
-    let v: Value = serde_json::from_str(&text).map_err(|e| Error::Online(e.to_string()))?;
+    let v = send(conn, &body, Duration::from_secs(60)).await?;
     Ok(usage_of(&v))
 }
 
 /// 发送请求（body 来自 request_body）并解析。用量当场记账（失败的调用也记，见 settle）
-pub async fn generate(client: &reqwest::Client, db: &crate::db::Db, key: &str, label: &str, body: &Value) -> Result<Vec<Example>> {
-    let resp = request(client, key, body)
-        .timeout(TIMEOUT)
-        .send()
-        .await
-        .map_err(|e| Error::Online(crate::tf!("连不上 {} API：{}", "Could not reach the {} API: {}", NAME, e)))?;
-    let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| Error::Online(e.to_string()))?;
-    if !(200..300).contains(&status) {
-        return Err(http_error(status, &text));
-    }
-    let v: Value = serde_json::from_str(&text).map_err(|e| Error::Online(e.to_string()))?;
-    let model = body["model"].as_str().unwrap_or_default().to_string();
-    let (out, _) = db.with_conn(|c| settle(c, &model, label, &v, crate::db::now_ms()))?;
-    parse_examples(&out)
+pub async fn generate(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value) -> Result<Vec<Example>> {
+    parse_examples(&ask(db, conn, label, body, TIMEOUT).await?)
 }
 
 /// 模型已经回话（钱已经花了）：先把这次用量记进 ai_usage，再检查有没有截断、是不是空内容。
 /// 这样截断、空内容、后面解析失败的调用也都算进用量统计。返回模型输出的文本和这次花费（美元）
-pub fn settle(conn: &Connection, model: &str, label: &str, v: &Value, now: i64) -> Result<(String, f64)> {
-    let cost = record(conn, model, label, usage_of(v), now)?;
+pub fn settle(db: &Connection, ai: &Conn, label: &str, v: &Value, now: i64) -> Result<(String, f64)> {
+    let cost = record_for(db, &ai.name, &ai.model, label, usage_of(v), now)?;
     if v.pointer("/choices/0/finish_reason").and_then(Value::as_str) == Some("length") {
         return Err(truncated_error());
     }
@@ -314,7 +485,7 @@ pub fn settle(conn: &Connection, model: &str, label: &str, v: &Value, now: i64) 
         .filter(|t| !t.trim().is_empty())
         // JSON Output 模式偶尔返回空内容（官方文档注明），提示重试
         .ok_or_else(|| Error::Online(crate::i18n::t("模型返回了空内容，请重试", "The model returned an empty reply. Please try again").into()))?;
-    Ok((out.to_string(), cost))
+    Ok((json_part(out).to_string(), cost))
 }
 
 fn truncated_error() -> Error {
@@ -330,10 +501,8 @@ pub fn is_truncated(e: &Error) -> bool {
 /// （`json_format` 是提示里要给的格式示例）。用量以 `label` 当场记账（失败也记）。返回模型输出的 JSON 文本和这次花费（美元）
 #[allow(clippy::too_many_arguments)]
 pub async fn complete_json(
-    client: &reqwest::Client,
     db: &crate::db::Db,
-    key: &str,
-    model: &str,
+    conn: &Conn,
     label: &str,
     system: &str,
     user: &str,
@@ -342,7 +511,7 @@ pub async fn complete_json(
     timeout: Duration,
 ) -> Result<(String, f64)> {
     let body = json!({
-        "model": model,
+        "model": conn.model,
         "max_tokens": max_tokens,
         "messages": [
             { "role": "system", "content": format!("{system}\n\n{json_format}") },
@@ -351,18 +520,16 @@ pub async fn complete_json(
         "response_format": { "type": "json_object" },
         "stream": false
     });
-    let resp = request(client, key, &body)
-        .timeout(timeout)
-        .send()
-        .await
-        .map_err(|e| Error::Online(crate::tf!("连不上 {} API：{}", "Could not reach the {} API: {}", NAME, e)))?;
-    let status = resp.status().as_u16();
-    let text = resp.text().await.map_err(|e| Error::Online(e.to_string()))?;
-    if !(200..300).contains(&status) {
-        return Err(http_error(status, &text));
-    }
-    let v: Value = serde_json::from_str(&text).map_err(|e| Error::Online(e.to_string()))?;
-    db.with_conn(|c| settle(c, model, label, &v, crate::db::now_ms()))
+    // 花费只有 DeepSeek 估得出，从用量表里取不方便：这里按次估一个给界面显示
+    let before = db.with_conn(|c| last_cost(c))?;
+    let text = ask(db, conn, label, &body, timeout).await?;
+    let after = db.with_conn(|c| last_cost(c))?;
+    Ok((text, if after.0 != before.0 { after.1 } else { 0.0 }))
+}
+
+/// 用量表最后一行的（id, 花费）
+fn last_cost(c: &Connection) -> Result<(i64, f64)> {
+    Ok(c.query_row("SELECT COALESCE(MAX(id), 0), COALESCE((SELECT cost_usd FROM ai_usage ORDER BY id DESC LIMIT 1), 0) FROM ai_usage", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
 }
 
 // —— 用量记账（迁移 0006 的 ai_usage 表）——
@@ -390,12 +557,18 @@ pub struct UsageSummary {
     pub since: Option<i64>,
 }
 
+#[cfg(test)]
 pub fn record(conn: &Connection, model: &str, word: &str, u: Usage, now: i64) -> Result<f64> {
-    let cost = cost_usd(model, u, now);
+    record_for(conn, "DeepSeek", model, word, u, now)
+}
+
+/// 记一次用量：`service` 是服务名；只有 DeepSeek 的模型能估出钱数，其余记 0
+pub fn record_for(conn: &Connection, service: &str, model: &str, word: &str, u: Usage, now: i64) -> Result<f64> {
+    let cost = if service == "DeepSeek" { cost_usd(model, u, now) } else { 0.0 };
     conn.execute(
         "INSERT INTO ai_usage (provider, model, word, input_tokens, cached_tokens, output_tokens, cost_usd, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![NAME.to_lowercase(), model, word, u.input as i64, u.cached as i64, u.output as i64, cost, now],
+        params![service.to_lowercase(), model, word, u.input as i64, u.cached as i64, u.output as i64, cost, now],
     )?;
     Ok(cost)
 }
@@ -458,12 +631,119 @@ mod tests {
     use super::*;
     use crate::db::Db;
 
+    fn cfg(json: &str) -> crate::settings::Ai {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn deepseek_is_the_default_service() {
+        let c = connect(&cfg("{}"), Some("k".into())).unwrap();
+        assert_eq!((c.endpoint.as_str(), c.model.as_str(), c.name.as_str()), ("https://api.deepseek.com/chat/completions", "deepseek-flash", "DeepSeek"));
+        assert_eq!(key_id("deepseek"), "ai-deepseek");
+    }
+
+    #[test]
+    fn openrouter_uses_its_endpoint_and_free_router() {
+        let c = connect(&cfg(r#"{"service":"openrouter"}"#), Some("k".into())).unwrap();
+        assert_eq!(c.endpoint, "https://openrouter.ai/api/v1/chat/completions");
+        assert_eq!(c.model, "openrouter/free");
+        assert_eq!(key_id("openrouter"), "ai-openrouter");
+    }
+
+    #[test]
+    fn services_that_need_a_key_refuse_to_run_without_one() {
+        let e = connect(&cfg(r#"{"service":"openrouter"}"#), None).unwrap_err().to_string();
+        assert!(e.contains("OpenRouter"), "{e}");
+        // 本机的 Ollama 不要 Key
+        let c = connect(&cfg(r#"{"service":"ollama","serviceModel":"qwen3:8b"}"#), None).unwrap();
+        assert_eq!((c.endpoint.as_str(), c.model.as_str(), c.key.as_deref()), ("http://localhost:11434/v1/chat/completions", "qwen3:8b", None));
+    }
+
+    #[test]
+    fn custom_service_needs_an_address_and_a_model() {
+        assert!(connect(&cfg(r#"{"service":"custom","serviceModel":"m"}"#), None).is_err());
+        assert!(connect(&cfg(r#"{"service":"custom","baseUrl":"https://x.test/v1"}"#), None).is_err());
+        let c = connect(&cfg(r#"{"service":"custom","baseUrl":" https://x.test/v1/ ","serviceModel":"m"}"#), None).unwrap();
+        assert_eq!(c.endpoint, "https://x.test/v1/chat/completions");
+        // 填成了完整的 chat/completions 地址也认
+        let c = connect(&cfg(r#"{"service":"custom","baseUrl":"https://x.test/v1/chat/completions","serviceModel":"m"}"#), None).unwrap();
+        assert_eq!(c.endpoint, "https://x.test/v1/chat/completions");
+    }
+
+    #[test]
+    fn json_is_cut_out_of_chatty_replies() {
+        assert_eq!(json_part("{\"a\":1}"), "{\"a\":1}");
+        assert_eq!(json_part("<think>想一想 {x}</think>
+```json
+{\"a\":1}
+```"), "{\"a\":1}");
+        assert_eq!(json_part("Sure! Here you go: {\"a\":{\"b\":2}} Hope it helps."), "{\"a\":{\"b\":2}}");
+        assert_eq!(json_part("no json here"), "no json here");
+    }
+
+    #[test]
+    fn only_deepseek_models_are_priced() {
+        let u = Usage { input: 1_000_000, cached: 0, output: 0 };
+        assert!(cost_usd("deepseek-flash", u, 0) > 0.0);
+        assert_eq!(cost_usd("openrouter/free", u, 0), 0.0);
+    }
+
     #[test]
     fn request_carries_one_content_type() {
         // 两个 Content-Type 会被 DeepSeek 拒绝（415）
         let c = reqwest::Client::new();
-        let r = request(&c, "k", &json!({})).build().unwrap();
+        let r = request(&c, &ds(), &json!({})).build().unwrap();
         assert_eq!(r.headers().get_all("content-type").iter().count(), 1);
+        assert!(r.headers().get("authorization").is_some());
+        // 本机服务没有 Key：不带认证头
+        let local = Conn { key: None, ..ds() };
+        assert!(request(&c, &local, &json!({})).build().unwrap().headers().get("authorization").is_none());
+    }
+
+    #[test]
+    fn free_services_get_room_for_reasoning() {
+        let body = json!({"model": "m", "max_tokens": 3000});
+        // DeepSeek 原样
+        assert_eq!(tuned(&ds(), &body), body);
+        // OpenRouter：输出上限放宽，推理压到最低
+        let or = connect(&cfg(r#"{"service":"openrouter"}"#), Some("k".into())).unwrap();
+        let b = tuned(&or, &body);
+        assert_eq!(b["max_tokens"], 6000);
+        assert_eq!(b["reasoning"]["effort"], "low");
+        // 其他服务只放宽上限，不加 OpenRouter 专有的参数
+        let ol = connect(&cfg(r#"{"service":"ollama"}"#), None).unwrap();
+        let b = tuned(&ol, &body);
+        assert_eq!(b["max_tokens"], 6000);
+        assert!(b.get("reasoning").is_none());
+    }
+
+    #[test]
+    fn network_errors_say_why() {
+        #[derive(Debug)]
+        struct Inner;
+        impl std::fmt::Display for Inner {
+            fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("operation timed out")
+            }
+        }
+        impl std::error::Error for Inner {}
+        #[derive(Debug)]
+        struct Outer(Inner);
+        impl std::fmt::Display for Outer {
+            fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("error sending request")
+            }
+        }
+        impl std::error::Error for Outer {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+        assert_eq!(error_chain(&Outer(Inner)), "error sending request：operation timed out");
+    }
+
+    fn ds() -> Conn {
+        connect(&cfg("{}"), Some("k".into())).unwrap()
     }
 
     #[test]
@@ -479,7 +759,9 @@ mod tests {
         assert!(parse_chat_response(&json!({"choices": [{"finish_reason": "stop", "message": {"content": ""}}]})).is_err());
         assert!(parse_chat_response(&json!({"choices": [{"finish_reason": "length", "message": {"content": "{"}}]})).is_err());
         assert!(parse_chat_response(&json!({"choices": [{"finish_reason": "stop", "message": {"content": "not json"}}]})).is_err());
-        assert!(matches!(http_error(401, ""), Error::Online(m) if m.contains("API Key")));
+        assert!(matches!(http_error("DeepSeek", 401, ""), Error::Online(m) if m.contains("API Key")));
+        let day = r#"{"error":{"message":"Rate limit exceeded: free-models-per-day. Add 10 credits to unlock 1000 free model requests per day"}}"#;
+        assert!(matches!(http_error("OpenRouter", 429, day), Error::Online(m) if m.contains("今天的免费次数用完了") && m.contains("北京时间 8 点")));
         Ok(())
     }
 
@@ -586,16 +868,16 @@ mod tests {
         db.with_conn(|c| {
             // 输出被截断：钱已经花了，要记账，同时报「截断」让调用方拆小重试
             let cut = json!({"choices": [{"finish_reason": "length", "message": {"content": "{"}}], "usage": usage});
-            let e = settle(c, "deepseek-flash", "长句", &cut, 1).unwrap_err();
+            let e = settle(c, &ds(), "长句", &cut, 1).unwrap_err();
             assert!(is_truncated(&e));
             assert_eq!(rows(c)?, 1);
             // 返回空内容：同样记账
             let empty = json!({"choices": [{"finish_reason": "stop", "message": {"content": " "}}], "usage": usage});
-            assert!(settle(c, "deepseek-flash", "空", &empty, 2).is_err());
+            assert!(settle(c, &ds(), "空", &empty, 2).is_err());
             assert_eq!(rows(c)?, 2);
             // 正常：返回内容和花费
             let ok = json!({"choices": [{"finish_reason": "stop", "message": {"content": "{\"a\":1}"}}], "usage": usage});
-            let (text, cost) = settle(c, "deepseek-flash", "好", &ok, 3)?;
+            let (text, cost) = settle(c, &ds(), "好", &ok, 3)?;
             assert_eq!(text, "{\"a\":1}");
             assert!(cost > 0.0);
             assert_eq!(rows(c)?, 3);

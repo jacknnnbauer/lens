@@ -27,9 +27,10 @@ pub struct UpdateInfo {
 }
 
 /// 能不能在软件里直接更新：只有安装版的正式构建可以。
-/// 便携版没有安装程序；开发版（debug）不能把正式安装包装到用户已安装的 Lens 上。
+/// 便携版没有安装程序；开发版（debug）不能把正式安装包装到用户已安装的 Lens 上；
+/// 微软商店版只能由商店更新。
 pub fn installable() -> bool {
-    cfg!(windows) && !cfg!(debug_assertions) && crate::portable::base().is_none()
+    cfg!(windows) && !cfg!(debug_assertions) && crate::portable::base().is_none() && !crate::store::packaged()
 }
 
 /// 下载安装新版本时报给界面的进度

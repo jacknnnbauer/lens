@@ -4,6 +4,7 @@
 import { create } from "zustand";
 import { prepareEntry, type PreparedEntry } from "../dict-render/prepare";
 import { recordHistory } from "../ipc/history";
+import { recentWord } from "./recentWord";
 import { cancelLookup, lookup as ipcLookup, onLookupDone, onLookupResult } from "../ipc/lookup";
 import { lookupOnline } from "../ipc/online";
 import type { DictBrief, LookupDoneEvent, LookupHandle, LookupResultEvent, LookupStatus } from "../ipc/types";
@@ -35,7 +36,8 @@ function flushCommit(state: { handle: LookupHandle | null; cards: Card[] }) {
   committed.add(h.requestId);
   recordHistory(h.query, currentContextId).catch((e) => console.warn("记录历史失败", e));
   // 侧栏「最近」只放确定查过、有结果的词，不放输入过程中防抖查的半截词
-  const word = h.normalized || h.query.trim();
+  const heads = state.cards.filter((c) => c.status === "hit").flatMap((c) => c.entries.map((e) => e.headword));
+  const word = recentWord(h.query, h.normalized, heads);
   const recent = useLookup.getState().recent;
   if (word) useLookup.setState({ recent: [word, ...recent.filter((w) => w !== word)].slice(0, RECENT_MAX) });
 }

@@ -254,12 +254,18 @@ impl Default for Online {
     }
 }
 
-/// AI 双语例句（DeepSeek）。Key 不在这里，在凭据管理器里。
-/// 旧版设置文件里的 provider、model 读取时直接忽略。
+/// AI 服务与双语例句等设置。Key 不在这里，在凭据管理器里（每个服务一条）。
+/// 旧版设置文件里的 provider、model（已删掉的另一家服务）读取时直接忽略。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Ai {
-    /// DeepSeek 的模型（缓存也按它区分）
+    /// 用哪家服务：ai::PRESETS 里的 id（deepseek / openrouter / siliconflow / ollama / lmstudio / custom）
+    pub service: String,
+    /// 非 DeepSeek 服务的模型名；空 = 用这家服务的默认模型
+    pub service_model: String,
+    /// 自定义服务的地址（OpenAI 兼容，到 /v1 为止）；其他服务用预设地址
+    pub base_url: String,
+    /// DeepSeek 的模型
     pub deepseek_model: String,
     /// 每次生成几句
     pub count: usize,
@@ -275,7 +281,34 @@ pub struct Ai {
 
 impl Default for Ai {
     fn default() -> Self {
-        Self { deepseek_model: "deepseek-flash".into(), count: 5, auto: false, length: "medium".into(), clauses: Vec::new(), translate_auto: true }
+        Self {
+            service: "deepseek".into(),
+            service_model: String::new(),
+            base_url: String::new(),
+            deepseek_model: "deepseek-flash".into(),
+            count: 5,
+            auto: false,
+            length: "medium".into(),
+            clauses: Vec::new(),
+            translate_auto: true,
+        }
+    }
+}
+
+impl Ai {
+    /// 实际用的服务预设；不认识的 id 按 DeepSeek
+    pub fn preset(&self) -> &'static crate::ai::Preset {
+        crate::ai::preset(&self.service)
+    }
+
+    /// 实际调用的模型名（缓存也按它区分）
+    pub fn active_model(&self) -> String {
+        let p = self.preset();
+        if p.id == "deepseek" {
+            return self.deepseek_model.clone();
+        }
+        let m = self.service_model.trim();
+        if m.is_empty() { p.model.to_string() } else { m.to_string() }
     }
 }
 
@@ -570,6 +603,24 @@ mod tests {
         // 旧版存过 provider、model：读得进来，其余设置不丢
         let a: Ai = serde_json::from_str(r#"{"provider":"other","model":"other-model","deepseekModel":"deepseek-v4-pro","count":3,"auto":true}"#).unwrap();
         assert_eq!(a, Ai { deepseek_model: "deepseek-v4-pro".into(), count: 3, auto: true, ..Ai::default() });
+    }
+
+    #[test]
+    fn old_settings_use_deepseek_and_its_model() {
+        let a: Ai = serde_json::from_str(r#"{"provider":"other","model":"other-model","deepseekModel":"deepseek-v4-pro"}"#).unwrap();
+        assert_eq!(a.service, "deepseek");
+        assert_eq!(a.active_model(), "deepseek-v4-pro");
+    }
+
+    #[test]
+    fn other_services_use_their_own_model_or_the_preset_default() {
+        let a: Ai = serde_json::from_str(r#"{"service":"openrouter"}"#).unwrap();
+        assert_eq!(a.active_model(), "openrouter/free");
+        let a: Ai = serde_json::from_str(r#"{"service":"openrouter","serviceModel":"  qwen/qwen3-8b:free "}"#).unwrap();
+        assert_eq!(a.active_model(), "qwen/qwen3-8b:free");
+        // 不认识的服务（比如以后删掉的）按 DeepSeek 处理
+        let a: Ai = serde_json::from_str(r#"{"service":"gone","serviceModel":"x"}"#).unwrap();
+        assert_eq!(a.active_model(), "deepseek-flash");
     }
 
     #[test]

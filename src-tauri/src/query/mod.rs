@@ -356,9 +356,32 @@ pub fn prefix_suggestions(dicts: &[LoadedDict], prefix: &str, limit: usize) -> V
     set.into_iter().take(limit).collect()
 }
 
+/// 输入里带 `*` 且不全是 `*`、空白：按通配符找词头（只给候选，不直接查）
+pub fn wildcard_pattern(q: &str) -> Option<String> {
+    let p = q.split_whitespace().collect::<Vec<_>>().join(" ");
+    (p.contains('*') && p.chars().any(|c| c != '*' && c != ' ')).then_some(p)
+}
+
+/// 各词典里匹配通配符的词头，合并去重后按字典序取前 `limit` 个
+pub fn wildcard_suggestions(dicts: &[LoadedDict], pattern: &str, limit: usize) -> Vec<String> {
+    let mut set = BTreeSet::new();
+    for d in dicts {
+        set.extend(d.index.wildcard(pattern, limit));
+    }
+    set.into_iter().take(limit).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wildcard_needs_a_star_and_something_else() {
+        assert_eq!(wildcard_pattern("  16.4*  "), Some("16.4*".into()));
+        assert_eq!(wildcard_pattern("*ing   形式"), Some("*ing 形式".into()));
+        assert_eq!(wildcard_pattern("running"), None);
+        assert_eq!(wildcard_pattern(" * * "), None);
+    }
 
     #[test]
     fn normalize_strips_edge_punctuation_only() {

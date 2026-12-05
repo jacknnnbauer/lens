@@ -6,6 +6,7 @@ import { tr } from "../../i18n";
 import type { Breakdown, BreakdownResult } from "../../ipc/sentence";
 import { placePieces } from "../../sentence/place";
 import { useRoute } from "../../stores/route";
+import { currentAiName } from "../../ai/services";
 import { useSentences, type SentenceItem } from "../../stores/sentences";
 import styles from "./SentencePanel.module.css";
 
@@ -97,7 +98,8 @@ export function BreakdownView({ sentence, result: r, onRedo }: { sentence: strin
       )}
       <div className={styles.foot}>
         <span>
-          DeepSeek · {r.cachedAt ? tr("已存本机，再看不花钱") : fen(r.costUsd)}
+          {currentAiName()}
+          {r.cachedAt ? ` · ${tr("已存本机，再看不花钱")}` : r.costUsd > 0 ? ` · ${fen(r.costUsd)}` : ""}
         </span>
         <button type="button" className={styles.link} onClick={onRedo}>
           {tr("重新拆解")}
@@ -113,7 +115,7 @@ function Body({ item }: { item: SentenceItem }) {
   if (item.status === "nokey")
     return (
       <div className={styles.note}>
-        <p>{tr("拆解长句要用 DeepSeek，请先在 设置 › AI 服务 里填 Key。")}</p>
+        <p>{tr("拆解长句要用 AI，请先在 设置 › AI 服务 里配好。")}</p>
         <button
           type="button"
           className={styles.link}

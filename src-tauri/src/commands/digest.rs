@@ -83,7 +83,7 @@ async fn ctx(state: &AppState, id: i64) -> Result<Ctx> {
         .map(|g| g.into_iter().map(|r| (r.clone(), refs[(r.idx - 1) as usize].1.clone())).collect())
         .collect();
     let cfg = state.settings.get()?.ai;
-    let model = cfg.deepseek_model.clone();
+    let model = cfg.active_model();
     let dir = state.root.join("digests").join(format!("{hash}-{}-v{}", safe(&model), digest::VERSION));
     Ok(Ctx {
         title: article.meta.title,
@@ -143,7 +143,7 @@ fn scenes_of(chapters: &[digest::ChapterNote], rights: &Rights) -> Vec<Scene> {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DigestPlan {
-    pub provider: &'static str,
+    pub provider: String,
     pub model: String,
     /// 有没有填 API Key
     pub has_key: bool,
@@ -167,9 +167,10 @@ pub async fn book_digest_plan(state: State<'_, AppState>, id: i64) -> Result<Dig
     let done: Vec<usize> = (0..steps).filter(|&s| step_file(&c, s).exists()).collect();
     let (input, output) = digest::estimate_tokens(c.words, c.chapters);
     let cost = crate::ai::cost_usd(&c.model, crate::ai::Usage { input, cached: 0, output }, crate::db::now_ms());
-    let has_key = crate::online::credentials::read(crate::ai::KEY_ID).ok().flatten().is_some();
+    let ai = state.settings.get()?.ai;
+    let has_key = crate::ai::has_key(&ai);
     Ok(DigestPlan {
-        provider: crate::ai::NAME,
+        provider: crate::ai::connect(&ai, Some("-".into())).map(|c| c.name).unwrap_or_default(),
         model: c.model.clone(),
         has_key,
         chunks: c.chunks.len(),
@@ -219,9 +220,7 @@ pub async fn book_digest_step(state: State<'_, AppState>, id: i64, step: usize) 
     } else {
         None
     };
-    let key = crate::online::credentials::read(crate::ai::KEY_ID)?.ok_or_else(|| {
-        Error::Online(crate::tf!("还没有填写 {} API Key（设置 › AI 例句）", "No {} API key yet (Settings › AI examples)", crate::ai::NAME))
-    })?;
+    let conn = crate::ai::conn(&state)?;
     let author = c.author.as_deref();
     let output = if step < n {
         // 这一段各章的正文（太长的章只发前面一部分）
@@ -234,11 +233,8 @@ pub async fn book_digest_step(state: State<'_, AppState>, id: i64, step: usize) 
             if shorter {
                 user.push_str(digest::SHORTER);
             }
-            let res = crate::ai::complete_json(
-                state.online.client(),
-                &state.db,
-                &key,
-                &c.model,
+            let res = crate::ai::complete_json(&state.db,
+                &conn,
                 &c.title,
                 digest::READ_SYSTEM,
                 &user,
@@ -270,11 +266,8 @@ pub async fn book_digest_step(state: State<'_, AppState>, id: i64, step: usize) 
         tracing::info!(id, step, quotes = notes.quotes.len(), dropped = notes.dropped, "精读本：通读一段");
         serde_json::to_string(&notes)?
     } else if let Some((part, chapters)) = scene_part {
-        let (text, _) = crate::ai::complete_json(
-            state.online.client(),
-            &state.db,
-            &key,
-            &c.model,
+        let (text, _) = crate::ai::complete_json(&state.db,
+            &conn,
             &c.title,
             digest::SCENE_SYSTEM,
             &digest::scene_prompt(&c.title, author, &part, &chapters),
@@ -289,11 +282,8 @@ pub async fn book_digest_step(state: State<'_, AppState>, id: i64, step: usize) 
         let s = step - n;
         let (chapters, quotes, _) = digest::merge(read_notes(&c)?);
         let notes = digest::notes_text(&c.title, author, &chapters, &quotes);
-        let (text, _) = crate::ai::complete_json(
-            state.online.client(),
-            &state.db,
-            &key,
-            &c.model,
+        let (text, _) = crate::ai::complete_json(&state.db,
+            &conn,
             &c.title,
             digest::SYNTH_SYSTEM,
             &digest::synth_prompt(&notes, s),

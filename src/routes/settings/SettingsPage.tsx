@@ -11,7 +11,8 @@ import { useCaptureStatus } from "../../components/HotkeyNotice";
 import { htmlToMarkdown, sourceLine } from "../../copy/convert";
 import { importCocaPdf } from "../../coca/importCocaPdf";
 import { PdfPasswordError } from "../../pdf/pdfjs";
-import { aiKeyStatus, aiSetKey, aiTest, aiUsage, aiUsageClear, cocaImport, cocaStatus, type CocaStatus, type ModelUsage, type UsageSummary } from "../../ipc/ai";
+import { findService, SERVICES } from "../../ai/services";
+import { aiKeySaved, aiSetKey, aiTest, aiUsage, aiUsageClear, cocaImport, cocaStatus, type CocaStatus, type ModelUsage, type UsageSummary } from "../../ipc/ai";
 import { useUpdater } from "../../stores/updater";
 import { appPaths, checkUpdate, type AiPrefs, type AppPaths, type Audience, type UpdateInfo, type Copy, type ExportPrefs, type Immersive, type Layout, type LayoutPreset } from "../../ipc/settings";
 import { useSettings } from "../../stores/settings";
@@ -178,7 +179,7 @@ function Select<T extends string | number>({ label, value, options, onChange }: 
   );
 }
 
-/** 设置 › AI 例句：COCA 词频表导入、DeepSeek API Key、模型 */
+/** 设置 › AI 服务：COCA 词频表导入、用哪家 AI 服务（地址、模型、Key） */
 function AiSettings() {
   const ai = useSettings((s) => s.settings?.ai);
   const update = useSettings((s) => s.update);
@@ -190,15 +191,21 @@ function AiSettings() {
   useEffect(() => {
     cocaStatus().then(setCoca, () => setCoca(null));
   }, []);
+  // Key 按服务分开存：换了服务重新看这家有没有存过
+  const serviceId = ai?.service;
   useEffect(() => {
-    aiKeyStatus().then(setHasKey, () => setHasKey(false));
-  }, []);
+    setKey("");
+    aiKeySaved().then(setHasKey, () => setHasKey(false));
+  }, [serviceId]);
 
   const [testing, setTesting] = useState(false);
   const [cocaBusy, setCocaBusy] = useState(false);
 
   if (!ai) return null;
   const setAi = (p: Partial<AiPrefs>) => update({ ai: p });
+  const service = findService(ai.service);
+  const serviceName = tr(service.name);
+  const canTest = hasKey || !service.needsKey;
 
   const importCoca = async () => {
     const path = await openDialog({ multiple: false, title: tr("选择 COCA 词表"), filters: [{ name: tr("COCA 词频表 PDF 或 JSON"), extensions: ["pdf", "json"] }] });
@@ -245,8 +252,8 @@ function AiSettings() {
 
   return (
     <section id="set-ai" className={styles.section} aria-labelledby="h-ai">
-      <h2 id="h-ai">{tr("AI 例句")}</h2>
-      <p className={styles.hint}>{tr("右侧栏显示当前词的 COCA 词频、语体与搭配，并可用 DeepSeek 按这些真实搭配生成中英双语例句。")}</p>
+      <h2 id="h-ai">{tr("AI 服务")}</h2>
+      <p className={styles.hint}>{tr("右侧栏显示当前词的 COCA 词频、语体与搭配。双语例句、翻译、长难句拆解、英文怎么说、语境判断要用 AI 服务：可以用付费的 DeepSeek，也可以用 OpenRouter 的免费模型，或本机的 Ollama / LM Studio（离线、免费）。")}</p>
 
       <div className={styles.row}>
         <span>
@@ -258,17 +265,47 @@ function AiSettings() {
         </button>
       </div>
 
+      <div className={styles.grid2}>
+        <Select label={tr("AI 服务")} value={service.id} options={SERVICES.map((s) => [s.id, tr(s.name)] as [string, string])} onChange={(v) => setAi({ service: v, serviceModel: "" })} />
+        {service.id === "deepseek" ? (
+          <Select
+            label={tr("模型")}
+            value={ai.deepseekModel}
+            options={[
+              ["deepseek-flash", "DeepSeek Flash（默认，快、便宜）"],
+              ["deepseek-v4-pro", "DeepSeek V4 Pro（质量更好）"],
+            ]}
+            onChange={(v) => setAi({ deepseekModel: v })}
+          />
+        ) : (
+          <label className={styles.row}>
+            <span>{tr("模型")}</span>
+            <input value={ai.serviceModel ?? ""} placeholder={service.model || tr("照服务商给的模型名填")} spellCheck={false} onChange={(e) => setAi({ serviceModel: e.target.value })} />
+          </label>
+        )}
+      </div>
+      <p className={styles.hint}>{tr(service.hint)}</p>
+      {service.id === "custom" && (
+        <label className={styles.row}>
+          <span>
+            {tr("地址")}
+            <small>{tr("OpenAI 兼容接口，到 /v1 为止，如 https://api.moonshot.cn/v1")}</small>
+          </span>
+          <input value={ai.baseUrl ?? ""} placeholder="https://…/v1" spellCheck={false} onChange={(e) => setAi({ baseUrl: e.target.value })} />
+        </label>
+      )}
+
       <div className={styles.row}>
         <span>
-          {tr("DeepSeek API Key")}
-          <small>{hasKey ? tr("已保存（存在 Windows 凭据管理器，不写进设置文件）") : tr("在 platform.deepseek.com 创建；按用量计费")}</small>
+          {tr("{name} API Key", { name: serviceName })}
+          <small>{hasKey ? tr("已保存（存在 Windows 凭据管理器，不写进设置文件）") : service.needsKey ? tr("还没填") : tr("不用填；服务要求时再填")}</small>
         </span>
         <span className={styles.keyRow}>
           <input
             type="password"
             value={key}
             placeholder={hasKey ? "••••••••" : "sk-…"}
-            aria-label={tr("DeepSeek API Key")}
+            aria-label={tr("{name} API Key", { name: serviceName })}
             autoComplete="off"
             spellCheck={false}
             onChange={(e) => setKey(e.target.value)}
@@ -276,7 +313,7 @@ function AiSettings() {
           <button type="button" className={styles.ghost} disabled={!key.trim()} onClick={() => void saveKey(key)}>
             {tr("保存")}
           </button>
-          {hasKey && (
+          {canTest && (
             <button type="button" className={styles.ghost} disabled={testing} onClick={() => void testConnection()} title={tr("用当前模型发一句最短的请求，检查网络、API Key 和模型名")}>
               {tr("测试连接")}
             </button>
@@ -291,15 +328,6 @@ function AiSettings() {
 
       <div className={styles.grid2}>
         <Select
-          label={tr("模型")}
-          value={ai.deepseekModel}
-          options={[
-            ["deepseek-flash", "DeepSeek Flash（默认，快、便宜）"],
-            ["deepseek-v4-pro", "DeepSeek V4 Pro（质量更好）"],
-          ]}
-          onChange={(v) => setAi({ deepseekModel: v })}
-        />
-        <Select
           label={tr("每次生成")}
           value={ai.count}
           options={[
@@ -310,7 +338,7 @@ function AiSettings() {
           onChange={(v) => setAi({ count: v })}
         />
         <Select label={tr("例句长度")} value={ai.length ?? "medium"} options={LENGTHS} onChange={(v) => setAi({ length: v })} />
-        <Toggle label={tr("查词后自动生成")} hint={tr("关闭时点右侧栏的「AI 双语例句」标题才调用；生成过的词直接显示缓存")} checked={ai.auto} onChange={(v) => setAi({ auto: v })} />
+        <Toggle label={tr("查词后自动生成")} hint={tr("关闭时点右侧栏的「AI 双语例句」标题才调用，再点一下标题重新生成；生成过的词直接显示缓存")} checked={ai.auto} onChange={(v) => setAi({ auto: v })} />
         <Toggle
           label={tr("整句自动翻译")}
           hint={tr("查词页输入一整句、小窗划到句子时直接翻成中文；关闭时点「翻译」标题才调用。翻过的句子直接显示缓存")}
@@ -369,7 +397,7 @@ function Audiences() {
 }
 
 /** 关于 › 检查更新：安装版有新版本时直接「更新并重启」（进度和主窗口右下角的更新条共用），便携版去发布页下载 */
-function UpdateCheck() {
+function UpdateCheck({ store }: { store: boolean }) {
   const [state, setState] = useState<{ kind: "idle" | "busy" } | { kind: "done"; info: UpdateInfo } | { kind: "error"; message: string }>({ kind: "idle" });
   const phase = useUpdater((s) => s.phase);
   const run = async () => {
@@ -401,6 +429,15 @@ function UpdateCheck() {
                 : tr("还没有公开发布的版本")
             : tr("从 GitHub 发布页读取最新版本号，不上传任何数据");
   const info = state.kind === "done" && state.info.newer ? state.info : null;
+  if (store)
+    return (
+      <div className={styles.row}>
+        <span>
+          {tr("检查更新")}
+          <small role="status">{tr("从 Microsoft Store 安装的版本由商店自动更新")}</small>
+        </span>
+      </div>
+    );
   return (
     <div className={styles.row}>
       <span>
@@ -680,6 +717,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               onChange={(v) => void updateNow({ general: { closeToTray: v === "tray" } })}
             />
           </div>
+          {!paths?.store && (
           <div className={styles.grid2}>
             <Toggle
               label={tr("启动时检查新版本")}
@@ -688,6 +726,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               onChange={(v) => update({ general: { checkUpdates: v } })}
             />
           </div>
+          )}
           <p className={styles.hint}>
             {tr("隐藏到托盘：点 × 后 Lens 留在后台，在任何程序里划词按快捷键或 Ctrl+C+C 都能随时查词。点任务栏右下角的托盘图标重新打开窗口，右键托盘图标选「退出」才真正关闭。")}
           </p>
@@ -1246,7 +1285,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
           </p>
           <p className={styles.hint}>{tr("内置词典和词汇量测试的释义来自 ECDICT（skywind3000，MIT 许可）。")}</p>
           <p className={styles.hint}>{tr("PDF 的读取和显示用的是 Mozilla 的 pdf.js（Apache 2.0 许可）。")}</p>
-          <UpdateCheck />
+          <UpdateCheck store={!!paths?.store} />
           <Feedback version={paths?.version} portable={paths?.portable} />
         </section>
       </div>

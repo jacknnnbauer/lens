@@ -40,11 +40,14 @@ export const cocaStatus = () => invoke<CocaStatus>("coca_status");
 export const cocaImport = (path: string) => invoke<CocaStatus>("coca_import", { path });
 export const cocaLookup = (word: string) => invoke<CocaEntry[]>("coca_lookup", { word });
 
+/** 当前 AI 服务能不能用：已保存 Key，或这家服务不要 Key */
 export const aiKeyStatus = () => invoke<boolean>("ai_key_status");
+/** 当前 AI 服务是否已保存 Key */
+export const aiKeySaved = () => invoke<boolean>("ai_key_saved");
 /** 测试连接：用当前模型发一句最短的请求（花费不到一分钱） */
 export const aiTest = () => invoke<{ provider: string; model: string; ms: number }>("ai_test");
 
-/** 传 null 删除 */
+/** 保存当前 AI 服务的 Key；传 null 删除 */
 export const aiSetKey = (key: string | null) => invoke<boolean>("ai_set_key", { key });
 
 /** cachedOnly：只取缓存，不调用接口（查词时自动显示用，不花钱） */

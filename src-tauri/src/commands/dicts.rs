@@ -87,6 +87,24 @@ pub struct IndexProgress {
 #[tauri::command]
 pub async fn import_dicts(app: AppHandle, paths: Vec<String>) -> Result<()> {
     tauri::async_runtime::spawn(async move {
+        // 文件夹展开成里面的词典；文件夹里已经导入过的悄悄跳过（直接选中的照旧报「已导入」）
+        let app0 = app.clone();
+        let paths: Vec<String> = tokio::task::spawn_blocking(move || {
+            let state = app0.state::<AppState>();
+            let raw: Vec<std::path::PathBuf> = paths.iter().map(std::path::PathBuf::from).collect();
+            import::expand_dict_paths(&raw)
+                .into_iter()
+                .filter(|(p, from_dir)| {
+                    !*from_dir || {
+                        let abs = std::path::absolute(p).unwrap_or_else(|_| p.clone()).to_string_lossy().into_owned();
+                        !matches!(state.db.with_conn(|c| crate::db::dicts::find_id_by_path(c, &abs)), Ok(Some(_)))
+                    }
+                })
+                .map(|(p, _)| p.to_string_lossy().into_owned())
+                .collect()
+        })
+        .await
+        .unwrap_or_default();
         let total = paths.len();
         for (index, path) in paths.into_iter().enumerate() {
             let progress = |phase, dict_id, name, error| IndexProgress {

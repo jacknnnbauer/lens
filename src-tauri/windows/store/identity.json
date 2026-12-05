@@ -1,0 +1,7 @@
+{
+  "_comment": "Copy name, publisher and publisherDisplayName from Partner Center > the app > Product identity; displayName must be the reserved app name. The placeholders only work for local test installs.",
+  "name": "LensLocalTest.Lens",
+  "publisher": "CN=LensLocalTest",
+  "publisherDisplayName": "Lens",
+  "displayName": "词镜 Lens"
+}

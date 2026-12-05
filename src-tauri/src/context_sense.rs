@@ -266,6 +266,42 @@ fn collocates_of(coca: Option<&Coca>, headword: &str, pos: Option<&str>) -> BTre
     out
 }
 
+/// 义项图谱里第 ci 组 → 候选：显示组里最完整、最干净的那条释义（有的词典只写一个词，如 candle；
+/// vocabulary.com 的正文带着「Definitions of …」「Primary Meanings of …」这类标题，去掉）
+fn candidate_of(atlas: &SenseAtlas, ci: usize, score: f64) -> Candidate {
+    let c = &atlas.clusters[ci];
+    let first = c.senses.iter().min_by_key(|s| s.dict).cloned();
+    let label = c
+        .senses
+        .iter()
+        .map(|s| clean_label(&s.text))
+        .filter(|t| !t.is_empty())
+        .max_by_key(|t| (!t.contains("Antonyms") && !t.contains("Synonyms"), t.chars().count().min(120)))
+        .map(|t| if t.chars().count() > 140 { format!("{}…", t.chars().take(140).collect::<String>()) } else { t })
+        .unwrap_or_else(|| c.label.clone());
+    Candidate {
+        label,
+        pos: cluster_pos(c),
+        dicts: c.dicts.iter().filter_map(|&d| atlas.dicts.get(d).map(|x| x.name.clone())).collect(),
+        first_dict: first.as_ref().and_then(|s| atlas.dicts.get(s.dict)).map(|d| d.name.clone()).unwrap_or_default(),
+        sense_no: first.map_or(1, |s| s.index + 1),
+        score,
+    }
+}
+
+/// 释义词典（去掉同义词、搭配、词频类）的义项图谱；都是这类词典时退回全部
+fn atlas_of(input: &ContextInput) -> SenseAtlas {
+    let headword = input.word.trim().to_lowercase();
+    let defining: Vec<AtlasInput> = input.dicts.iter().filter(|d| !crate::commands::lookup::is_reference_dict(&d.name)).cloned().collect();
+    senses::build(&headword, if defining.is_empty() { &input.dicts } else { &defining })
+}
+
+/// 全部候选意思（共识多的在前），给 AI 判断时挑：最多 max 个
+pub fn all_candidates(input: &ContextInput, max: usize) -> Vec<Candidate> {
+    let atlas = atlas_of(input);
+    (0..atlas.clusters.len().min(max)).map(|ci| candidate_of(&atlas, ci, 0.0)).collect()
+}
+
 /// coca、wordnet 都可以没有：COCA 给近义词和搭配，WordNet（内置）在没有 COCA 时补上近义词和词性
 pub fn analyze(input: &ContextInput, coca: Option<&Coca>, wordnet: Option<&WordNet>) -> ContextSense {
     let headword = input.word.trim().to_lowercase();
@@ -280,8 +316,7 @@ pub fn analyze(input: &ContextInput, coca: Option<&Coca>, wordnet: Option<&WordN
         input.sentence.encode_utf16().skip(end16).take(2).any(|u| u == u16::from(b','))
     };
     // 同义词词典、搭配、词频类词典只列词，不是释义，不当候选
-    let defining: Vec<AtlasInput> = input.dicts.iter().filter(|d| !crate::commands::lookup::is_reference_dict(&d.name)).cloned().collect();
-    let atlas: SenseAtlas = senses::build(&headword, if defining.is_empty() { &input.dicts } else { &defining });
+    let atlas: SenseAtlas = atlas_of(input);
 
     let (guessed, guess_reason) = match at {
         Some(i) => guess_pos(&words, i, &headword),
@@ -424,28 +459,7 @@ pub fn analyze(input: &ContextInput, coca: Option<&Coca>, wordnet: Option<&WordN
     }
     scored.sort_by(|a, b| b.0.total_cmp(&a.0));
 
-    let candidate = |ci: usize, score: f64| -> Candidate {
-        let c = &atlas.clusters[ci];
-        let first = c.senses.iter().min_by_key(|s| s.dict).cloned();
-        // 显示组里最完整、最干净的那条释义（有的词典只写一个词，如 candle；
-        // vocabulary.com 的正文带着「Definitions of …」「Primary Meanings of …」这类标题，去掉）
-        let label = c
-            .senses
-            .iter()
-            .map(|s| clean_label(&s.text))
-            .filter(|t| !t.is_empty())
-            .max_by_key(|t| (!t.contains("Antonyms") && !t.contains("Synonyms"), t.chars().count().min(120)))
-            .map(|t| if t.chars().count() > 140 { format!("{}…", t.chars().take(140).collect::<String>()) } else { t })
-            .unwrap_or_else(|| c.label.clone());
-        Candidate {
-            label,
-            pos: cluster_pos(c),
-            dicts: c.dicts.iter().filter_map(|&d| atlas.dicts.get(d).map(|x| x.name.clone())).collect(),
-            first_dict: first.as_ref().and_then(|s| atlas.dicts.get(s.dict)).map(|d| d.name.clone()).unwrap_or_default(),
-            sense_no: first.map_or(1, |s| s.index + 1),
-            score,
-        }
-    };
+    let candidate = |ci: usize, score: f64| candidate_of(&atlas, ci, score);
 
     let mut reasons = Vec::new();
     if !pos_reason.is_empty() {

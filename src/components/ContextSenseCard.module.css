@@ -177,3 +177,20 @@
   color: var(--text);
   font-weight: 600;
 }
+
+/* AI 判断：本地判断没把握时在下面补一段，和上面的本地结果用虚线隔开 */
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.why {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}

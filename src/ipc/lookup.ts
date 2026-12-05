@@ -101,6 +101,28 @@ export function contextSense(input: {
   return invoke<ContextSenseResult>("context_sense", { input });
 }
 
+export interface ContextAiResult {
+  /** 这句里的中文意思 */
+  zh: string;
+  /** 依据 */
+  why: string;
+  /** 对应的词典义项；词典里没有贴切的为 null */
+  sense: { label: string; firstDict: string; senseNo: number } | null;
+  model: string;
+  /** 缓存里取的：当时判断的时间；刚判断的为 null */
+  cachedAt: number | null;
+  costUsd: number;
+}
+
+export type ContextInput = Parameters<typeof contextSense>[0];
+
+/** 语境释义（DeepSeek）：先查缓存，force 时重新判断 */
+export const contextSenseAi = (input: ContextInput, force: boolean) => invoke<ContextAiResult>("context_sense_ai", { input, force });
+
+/** 语境释义（DeepSeek）只查缓存，不联网 */
+export const contextSenseAiCached = (word: string, sentence: string, hlStart: number, hlEnd: number) =>
+  invoke<ContextAiResult | null>("context_sense_ai_cached", { word, sentence, hlStart, hlEnd });
+
 export interface WordFamily {
   word: string;
   stem: string;

@@ -9,6 +9,8 @@ import { useSettings } from "../stores/settings";
 import { scrollRoot } from "../windows/main/scroll";
 import { VocabExamples } from "./VocabExamples";
 import { clauseName, styleKey } from "../ai/style";
+import { examplesText } from "../ai/examplesText";
+import { toast } from "../stores/toast";
 import styles from "./WordInsights.module.css";
 
 const POS: Record<string, string> = {
@@ -161,29 +163,44 @@ export function AiSection({ word, brief }: { word: string; brief: string | null 
     // 换了模型、长度或句型也重新取（缓存按它们区分）
   }, [word, auto, model, style]);
 
-  const canGenerate = !!hasKey && !data && !busy;
+  // 有 Key 时标题就是按钮：没生成过点一下生成，生成过再点一下重新生成（不另摆按钮）
+  const canClick = !!hasKey && !busy;
+
+  const copy = async () => {
+    if (!data) return;
+    try {
+      await navigator.clipboard.writeText(examplesText(data.examples));
+      toast(tr("已复制"));
+    } catch (e) {
+      toast(String(e));
+    }
+  };
 
   return (
     <section className={styles.section} aria-label={tr("AI 双语例句")} data-word-lookup="">
       <div className={styles.labelRow}>
-        {canGenerate ? (
-          // 手动模式：点标题才调用 DeepSeek
-          <button type="button" className={styles.labelButton} onClick={() => void run(false, false)}>
+        {canClick ? (
+          <button
+            type="button"
+            className={styles.labelButton}
+            onClick={() => void run(!!data, false)}
+            title={data ? tr("再点一下重新生成") : undefined}
+          >
             {tr("AI 双语例句")}
-            <span className={styles.labelSub}>{tr("点一下生成")}</span>
+            {!data && <span className={styles.labelSub}>{tr("点一下生成")}</span>}
           </button>
         ) : (
           <span className={styles.label}>{tr("AI 双语例句")}</span>
         )}
-        {hasKey && data && (
-          <button type="button" className={styles.link} disabled={busy} onClick={() => void run(true, false)}>
-            {tr("重新生成")}
+        {data && data.examples.length > 0 && (
+          <button type="button" className={styles.link} onClick={() => void copy()}>
+            {tr("复制")}
           </button>
         )}
       </div>
       {hasKey === false && !data && (
         <p className={styles.hint}>
-          {tr("填写 DeepSeek API Key 后，可以按 COCA 真实搭配生成中英双语例句。")}{" "}
+          {tr("配好 AI 服务后，可以按 COCA 真实搭配生成中英双语例句。")}{" "}
           <button type="button" className={styles.link} onClick={openAiSettings}>
             {tr("去设置")}
           </button>

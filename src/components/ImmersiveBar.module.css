@@ -2,7 +2,7 @@
 
 .zone {
   position: fixed;
-  /* 保留标题栏时让开它，不挡住窗口按钮 */
+  /* 保留标题栏时让开它，不挡住窗口按钮；下面的内容由主窗口的 zoneSpace 让出这 48px */
   top: var(--titlebar-h, 0px);
   left: 0;
   right: 0;

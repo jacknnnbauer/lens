@@ -194,7 +194,8 @@
 /* 沉浸模式：与简洁单栏相同，只是正文宽度取设置值、顶部留出浮现工具栏的位置、搜索行只留搜索框 */
 :global(html[data-immersive]) .column {
   max-width: calc(var(--immersive-width, 720px) + 48px);
-  padding-top: 64px;
+  /* 顶部 48px 悬停区已在主窗口布局里占位 */
+  padding-top: 16px;
   /* 留够底部空间，J 翻到最后几本词典时标题也能停在顶部 */
   padding-bottom: 60vh;
   gap: 28px;

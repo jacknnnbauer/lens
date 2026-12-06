@@ -10,6 +10,16 @@
   --titlebar-h: 32px;
 }
 
+/* 沉浸模式顶部 48px 悬停区（浮现工具栏、拖动窗口）在布局里占一行，页面内容从它下面开始，不被它挡住点击 */
+.frame[data-immersive] {
+  --zone-h: 48px;
+}
+
+.zoneSpace {
+  flex: none;
+  height: var(--zone-h);
+}
+
 .scroller {
   /* 定位上下文：里面 position:absolute 的元素（如 .sr-only 单选框）不能跑到文档根上把整页撑高，
      否则会多出一条外层滚动条，滚到底时标题栏也被卷走 */
@@ -52,11 +62,11 @@
   position: sticky;
   top: 0;
   align-self: start;
-  max-height: calc(100vh - var(--titlebar-h));
+  max-height: calc(100vh - var(--titlebar-h, 0px) - var(--zone-h, 0px));
   overflow-y: auto;
   border-right: 1px solid var(--line);
   background: var(--panel);
-  min-height: calc(100vh - var(--titlebar-h));
+  min-height: calc(100vh - var(--titlebar-h, 0px) - var(--zone-h, 0px));
   /* 侧栏能滚但不显示滚动条 */
   scrollbar-width: none;
 }

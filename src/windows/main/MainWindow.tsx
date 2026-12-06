@@ -317,10 +317,11 @@ export function MainWindow() {
   const showTitleBar = !(immersive && (immersivePrefs?.hideTitleBar ?? true));
 
   return (
-    <div className={styles.frame} data-titlebar={showTitleBar || undefined}>
+    <div className={styles.frame} data-titlebar={showTitleBar || undefined} data-immersive={immersive || undefined}>
     {showTitleBar && (
       <TitleBar navShown={layout?.showNav ?? false} onToggleNav={toggleNav} contextShown={layout?.showContext ?? false} onToggleContext={toggleContext} />
     )}
+    {immersive && <div className={styles.zoneSpace} aria-hidden />}
     {onboarding && <Onboarding onFinish={() => setOnboarding(false)} />}
     <div id={SCROLL_ID} className={styles.scroller}>
     <div

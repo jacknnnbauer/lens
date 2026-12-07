@@ -12,6 +12,7 @@ import { htmlToMarkdown, sourceLine } from "../../copy/convert";
 import { importCocaPdf } from "../../coca/importCocaPdf";
 import { PdfPasswordError } from "../../pdf/pdfjs";
 import { findService, SERVICES } from "../../ai/services";
+import { SearchSettings } from "./SearchSettings";
 import { aiKeySaved, aiSetKey, aiTest, aiUsage, aiUsageClear, cocaImport, cocaStatus, type CocaStatus, type ModelUsage, type UsageSummary } from "../../ipc/ai";
 import { useUpdater } from "../../stores/updater";
 import { appPaths, checkUpdate, type AiPrefs, type AppPaths, type Audience, type UpdateInfo, type Copy, type ExportPrefs, type Immersive, type Layout, type LayoutPreset } from "../../ipc/settings";
@@ -36,6 +37,7 @@ const SECTIONS = [
   { id: "profiles", name: "场景配置组" },
   { id: "online", name: "在线词典" },
   { id: "ai", name: "AI 例句" },
+  { id: "search", name: "网页搜索" },
   { id: "copy", name: "复制" },
   { id: "export", name: "导出" },
   { id: "study", name: "全书预习包" },
@@ -266,7 +268,7 @@ function AiSettings() {
       </div>
 
       <div className={styles.grid2}>
-        <Select label={tr("AI 服务")} value={service.id} options={SERVICES.map((s) => [s.id, tr(s.name)] as [string, string])} onChange={(v) => setAi({ service: v, serviceModel: "" })} />
+        <Select label={tr("AI 服务")} value={service.id} options={SERVICES.map((s) => [s.id, s.free ? `${tr(s.name)} · ${tr("免费")}` : tr(s.name)] as [string, string])} onChange={(v) => setAi({ service: v, serviceModel: "" })} />
         {service.id === "deepseek" ? (
           <Select
             label={tr("模型")}
@@ -1044,6 +1046,8 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
         </section>
 
         <AiSettings />
+
+        <SearchSettings />
 
         <section id="set-copy" className={styles.section} aria-labelledby="h-copy">
           <h2 id="h-copy">{tr("复制")}</h2>

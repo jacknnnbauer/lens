@@ -208,6 +208,8 @@ export interface Settings {
   reading: ReadingPrefs;
   /** 英文怎么说：对象 */
   expression: ExpressionPrefs;
+  /** 网页搜索 */
+  search: SearchPrefs;
   customThemes: CustomTheme[];
   activeProfile: string;
   /** 应用内快捷键：只存改过的（动作 id → 组合键），见 src/keys.ts */
@@ -226,6 +228,13 @@ export interface Audience {
 export interface ExpressionPrefs {
   audiences: Audience[];
   lastAudience: string;
+}
+
+/** 网页搜索：默认引擎 id、自定义引擎、在 Lens 网页窗口还是系统浏览器里打开 */
+export interface SearchPrefs {
+  engine: string;
+  custom: Array<{ id: string; name: string; template: string }>;
+  openIn: "lens" | "browser";
 }
 
 /** 阅读页点词用的词典：profile 空 = 跟随当前配置组；"custom" = dicts；其余是配置组 id */

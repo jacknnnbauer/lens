@@ -13,6 +13,8 @@ interface SettingsState {
   update: (patch: DeepPartial<Settings>) => void;
   /** 立即保存（后端马上要读到新值时用，如切换场景配置组后重新查词） */
   updateNow: (patch: DeepPartial<Settings>) => Promise<void>;
+  /** 等界面上的改动都写进后端（马上要让后端按新设置办事时用，如判断 AI 服务能不能用） */
+  saved: () => Promise<void>;
   updateAppearance: (patch: Partial<Appearance>) => void;
   updateLayout: (patch: Partial<Layout>) => void;
 }
@@ -34,6 +36,8 @@ let pending: DeepPartial<Settings> = {};
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** 界面上改设置的次数：load() 据此判断读到的是不是改之前的旧值 */
 let writes = 0;
+/** 正在进行的那次写回（没有时是已完成的 Promise） */
+let inflight: Promise<void> = Promise.resolve();
 
 export const useSettings = create<SettingsState>((set, get) => {
   const flush = async () => {
@@ -41,12 +45,18 @@ export const useSettings = create<SettingsState>((set, get) => {
     const patch = pending;
     pending = {};
     if (Object.keys(patch).length === 0) return;
-    try {
-      await setSettings(patch);
-      set({ error: null });
-    } catch (e) {
-      set({ error: String(e) });
-    }
+    // 排在上一次写回后面，saved() 只要等最后一个就行
+    const prev = inflight;
+    inflight = (async () => {
+      await prev;
+      try {
+        await setSettings(patch);
+        set({ error: null });
+      } catch (e) {
+        set({ error: String(e) });
+      }
+    })();
+    await inflight;
   };
 
   const apply = (patch: DeepPartial<Settings>) => {
@@ -88,6 +98,11 @@ export const useSettings = create<SettingsState>((set, get) => {
 
     updateNow: async (patch) => {
       if (apply(patch)) await flush();
+    },
+
+    saved: async () => {
+      await flush();
+      await inflight;
     },
 
     updateAppearance: (patch) => get().update({ appearance: patch }),

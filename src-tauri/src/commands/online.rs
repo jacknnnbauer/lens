@@ -124,7 +124,7 @@ pub async fn lookup_online(state: State<'_, AppState>, request_id: String, id: S
     Ok(LookupResultEvent::from_outcome(&request_id, &id, outcome, t.elapsed().as_secs_f64() * 1000.0))
 }
 
-/// 在只读窗口里打开网页词典（网页模式）：独立数据目录、禁弹窗、禁下载，只允许 http(s)。
+/// 在只读窗口里打开网页词典（网页模式）或网页搜索：独立数据目录、不弹新窗口、禁下载，只允许 http(s)。
 /// 窗口常驻复用：已打开时直接跳转。
 #[tauri::command]
 pub async fn open_web_dict(app: AppHandle, state: State<'_, AppState>, url: String, title: Option<String>) -> Result<()> {
@@ -146,7 +146,21 @@ pub async fn open_web_dict(app: AppHandle, state: State<'_, AppState>, url: Stri
         .inner_size(960.0, 800.0)
         .data_directory(state.root.join("webdict"))
         .on_navigation(|u| matches!(u.scheme(), "http" | "https"))
-        .on_new_window(|_, _| NewWindowResponse::Deny)
+        // 搜索结果常用「新窗口打开」的链接：不另开窗口，在本窗口里跳过去（仍只允许 http(s)）
+        .on_new_window({
+            let app = app.clone();
+            move |u, _| {
+                if matches!(u.scheme(), "http" | "https") {
+                    let app = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Some(w) = app.get_webview_window(WEB_WINDOW) {
+                            let _ = w.navigate(u);
+                        }
+                    });
+                }
+                NewWindowResponse::Deny
+            }
+        })
         .on_download(|_, _| false)
         .on_page_load(|w, p| {
             if p.event() == PageLoadEvent::Finished {

@@ -465,6 +465,32 @@ impl Default for Expression {
     }
 }
 
+/// 自定义网页搜索引擎：名称 + 含 `{word}` 的 http(s) 网址模板（前端校验）
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SearchEngine {
+    pub id: String,
+    pub name: String,
+    pub template: String,
+}
+
+/// 网页搜索（「英文怎么说」、AI 例句卡片右键或没配 AI 时用）
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Search {
+    /// 默认引擎 id：内置的（bing、bing-dict、google、baidu、duckduckgo）或自定义的
+    pub engine: String,
+    pub custom: Vec<SearchEngine>,
+    /// lens = Lens 网页窗口；browser = 系统浏览器
+    pub open_in: String,
+}
+
+impl Default for Search {
+    fn default() -> Self {
+        Self { engine: "bing".into(), custom: Vec::new(), open_in: "lens".into() }
+    }
+}
+
 /// 阅读页点词时用的词典（设置 › 场景配置组）
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -493,6 +519,8 @@ pub struct Settings {
     pub vocab: Vocab,
     pub reading: Reading,
     pub expression: Expression,
+    /// 网页搜索
+    pub search: Search,
     /// 自定义主题（主题库里「复制并编辑」或导入的）
     pub custom_themes: Vec<crate::themes::CustomTheme>,
     pub active_profile: String,
@@ -520,6 +548,7 @@ impl Default for Settings {
             vocab: Vocab::default(),
             reading: Reading::default(),
             expression: Expression::default(),
+            search: Search::default(),
             custom_themes: Vec::new(),
             active_profile: "reading".into(),
             keys: Default::default(),
@@ -659,6 +688,18 @@ mod tests {
         let e = SettingsStore::load(path)?.get()?.expression;
         assert_eq!(e.audiences.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["约旦分包商", "英国业主代表"]);
         assert!(e.last_audience.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn search_defaults_to_bing_in_lens_window() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"layout":{"preset":"compact"}}"#)?;
+        let s = SettingsStore::load(path)?.get()?.search;
+        assert_eq!(s.engine, "bing");
+        assert_eq!(s.open_in, "lens");
+        assert!(s.custom.is_empty());
         Ok(())
     }
 

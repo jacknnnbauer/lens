@@ -86,6 +86,10 @@ pub fn conn(state: &crate::app_state::AppState) -> Result<Conn> {
 
 /// 当前服务有没有可用的 Key（不要 Key 的服务算有）
 pub fn has_key(cfg: &crate::settings::Ai) -> bool {
+    // 自定义服务没填地址：还不能用（界面上据此改走网页搜索）
+    if cfg.service == "custom" && cfg.base_url.trim().is_empty() {
+        return false;
+    }
     !cfg.preset().needs_key || crate::online::credentials::read(&key_id(&cfg.service)).ok().flatten().is_some()
 }
 
@@ -633,6 +637,13 @@ mod tests {
 
     fn cfg(json: &str) -> crate::settings::Ai {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn custom_service_without_address_is_not_ready() {
+        assert!(!has_key(&cfg(r#"{"service":"custom","baseUrl":""}"#)));
+        assert!(has_key(&cfg(r#"{"service":"custom","baseUrl":"http://localhost:8000/v1"}"#)));
+        assert!(has_key(&cfg(r#"{"service":"ollama"}"#)));
     }
 
     #[test]

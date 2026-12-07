@@ -1,5 +1,6 @@
 // 英文怎么说：搜索框里是中文意思（或一整句英文）时出现在查词结果最上面。
 // 折叠着不花钱；点开才用 AI 生成（有缓存直接显示）：句子给五种说法，短词按常见用法给说法和例句。
+// 没配 AI 时点开改成用默认搜索引擎网页搜；右键标题可以挑引擎搜（配了 AI 也可以）。
 // 英文里的词点了就查。
 
 import { useEffect } from "react";
@@ -14,6 +15,9 @@ import { toast } from "../stores/toast";
 import { isoMinute } from "../export-templates/template";
 import { splitWords } from "./sentence";
 import { CopyIcon } from "./CopyMenu";
+import { useAiReady } from "../ai/useAiReady";
+import { withEngine } from "../search/engines";
+import { openSearch, useDefaultEngine, useSearchMenu } from "../search/SearchMenu";
 import styles from "./ExpressionCard.module.css";
 
 const EDIT = "__edit__";
@@ -92,7 +96,7 @@ function EntrySection({ text, onLookup, onCopy }: { text: string; onLookup: (w: 
       )}
       {entryStatus === "nokey" && (
         <p className={styles.error}>
-          {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
+          {tr("要先配好 AI 服务（填 Key 或选本机模型）。有免费的：OpenRouter 免费模型、硅基流动小模型、本机 Ollama。")}{" "}
           <button type="button" className={styles.link} onClick={() => openSettingsAt("set-ai")}>
             {tr("去填写")}
           </button>
@@ -216,6 +220,10 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
   const audience = audiences.find((a) => a.id === lastId) ?? null;
   const note = audience ? `${audience.name}：${audience.note}` : null;
   const { status, result, error, show, run } = useExpression();
+  const aiReady = useAiReady();
+  const engine = useDefaultEngine();
+  const kind = mode === "en" ? "expression-en" : "expression-zh";
+  const { onContextMenu, menu } = useSearchMenu(kind, input);
   const text = input.trim();
   const long = tooLong(text);
   // 短的中文词按用法给（和 Rust 的 expression_ai::is_usage_input 一致）
@@ -250,14 +258,31 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
     }
   };
 
-  const open = !long && status === "idle" ? () => void run(text, note) : undefined;
+  // 没配 AI：点开就网页搜（长句也能搜）
+  const search = aiReady === false && status === "idle";
+  const open = search ? () => void openSearch(kind, text) : !long && status === "idle" ? () => void run(text, note) : undefined;
+  const sub = search
+    ? withEngine("点开，用{name}搜", engine)
+    : long
+      ? tr("太长了，挑一两句再试")
+      : short
+        ? tr("点开，用 AI 给出常见用法和例句")
+        : tr("点开，用 AI 给出五种说法");
 
   return (
     <section className={styles.card} aria-label={tr(mode === "zh" ? "英文怎么说" : "换个说法")} data-ui="card">
-      <header className={styles.head}>
-        <button type="button" className={styles.title} onClick={open} disabled={!open} aria-expanded={status !== "idle"}>
+      {/* 右键挂在整个标题行上：标题按钮禁用时也能右键（对象下拉框除外） */}
+      <header className={styles.head} onContextMenu={(e) => !(e.target as Element).closest("select") && onContextMenu(e)}>
+        <button
+          type="button"
+          className={styles.title}
+          onClick={open}
+          disabled={!open}
+          aria-expanded={search ? undefined : status !== "idle"}
+          title={tr("右键可选搜索引擎网页搜")}
+        >
           {tr(mode === "zh" ? "英文怎么说" : "换个说法")}
-          {status === "idle" && <span className={styles.sub}>{long ? tr("太长了，挑一两句再试") : short ? tr("点开，用 AI 给出常见用法和例句") : tr("点开，用 AI 给出五种说法")}</span>}
+          {status === "idle" && <span className={styles.sub}>{sub}</span>}
         </button>
         <select className={styles.audience} value={audience?.id ?? ""} onChange={(e) => pickAudience(e.target.value)} aria-label={tr("对象")}>
           <option value="">{tr("不指定对象")}</option>
@@ -269,6 +294,7 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
           <option value={EDIT}>{tr("编辑对象…")}</option>
         </select>
       </header>
+      {menu}
 
       {status === "loading" && (
         <ol className={styles.list} aria-busy="true">
@@ -319,7 +345,7 @@ export function ExpressionCard({ input, onLookup }: { input: string; onLookup: (
 
       {status === "nokey" && (
         <p className={styles.error}>
-          {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
+          {tr("要先配好 AI 服务（填 Key 或选本机模型）。有免费的：OpenRouter 免费模型、硅基流动小模型、本机 Ollama。")}{" "}
           <button
             type="button"
             className={styles.link}

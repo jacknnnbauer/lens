@@ -11,6 +11,8 @@ import { VocabExamples } from "./VocabExamples";
 import { clauseName, styleKey } from "../ai/style";
 import { examplesText } from "../ai/examplesText";
 import { toast } from "../stores/toast";
+import { withEngine } from "../search/engines";
+import { openSearch, useDefaultEngine, useSearchMenu } from "../search/SearchMenu";
 import styles from "./WordInsights.module.css";
 
 const POS: Record<string, string> = {
@@ -165,6 +167,9 @@ export function AiSection({ word, brief }: { word: string; brief: string | null 
 
   // 有 Key 时标题就是按钮：没生成过点一下生成，生成过再点一下重新生成（不另摆按钮）
   const canClick = !!hasKey && !busy;
+  // 没配 AI：标题点一下用默认引擎网页搜例句；右键标题随时可以挑引擎搜
+  const engine = useDefaultEngine();
+  const { onContextMenu, menu } = useSearchMenu("examples", word);
 
   const copy = async () => {
     if (!data) return;
@@ -178,8 +183,13 @@ export function AiSection({ word, brief }: { word: string; brief: string | null 
 
   return (
     <section className={styles.section} aria-label={tr("AI 双语例句")} data-word-lookup="">
-      <div className={styles.labelRow}>
-        {canClick ? (
+      <div className={styles.labelRow} onContextMenu={onContextMenu} title={tr("右键可选搜索引擎网页搜")}>
+        {hasKey === false && !data ? (
+          <button type="button" className={styles.labelButton} onClick={() => void openSearch("examples", word)}>
+            {tr("AI 双语例句")}
+            <span className={styles.labelSub}>{withEngine("点一下，用{name}搜例句", engine)}</span>
+          </button>
+        ) : canClick ? (
           <button
             type="button"
             className={styles.labelButton}
@@ -198,9 +208,10 @@ export function AiSection({ word, brief }: { word: string; brief: string | null 
           </button>
         )}
       </div>
+      {menu}
       {hasKey === false && !data && (
         <p className={styles.hint}>
-          {tr("配好 AI 服务后，可以按 COCA 真实搭配生成中英双语例句。")}{" "}
+          {tr("配好 AI 服务后（有免费的，如 OpenRouter 免费模型、本机 Ollama），可以按 COCA 真实搭配生成中英双语例句。")}{" "}
           <button type="button" className={styles.link} onClick={openAiSettings}>
             {tr("去设置")}
           </button>

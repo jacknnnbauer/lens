@@ -18,7 +18,8 @@ import { ContextPanel } from "../../components/ContextPanel";
 import { ImmersiveIcon, LibraryIcon, WallIcon } from "../../components/icons";
 import { TitleBar } from "../../components/TitleBar";
 import { useImmersive } from "../../stores/immersive";
-import { SCROLL_ID, scrollRoot } from "./scroll";
+import { SCROLL_ID, scrollRoot, useScrollbarWidth } from "./scroll";
+import { ColumnBand } from "../../components/ColumnBand";
 import { LibraryDialog } from "../../components/LibraryDialog";
 import { SideNav } from "../../components/SideNav";
 import { StatusBar } from "../../components/StatusBar";
@@ -293,11 +294,6 @@ export function MainWindow() {
     return () => window.removeEventListener("keydown", onKey);
   }, [profiles, switchProfile, go, focusSearch, toggleNav, toggleContext, toggleWall]);
 
-  // 进入沉浸模式时回到查词页
-  useEffect(() => {
-    if (immersive) go("lookup");
-  }, [immersive, go]);
-
   // 侧栏宽度：拖动中用本地值实时预览，松手写回设置
   const [navW, setNavW] = useState<number | null>(null);
   const [ctxW, setCtxW] = useState<number | null>(null);
@@ -315,13 +311,32 @@ export function MainWindow() {
   const setReaderSide = useReader((s) => s.setSideHost);
   const showStatus = (layout?.showStatusBar ?? false) && !(immersive && (immersivePrefs?.hideStatusBar ?? true));
   const showTitleBar = !(immersive && (immersivePrefs?.hideTitleBar ?? true));
+  // 标题栏（和沉浸模式顶部的悬停区）融进侧栏：按三栏切段。右段要多算主区滚动条的宽度才能和右栏对齐
+  const merged = layout?.mergeTitleBar ?? true;
+  const sbw = useScrollbarWidth();
+  const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + sbw : 0 };
+  // 沉浸时开着侧栏：中栏填满，不按「正文宽度」限宽
+  const immersiveFill = immersive && (showNav || showContext);
 
   return (
     <div className={styles.frame} data-titlebar={showTitleBar || undefined} data-immersive={immersive || undefined}>
     {showTitleBar && (
-      <TitleBar navShown={layout?.showNav ?? false} onToggleNav={toggleNav} contextShown={layout?.showContext ?? false} onToggleContext={toggleContext} />
+      <TitleBar
+        navShown={layout?.showNav ?? false}
+        onToggleNav={toggleNav}
+        contextShown={layout?.showContext ?? false}
+        onToggleContext={toggleContext}
+        merged={merged ? band : undefined}
+      />
     )}
-    {immersive && <div className={styles.zoneSpace} aria-hidden />}
+    {immersive &&
+      (merged ? (
+        <div className={styles.zoneSpace} aria-hidden>
+          <ColumnBand className={styles.zoneBand} navWidth={band.navWidth} contextWidth={band.contextWidth} drag={false} />
+        </div>
+      ) : (
+        <div className={styles.zoneSpace} aria-hidden />
+      ))}
     {onboarding && <Onboarding onFinish={() => setOnboarding(false)} />}
     <div id={SCROLL_ID} className={styles.scroller}>
     <div
@@ -448,6 +463,9 @@ export function MainWindow() {
       {immersive && (
         <ImmersiveBar
           revealOnHover={immersivePrefs?.revealOnHover ?? true}
+          fill={immersiveFill}
+          onLookupPage={page === "lookup"}
+          onBackToLookup={() => go("lookup")}
           onWordbook={() => go("wordbook")}
           onExport={() => lookupPage.current?.openExport()}
           onSettings={() => {

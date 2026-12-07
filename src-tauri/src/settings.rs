@@ -82,6 +82,8 @@ pub struct Layout {
     pub wall_column: u32,
     /// 卡片墙里单张卡片的最大高度（px），超出在卡片内滚动；0 = 不限
     pub wall_max_height: u32,
+    /// 标题栏融进侧栏：不单独占一条，左右栏的底色和分隔线通到窗口顶端
+    pub merge_title_bar: bool,
 }
 
 /// 右侧栏的一项
@@ -111,6 +113,7 @@ impl Default for Layout {
             word_family_view: "graph".into(),
             cards_expanded: "first2".into(),
             start_compact: true,
+            merge_title_bar: true,
             nav_width: 220,
             context_width: 280,
             panel: default_panel(),
@@ -410,7 +413,7 @@ pub struct Immersive {
     /// 鼠标在顶部停留时浮现工具栏
     pub reveal_on_hover: bool,
     pub fullscreen: bool,
-    /// 正文宽度：600 | 720 | 900
+    /// 正文宽度：600 | 720 | 900；0 = 不限（开着两侧栏时一律填满中栏）
     pub width: u32,
     /// 沉浸时单独使用的主题；None = 跟随当前主题
     pub theme: Option<String>,
@@ -700,6 +703,15 @@ mod tests {
         assert_eq!(s.engine, "bing");
         assert_eq!(s.open_in, "lens");
         assert!(s.custom.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn title_bar_merges_into_sidebars_by_default() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"layout":{"preset":"three-column"}}"#)?;
+        assert!(SettingsStore::load(path)?.get()?.layout.merge_title_bar);
         Ok(())
     }
 

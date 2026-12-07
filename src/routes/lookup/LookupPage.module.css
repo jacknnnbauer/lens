@@ -201,6 +201,11 @@
   gap: 28px;
 }
 
+/* 沉浸时开着两侧栏：中栏填满 */
+:global(html[data-immersive][data-immersive-fill]) .column {
+  max-width: none;
+}
+
 :global(html[data-immersive]) .searchRow > :not(:first-child) {
   display: none;
 }

@@ -918,6 +918,12 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               onChange={(v) => setL({ showSenseAtlas: v })}
             />
             <Toggle label={tr("启动时回到简洁单栏")} hint={tr("不管上次用的是哪种布局")} checked={l.startCompact} onChange={(v) => setL({ startCompact: v })} />
+            <Toggle
+              label={tr("标题栏融进侧栏")}
+              hint={tr("标题栏不单独占一条，左右栏一直通到窗口顶端；窗口按钮放在右栏顶上")}
+              checked={l.mergeTitleBar ?? true}
+              onChange={(v) => setL({ mergeTitleBar: v })}
+            />
           </div>
           <fieldset className={styles.fieldset}>
             <legend>{tr("卡片墙")}</legend>
@@ -977,6 +983,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
                 [720, "720 px（推荐）"],
                 [600, "600 px"],
                 [900, "900 px"],
+                [0, "不限"],
               ]}
               onChange={(v) => setI({ width: v })}
             />

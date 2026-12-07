@@ -854,7 +854,6 @@ export const en: Record<string, string> = {
   "详细词表": "Detailed word list",
   "原句与词典释义": "with sentences and definitions",
   "数量上限": "At most",
-  "不限": "No limit",
   "最多 {n} 个": "{n} words",
   "自定义…": "Custom…",
   "最多几个": "How many",
@@ -1766,4 +1765,10 @@ export const en: Record<string, string> = {
   "必应": "Bing",
   "必应词典": "Bing Dictionary",
   "百度": "Baidu",
+
+  // ── 无标题栏三栏 ──
+  "标题栏融进侧栏": "Merge title bar into sidebars",
+  "标题栏不单独占一条，左右栏一直通到窗口顶端；窗口按钮放在右栏顶上": "No separate title bar strip: the sidebars run to the top of the window, with the window buttons above the right sidebar",
+  "回到查词": "Back to lookup",
+  "不限": "No limit",
 };

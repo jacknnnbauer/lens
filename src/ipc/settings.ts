@@ -54,6 +54,8 @@ export interface Layout {
   wallColumn: number;
   /** 单张卡片最大高度（px），0 = 不限 */
   wallMaxHeight: number;
+  /** 标题栏融进侧栏：左右栏的底色和分隔线通到窗口顶端 */
+  mergeTitleBar: boolean;
 }
 
 export interface PanelItem {
@@ -70,7 +72,8 @@ export interface Immersive {
   borderless: boolean;
   revealOnHover: boolean;
   fullscreen: boolean;
-  width: 600 | 720 | 900;
+  /** 0 = 不限 */
+  width: 0 | 600 | 720 | 900;
   /** null = 跟随当前主题 */
   theme: string | null;
   onStartup: boolean;

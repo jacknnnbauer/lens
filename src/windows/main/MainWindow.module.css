@@ -148,3 +148,8 @@
   padding: 8px 24px;
   color: var(--warn);
 }
+
+/* 融进侧栏时，沉浸悬停区也按三栏分段 */
+.zoneBand {
+  height: 100%;
+}

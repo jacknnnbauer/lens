@@ -54,7 +54,8 @@ export function useImmersiveMode() {
       root.dataset.immersive = "on";
       if (cards) root.dataset.immersiveCards = "bare";
       else delete root.dataset.immersiveCards;
-      root.style.setProperty("--immersive-width", `${width}px`);
+      // 0 = 不限：按窗口宽度，等于不限
+      root.style.setProperty("--immersive-width", width > 0 ? `${width}px` : "100vw");
     } else {
       delete root.dataset.immersive;
       delete root.dataset.immersiveCards;
@@ -101,14 +102,25 @@ export function useImmersiveMode() {
 
 interface BarProps {
   revealOnHover: boolean;
+  /** 开着两侧栏：中栏填满，不按「正文宽度」限宽 */
+  fill: boolean;
+  /** 当前在查词页：工具栏给生词本、导出；在别的页给「回到查词」 */
+  onLookupPage: boolean;
+  onBackToLookup: () => void;
   onWordbook: () => void;
   onExport: () => void;
   onSettings: () => void;
 }
 
-export function ImmersiveBar({ revealOnHover, onWordbook, onExport, onSettings }: BarProps) {
+export function ImmersiveBar({ revealOnHover, fill, onLookupPage, onBackToLookup, onWordbook, onExport, onSettings }: BarProps) {
   const exit = useImmersive((s) => s.exit);
   const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (fill) root.dataset.immersiveFill = "";
+    else delete root.dataset.immersiveFill;
+    return () => void delete root.dataset.immersiveFill;
+  }, [fill]);
   const [hint, setHint] = useState(true);
   const revealTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -141,18 +153,26 @@ export function ImmersiveBar({ revealOnHover, onWordbook, onExport, onSettings }
           <button type="button" onClick={exit}>
             {tr("退出沉浸")}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              exit();
-              onWordbook();
-            }}
-          >
-            {tr("生词本")}
-          </button>
-          <button type="button" onClick={onExport}>
-            {tr("导出")}
-          </button>
+          {onLookupPage ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  exit();
+                  onWordbook();
+                }}
+              >
+                {tr("生词本")}
+              </button>
+              <button type="button" onClick={onExport}>
+                {tr("导出")}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={onBackToLookup}>
+              {tr("回到查词")}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -166,8 +186,9 @@ export function ImmersiveBar({ revealOnHover, onWordbook, onExport, onSettings }
         </div>
       </div>
       <p className={styles.hint} data-hidden={!hint || undefined} aria-hidden={!hint}>
-        {tr("F11 / Esc 退出沉浸")} · {revealOnHover ? `${tr("鼠标移到顶部显示工具栏")} · ` : ""}
-        {tr("J / K 上下翻词典")}
+        {tr("F11 / Esc 退出沉浸")}
+        {revealOnHover ? ` · ${tr("鼠标移到顶部显示工具栏")}` : ""}
+        {onLookupPage ? ` · ${tr("J / K 上下翻词典")}` : ""}
       </p>
     </>
   );

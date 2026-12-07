@@ -69,3 +69,14 @@
 .ctrl:focus-visible {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+
+/* 融进侧栏：这一条本身不画底色和下边线，由三段各自的底色接上下面的三栏 */
+.merged {
+  display: block;
+  background: transparent;
+  border-bottom: 0;
+}
+
+.band {
+  height: 100%;
+}

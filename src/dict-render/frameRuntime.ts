@@ -120,6 +120,23 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     });
   }
 
+  function sized(): Promise<void> {
+    return new Promise((r) => {
+      const wide = () => document.documentElement.clientWidth > 0;
+      if (wide()) return r();
+      const done = () => {
+        if (!wide()) return;
+        removeEventListener("resize", done);
+        r();
+      };
+      addEventListener("resize", done);
+      setTimeout(() => {
+        removeEventListener("resize", done);
+        r();
+      }, 3000);
+    });
+  }
+
   async function boot(): Promise<void> {
     await ready();
     const sheets: Promise<void>[] = [];
@@ -144,6 +161,9 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     }
     document.querySelectorAll("audio, video").forEach((m) => (m as HTMLMediaElement).load());
     await Promise.all(sheets);
+    // 词典脚本常按当时的版面量宽度再写死（COCA 的 .pos）：iframe 还没排版、宽度为 0 时量出来是 0，
+    // 之后宽度回来了也不会重量，所以等 iframe 有了宽度再执行
+    await sized();
     // 脚本按原顺序一个个执行（外部脚本等它加载完再执行下一个）
     for (const old of Array.from(document.querySelectorAll<HTMLScriptElement>('script[type="text/x-lens-defer"]'))) {
       const s = document.createElement("script");

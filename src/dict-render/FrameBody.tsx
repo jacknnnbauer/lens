@@ -84,7 +84,10 @@ export function deferResources(html: string, base: string): string {
 }
 
 export function buildFrameDoc(html: string, baseCss: string, vars: string, opts: FrameOpts): string {
-  const base = baseCss.replace(":host", "html, body");
+  // 不沿用 BASE_CSS 的 overflow-wrap: anywhere：带脚本的词典常先量元素宽度再写死
+  // （COCA 量 .pos，jQuery 取整成整数 px），anywhere 让 min-content 缩到一个字，
+  // 少零点几 px 或量的时候 iframe 还没宽度，「noun.」折成两行、「verb.」一个字母一行。按词典作者预想的默认值排
+  const base = baseCss.replace(":host", "html, body") + "html,body{overflow-wrap:normal}";
   html = deferResources(html, opts.base);
   const runtime = `(${frameRuntime.toString()})(${contrastKit.toString()}, ${JSON.stringify(opts)});`;
   return (

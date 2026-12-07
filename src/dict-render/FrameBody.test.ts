@@ -22,6 +22,27 @@ describe("buildFrameDoc", () => {
     expect(doc).toContain(`<body><p>x</p><script type="text/x-lens-defer">go()</script></body>`);
     expect(doc).toContain("color-scheme:light");
   });
+
+  it("does not force overflow-wrap: anywhere on scripted entries", () => {
+    // 带脚本的词典常量出元素宽度再写死（COCA 量 .pos 宽度，jQuery 取整成整数 px）。
+    // anywhere 会把 min-content 缩到一个字，宽度少零点几 px 或量的时候 iframe 还没宽度，
+    // 「noun.」就折成两行、「verb.」一个字母一行
+    const doc = buildFrameDoc(`<p>x</p>`, ":host { overflow-wrap: anywhere; }", "", opts);
+    const css = Array.from(new DOMParser().parseFromString(doc, "text/html").querySelectorAll("style"))
+      .map((s) => s.textContent ?? "")
+      .join("\n");
+    const last = css.lastIndexOf("overflow-wrap");
+    expect(css.slice(last)).toMatch(/^overflow-wrap:\s*normal/);
+  });
+
+  it("runs dictionary scripts only after the frame has a width", () => {
+    const doc = buildFrameDoc(`<p>x</p>`, "", "", opts);
+    const runtime = /<script>([\s\S]*?)<\/script><\/head>/.exec(doc)?.[1] ?? "";
+    // 等宽度的 await 在恢复脚本之前
+    const wait = runtime.indexOf("await sized()");
+    expect(wait).toBeGreaterThan(-1);
+    expect(wait).toBeLessThan(runtime.indexOf("text/x-lens-defer"));
+  });
 });
 
 describe("deferResources", () => {

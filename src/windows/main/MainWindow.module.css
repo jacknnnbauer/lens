@@ -207,3 +207,107 @@
 .zoneBand {
   height: 100%;
 }
+
+/* ── 三栏分成三块卡片（设置 › 布局 › 三栏之间的缝隙）──
+   栏与栏之间、窗口四边都留 --gap 宽的缝；滚动条落在右边那道缝里（右缝至少和滚动条一样宽）。
+   缝里盖一层和窗口底色一样、略压暗的「桌面」（.desk，按卡片形状挖空，见 paneGap.ts），滚过去的内容被它挡住。
+   --top-inset：内容顶上被挡住的高度；--scroller-top：滚动区上沿离窗口顶端多远 */
+.frame[data-gap] {
+  --gap-r: max(var(--gap), var(--sbw));
+  --top-inset: var(--gap);
+  --scroller-top: calc(var(--titlebar-h) + var(--zone-h, 0px));
+  --desk-veil: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.frame[data-gap][data-overlay] {
+  --top-inset: calc(var(--titlebar-h) + var(--zone-h, 0px) + var(--gap));
+  --scroller-top: 0px;
+}
+
+/* 融进侧栏、中栏不铺满：标题栏那条在布局里占行，往下挪一道缝，和下面的侧栏接成一张卡片 */
+.frame[data-gap][data-merged]:not([data-overlay]) {
+  --top-inset: 0px;
+  --scroller-top: calc(var(--titlebar-h) + var(--zone-h, 0px) + var(--gap));
+}
+
+.frame[data-gap][data-merged]:not([data-overlay]) > :first-child {
+  margin-top: var(--gap);
+}
+
+.frame[data-gap][data-overlay] > [data-ui="titleband"] {
+  top: var(--gap);
+}
+
+.frame[data-gap] .zoneOverlay {
+  top: calc(var(--titlebar-h) + var(--gap));
+}
+
+/* 标题栏三段对齐下面三张卡片 */
+.frame[data-gap] > [data-ui="titleband"],
+.frame[data-gap][data-merged] > .zoneSpace,
+.frame[data-gap] .zoneOverlay {
+  padding: 0 var(--gap-r) 0 var(--gap);
+}
+
+.frame[data-gap] > [data-ui="titleband"] > *,
+.frame[data-gap] .zoneBand {
+  column-gap: var(--gap);
+}
+
+.frame[data-gap] [data-ui="side"] {
+  border-left: 0;
+  border-right: 0;
+}
+
+.frame[data-gap] .shell {
+  column-gap: var(--gap);
+  padding: 0 calc(var(--gap-r) - var(--sbw)) var(--gap) var(--gap);
+}
+
+.frame[data-gap] .scroller {
+  scroll-padding-top: var(--top-inset);
+}
+
+/* 滚动条轨道铺满整条右缝，底色和桌面一样 */
+.frame[data-gap] .scroller::-webkit-scrollbar-track {
+  margin-top: 0;
+  background: var(--desk-veil);
+}
+
+.frame[data-gap] .main {
+  padding-top: var(--top-inset);
+}
+
+.frame[data-gap] .side {
+  top: var(--top-inset);
+  margin-top: var(--top-inset);
+  border-left: 0;
+  border-right: 0;
+  min-height: calc(100vh - var(--scroller-top) - var(--top-inset) - var(--gap));
+  max-height: calc(100vh - var(--scroller-top) - var(--top-inset) - var(--gap));
+}
+
+.frame[data-gap] .status {
+  bottom: var(--gap);
+}
+
+/* 桌面：和 body 一样的底色（含主题背景图），再压一层暗；不接收点击，按下去落到下面的缝上（拖动窗口） */
+.desk {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  background: var(--bg);
+  background-image: var(--bg-texture, none);
+  background-size: var(--bg-size, 22px 22px);
+  background-attachment: fixed;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+}
+
+.desk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--desk-veil);
+}

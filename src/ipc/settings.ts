@@ -58,6 +58,8 @@ export interface Layout {
   mergeTitleBar: boolean;
   /** 融进侧栏时中栏也铺满到窗口顶端（标题栏浮在内容上）；只在 mergeTitleBar 时生效 */
   fillTop: boolean;
+  /** 三栏分成三块卡片时的缝隙（px），栏间和窗口四边都留；0 = 连成一片 */
+  paneGap: 0 | 6 | 12;
 }
 
 export interface PanelItem {

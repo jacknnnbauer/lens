@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { comboOf, pressed, type KeyAction } from "../../keys";
 import { checkUpdate, mainReady, setUiZoom } from "../../ipc/settings";
 import { useUpdater } from "../../stores/updater";
@@ -18,7 +18,8 @@ import { ContextPanel } from "../../components/ContextPanel";
 import { ImmersiveIcon, LibraryIcon, WallIcon } from "../../components/icons";
 import { TitleBar } from "../../components/TitleBar";
 import { useImmersive } from "../../stores/immersive";
-import { isDragGap, SCROLL_ID, scrollRoot, topInset, useScrollbarWidth } from "./scroll";
+import { isDragGap, SCROLL_ID, scrollRoot, useScrollbarWidth, viewTop } from "./scroll";
+import { cardRadius, deskPath, svgMaskUrl, type Rect } from "./paneGap";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { titleBarStyle } from "./titleBarStyle";
 import { ColumnBand } from "../../components/ColumnBand";
@@ -317,22 +318,75 @@ export function MainWindow() {
   const tbStyle = titleBarStyle(layout);
   const merged = tbStyle !== "classic";
   const sbw = useScrollbarWidth();
-  const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + sbw : 0 };
+  // 三栏分成卡片时的缝隙：滚动条落在右边那道缝里，右段不用再多算它
+  const gap = layout?.paneGap ?? 0;
+  const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + (gap ? 0 : sbw) : 0 };
   // 沉浸时开着侧栏：中栏填满，不按「正文宽度」限宽
   const immersiveFill = immersive && (showNav || showContext);
   // 融进侧栏时标题栏（和沉浸悬停区）浮在内容上：中栏上下铺满窗口，往下滚时卡片从标题栏底下穿过
   const overlay = tbStyle === "fill" && (showTitleBar || immersive);
   // 顶上那条里按在空隙上：拖动窗口，双击最大化 / 还原；按在卡片、按钮、文字上照常
   const onTopStripDown = (e: React.MouseEvent) => {
-    if (!overlay || e.button !== 0 || e.clientY >= topInset()) return;
+    if (!(overlay || gap) || e.button !== 0 || e.clientY >= viewTop()) return;
     if (!isDragGap(e.target as Element)) return;
     e.preventDefault();
     const w = getCurrentWindow();
     void (e.detail === 2 ? w.toggleMaximize() : w.startDragging());
   };
 
+  // 卡片之间的缝（桌面）：按住拖动窗口，双击最大化 / 还原
+  const frameRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const deskRef = useRef<HTMLDivElement>(null);
+  const onDeskDown = (e: React.MouseEvent) => {
+    if (!gap || e.button !== 0 || (e.target !== frameRef.current && e.target !== shellRef.current)) return;
+    e.preventDefault();
+    const w = getCurrentWindow();
+    void (e.detail === 2 ? w.toggleMaximize() : w.startDragging());
+  };
+  // 桌面按实际量到的栏位置挖出卡片：窗口缩放、侧栏开合、拖宽度、窄窗口自动收栏都重算
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const shell = shellRef.current;
+    const desk = deskRef.current;
+    if (!gap || !frame || !shell || !desk) return;
+    const update = () => {
+      const fr = frame.getBoundingClientRect();
+      const head = tbStyle === "classic" ? (showTitleBar ? 32 : 0) + (immersive ? 48 : 0) : 0;
+      const top = head + gap;
+      const h = Math.max(0, fr.height - gap - top);
+      const cards = Array.from(shell.children)
+        .filter((el) => el.tagName === "MAIN" || el.classList.contains(styles.side))
+        .map((el) => el.getBoundingClientRect())
+        .filter((rc) => rc.width > 0)
+        .map((rc) => ({ x: rc.left - fr.left, y: top, w: rc.width, h }));
+      const keep: Rect[] = [];
+      if (head) keep.push({ x: 0, y: 0, w: fr.width, h: head });
+      if (sbw) keep.push({ x: fr.width - sbw, y: 0, w: sbw, h: fr.height });
+      const url = svgMaskUrl(fr.width, fr.height, deskPath(fr.width, fr.height, cards, keep, cardRadius(gap)));
+      desk.style.maskImage = url;
+      desk.style.setProperty("-webkit-mask-image", url);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(frame);
+    ro.observe(shell);
+    for (const el of Array.from(shell.children)) ro.observe(el);
+    return () => ro.disconnect();
+  }, [gap, tbStyle, showTitleBar, immersive, showNav, showContext, sbw, navWidth, contextWidth, page]);
+
   return (
-    <div className={styles.frame} data-titlebar={showTitleBar || undefined} data-immersive={immersive || undefined} data-overlay={overlay || undefined}>
+    <div
+      ref={frameRef}
+      className={styles.frame}
+      data-titlebar={showTitleBar || undefined}
+      data-immersive={immersive || undefined}
+      data-overlay={overlay || undefined}
+      data-merged={merged || undefined}
+      data-gap={gap || undefined}
+      style={gap ? ({ "--gap": `${gap}px`, "--sbw": `${sbw}px` } as React.CSSProperties) : undefined}
+      onMouseDown={onDeskDown}
+    >
     {showTitleBar && (
       <TitleBar
         navShown={layout?.showNav ?? false}
@@ -355,6 +409,7 @@ export function MainWindow() {
     {onboarding && <Onboarding onFinish={() => setOnboarding(false)} />}
     <div id={SCROLL_ID} className={styles.scroller} onMouseDown={onTopStripDown}>
     <div
+      ref={shellRef}
       className={styles.shell}
       data-nav={showNav || undefined}
       data-context={showContext || undefined}
@@ -492,6 +547,7 @@ export function MainWindow() {
       )}
     </div>
     </div>
+    {gap > 0 && <div ref={deskRef} className={styles.desk} aria-hidden />}
     </div>
   );
 }

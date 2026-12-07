@@ -1771,6 +1771,10 @@ export const en: Record<string, string> = {
   "经典：单独占一条": "Classic: its own strip",
   "融进侧栏：左右栏通到窗口顶端": "Merged: sidebars run to the top of the window",
   "融进侧栏，中栏也铺满到窗口顶端": "Merged, and the middle column fills to the top too",
+  "三栏之间的缝隙": "Gap between columns",
+  "不留：三栏连成一片": "None: columns joined",
+  "细缝：分成三块卡片": "Narrow: three separate cards",
+  "宽缝：分成三块卡片": "Wide: three separate cards",
   "回到查词": "Back to lookup",
   "不限": "No limit",
 };

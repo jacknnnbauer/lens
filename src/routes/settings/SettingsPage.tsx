@@ -929,6 +929,16 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               ]}
               onChange={(v) => setL(titleBarFlags(v))}
             />
+            <Select<0 | 6 | 12>
+              label="三栏之间的缝隙"
+              value={l.paneGap ?? 0}
+              options={[
+                [0, "不留：三栏连成一片"],
+                [6, "细缝：分成三块卡片"],
+                [12, "宽缝：分成三块卡片"],
+              ]}
+              onChange={(v) => setL({ paneGap: v })}
+            />
           </div>
           <fieldset className={styles.fieldset}>
             <legend>{tr("卡片墙")}</legend>

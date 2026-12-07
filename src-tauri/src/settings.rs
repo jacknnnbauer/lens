@@ -86,6 +86,8 @@ pub struct Layout {
     pub merge_title_bar: bool,
     /// 融进侧栏时，中栏也铺满到窗口顶端：标题栏浮在内容上，往下滚时卡片从它底下穿过（只在 merge_title_bar 时生效）
     pub fill_top: bool,
+    /// 三栏分成三块卡片时的缝隙（px）：0 = 连成一片（默认）；栏与栏之间、窗口四边都留这么宽
+    pub pane_gap: u32,
 }
 
 /// 右侧栏的一项
@@ -117,6 +119,7 @@ impl Default for Layout {
             start_compact: true,
             merge_title_bar: true,
             fill_top: true,
+            pane_gap: 0,
             nav_width: 220,
             context_width: 280,
             panel: default_panel(),
@@ -730,6 +733,17 @@ mod tests {
         let l = SettingsStore::load(path)?.get()?.layout;
         assert!(!l.merge_title_bar);
         assert!(!l.fill_top);
+        Ok(())
+    }
+
+    #[test]
+    fn panes_stay_joined_unless_a_gap_is_chosen() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"layout":{"preset":"three-column"}}"#)?;
+        assert_eq!(SettingsStore::load(path.clone())?.get()?.layout.pane_gap, 0);
+        fs::write(&path, r#"{"layout":{"paneGap":12}}"#)?;
+        assert_eq!(SettingsStore::load(path)?.get()?.layout.pane_gap, 12);
         Ok(())
     }
 

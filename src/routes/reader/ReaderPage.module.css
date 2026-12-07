@@ -123,7 +123,7 @@
 
 .fmtBar {
   position: sticky;
-  top: 52px;
+  top: calc(var(--top-inset, 0px) + 52px);
   z-index: 1;
   display: flex;
   flex-wrap: wrap;
@@ -338,7 +338,8 @@
 
 .readerBar {
   position: sticky;
-  top: 0;
+  /* 标题栏浮在内容上时吸在它下沿 */
+  top: var(--top-inset, 0px);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -351,7 +352,7 @@
 
 /* 往下读时收起（不占位：sticky 元素本来就盖在正文上） */
 .readerBar[data-hidden] {
-  transform: translateY(-100%);
+  transform: translateY(calc(-100% - var(--top-inset, 0px)));
   opacity: 0;
   pointer-events: none;
 }

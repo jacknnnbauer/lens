@@ -90,3 +90,8 @@
     transition: none;
   }
 }
+
+/* 浮在内容上：悬停区本身不挡点击，工具栏浮现时照常能点 */
+.zone[data-pass] {
+  pointer-events: none;
+}

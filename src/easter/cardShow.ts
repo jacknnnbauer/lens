@@ -2,6 +2,8 @@
 // 翻牌（依次翻一圈，背面露出词典名）、波浪（依次弹起落下）、扇形（收成一摞 → 摊成一把牌 → 一张张发回）。
 // 纯视觉：不改顺序、内容和滚动位置；动画中按键、点击、滚动立刻还原。系统「减少动画」时只轻轻跳一下。
 
+import { viewTop } from "../windows/main/scroll";
+
 export type ShowKind = "flip" | "wave" | "fan";
 const KINDS: ShowKind[] = ["flip", "wave", "fan"];
 
@@ -35,10 +37,6 @@ export function fanAngles(n: number): number[] {
   return Array.from({ length: n }, (_, i) => Math.round((i - (n - 1) / 2) * step * 10) / 10);
 }
 
-/** 主滚动区上边界（下面才是卡片能露出来的地方；上面是标题栏） */
-function viewTop(): number {
-  return document.getElementById("lens-scroll")?.getBoundingClientRect().top ?? 0;
-}
 
 /** 卡片是否在滚动区可见范围内 */
 function visible(el: HTMLElement): boolean {

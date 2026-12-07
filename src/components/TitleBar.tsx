@@ -17,10 +17,46 @@ interface Props {
   onToggleContext: () => void;
   /** 融进侧栏时传两侧栏当前宽度（没显示的传 0；右栏含主区滚动条宽度）；不传 = 普通的一整条标题栏 */
   merged?: { navWidth: number; contextWidth: number };
+  /** 浮在内容上（中栏铺满窗口）：中段透明、不挡内容 */
+  overlay?: boolean;
+  /** 落到中段的按钮几秒不动就淡出，鼠标回到顶部再出现（沉浸模式） */
+  autoHide?: boolean;
 }
 
-export function TitleBar({ navShown, onToggleNav, contextShown, onToggleContext, merged }: Props) {
+const IDLE_MS = 3000;
+
+/** 鼠标离开窗口顶部 IDLE_MS 后返回 true；回到顶部 zone 像素内立刻变回 false */
+function useTopIdle(on: boolean, zone: number): boolean {
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (!on) {
+      setIdle(false);
+      return;
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), IDLE_MS);
+    };
+    const onMove = (e: MouseEvent) => {
+      if (e.clientY < zone) {
+        setIdle(false);
+        arm();
+      }
+    };
+    arm();
+    window.addEventListener("mousemove", onMove);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("mousemove", onMove);
+    };
+  }, [on, zone]);
+  return idle;
+}
+
+export function TitleBar({ navShown, onToggleNav, contextShown, onToggleContext, merged, overlay = false, autoHide = false }: Props) {
   const [maximized, setMaximized] = useState(false);
+  const idle = useTopIdle(autoHide && overlay, 48);
 
   useEffect(() => {
     const w = getCurrentWindow();
@@ -91,9 +127,10 @@ export function TitleBar({ navShown, onToggleNav, contextShown, onToggleContext,
     const nav = merged.navWidth > 0;
     const ctx = merged.contextWidth > 0;
     return (
-      <header className={`${styles.bar} ${styles.merged}`} data-ui="titleband" onMouseDown={keepFocus}>
+      <header className={`${styles.bar} ${styles.merged}`} data-ui="titleband" data-overlay={overlay || undefined} data-idle={idle || undefined} onMouseDown={keepFocus}>
         <ColumnBand
           className={styles.band}
+          passMid={overlay}
           navWidth={merged.navWidth}
           contextWidth={merged.contextWidth}
           left={
@@ -104,10 +141,14 @@ export function TitleBar({ navShown, onToggleNav, contextShown, onToggleContext,
           }
           mid={
             <>
-              {!nav && navBtn}
-              <span className={styles.title} data-tauri-drag-region />
-              {!ctx && ctxBtn}
-              {!ctx && controls}
+              {!nav && <span className={styles.chip}>{navBtn}</span>}
+              {overlay ? <span className={styles.gap} /> : <span className={styles.title} data-tauri-drag-region />}
+              {!ctx && (
+                <span className={styles.chip}>
+                  {ctxBtn}
+                  {controls}
+                </span>
+              )}
             </>
           }
           right={

@@ -80,3 +80,39 @@
 .band {
   height: 100%;
 }
+
+.chip {
+  display: flex;
+  height: 100%;
+}
+
+/* 浮在内容上：中段是空的透明条，不接收点击；落到中段的按钮（侧栏收起时）只有图标，不加底 */
+.gap {
+  flex: 1 1 auto;
+}
+
+/* 比 ColumnBand 的 .pass > * 更具体：空白条本身不接收点击 */
+.merged .gap {
+  pointer-events: none;
+}
+
+/* 浮在内容上：标题栏外层铺满整个宽度，本身不接收点击 */
+.merged[data-overlay] {
+  pointer-events: none;
+}
+
+/* 沉浸模式：几秒不动就淡出，鼠标回到窗口顶部（或 Tab 到按钮上）再出现 */
+.chip {
+  transition: opacity 0.2s;
+}
+
+.merged[data-idle] .chip:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

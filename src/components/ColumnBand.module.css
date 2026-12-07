@@ -23,6 +23,24 @@
   border-left: 1px solid var(--line);
 }
 
+/* 整条不接收点击，只有左右两段（和中段里的按钮）接收 */
+.passBand {
+  pointer-events: none;
+}
+
+.passBand > .seg {
+  pointer-events: auto;
+}
+
+/* 中段不接收点击，点下去落到下面的内容上（空隙处由主窗口接管拖动）；中段里的按钮照常 */
+.pass {
+  pointer-events: none;
+}
+
+.pass > * {
+  pointer-events: auto;
+}
+
 .mid {
   flex: 1 1 auto;
   min-width: 0;

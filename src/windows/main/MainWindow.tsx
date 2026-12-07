@@ -18,7 +18,8 @@ import { ContextPanel } from "../../components/ContextPanel";
 import { ImmersiveIcon, LibraryIcon, WallIcon } from "../../components/icons";
 import { TitleBar } from "../../components/TitleBar";
 import { useImmersive } from "../../stores/immersive";
-import { SCROLL_ID, scrollRoot, useScrollbarWidth } from "./scroll";
+import { isDragGap, SCROLL_ID, scrollRoot, topInset, useScrollbarWidth } from "./scroll";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ColumnBand } from "../../components/ColumnBand";
 import { LibraryDialog } from "../../components/LibraryDialog";
 import { SideNav } from "../../components/SideNav";
@@ -317,9 +318,19 @@ export function MainWindow() {
   const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + sbw : 0 };
   // 沉浸时开着侧栏：中栏填满，不按「正文宽度」限宽
   const immersiveFill = immersive && (showNav || showContext);
+  // 融进侧栏时标题栏（和沉浸悬停区）浮在内容上：中栏上下铺满窗口，往下滚时卡片从标题栏底下穿过
+  const overlay = merged && (showTitleBar || immersive);
+  // 顶上那条里按在空隙上：拖动窗口，双击最大化 / 还原；按在卡片、按钮、文字上照常
+  const onTopStripDown = (e: React.MouseEvent) => {
+    if (!overlay || e.button !== 0 || e.clientY >= topInset()) return;
+    if (!isDragGap(e.target as Element)) return;
+    e.preventDefault();
+    const w = getCurrentWindow();
+    void (e.detail === 2 ? w.toggleMaximize() : w.startDragging());
+  };
 
   return (
-    <div className={styles.frame} data-titlebar={showTitleBar || undefined} data-immersive={immersive || undefined}>
+    <div className={styles.frame} data-titlebar={showTitleBar || undefined} data-immersive={immersive || undefined} data-overlay={overlay || undefined}>
     {showTitleBar && (
       <TitleBar
         navShown={layout?.showNav ?? false}
@@ -327,18 +338,20 @@ export function MainWindow() {
         contextShown={layout?.showContext ?? false}
         onToggleContext={toggleContext}
         merged={merged ? band : undefined}
+        overlay={overlay}
+        autoHide={immersive}
       />
     )}
     {immersive &&
       (merged ? (
-        <div className={styles.zoneSpace} aria-hidden>
+        <div className={overlay ? styles.zoneOverlay : styles.zoneSpace} aria-hidden>
           <ColumnBand className={styles.zoneBand} navWidth={band.navWidth} contextWidth={band.contextWidth} drag={false} />
         </div>
       ) : (
         <div className={styles.zoneSpace} aria-hidden />
       ))}
     {onboarding && <Onboarding onFinish={() => setOnboarding(false)} />}
-    <div id={SCROLL_ID} className={styles.scroller}>
+    <div id={SCROLL_ID} className={styles.scroller} onMouseDown={onTopStripDown}>
     <div
       className={styles.shell}
       data-nav={showNav || undefined}
@@ -464,6 +477,7 @@ export function MainWindow() {
         <ImmersiveBar
           revealOnHover={immersivePrefs?.revealOnHover ?? true}
           fill={immersiveFill}
+          overlay={overlay}
           onLookupPage={page === "lookup"}
           onBackToLookup={() => go("lookup")}
           onWordbook={() => go("wordbook")}

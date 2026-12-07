@@ -7,6 +7,7 @@ import { useImmersive } from "../stores/immersive";
 import { useSettings } from "../stores/settings";
 import styles from "./ImmersiveBar.module.css";
 import { tr } from "../i18n";
+import { viewTop } from "../windows/main/scroll";
 
 const REVEAL_MS = 300;
 const HIDE_MS = 1500;
@@ -23,8 +24,9 @@ function stepCard(dir: 1 | -1) {
   let index: number;
   if (focused >= 0) index = focused + dir;
   else {
-    // 卡片 scroll-margin-top 为 16px：当前卡片停在 16 附近
-    const tops = cards.map((c) => c.getBoundingClientRect().top);
+    // 卡片 scroll-margin-top 为 16px：当前卡片停在内容上沿（标题栏 / 悬停区下面）16 附近
+    const top = viewTop();
+    const tops = cards.map((c) => c.getBoundingClientRect().top - top);
     index = dir === 1 ? tops.findIndex((t) => t > 24) : tops.map((t) => t < 8).lastIndexOf(true);
   }
   const target = cards[index];
@@ -110,9 +112,11 @@ interface BarProps {
   onWordbook: () => void;
   onExport: () => void;
   onSettings: () => void;
+  /** 标题栏浮在内容上：悬停区不挡点击（内容从它底下穿过），按鼠标位置判断是否在顶部 */
+  overlay?: boolean;
 }
 
-export function ImmersiveBar({ revealOnHover, fill, onLookupPage, onBackToLookup, onWordbook, onExport, onSettings }: BarProps) {
+export function ImmersiveBar({ revealOnHover, fill, onLookupPage, onBackToLookup, onWordbook, onExport, onSettings, overlay = false }: BarProps) {
   const exit = useImmersive((s) => s.exit);
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -145,10 +149,43 @@ export function ImmersiveBar({ revealOnHover, fill, onLookupPage, onBackToLookup
     hideTimer.current = setTimeout(() => setShown(false), HIDE_MS);
   };
 
+  // 浮在内容上时悬停区不接收鼠标事件，改看鼠标是不是在它的范围里（拖动窗口由主窗口在空隙处接管）
+  const zone = useRef<HTMLDivElement>(null);
+  const inZone = useRef(false);
+  const hover = useRef({ enter, leave });
+  hover.current = { enter, leave };
+  useEffect(() => {
+    if (!overlay) return;
+    const onMove = (e: MouseEvent) => {
+      const r = zone.current?.getBoundingClientRect();
+      const inside = !!r && e.clientY >= r.top && e.clientY < r.bottom;
+      if (inside === inZone.current) return;
+      inZone.current = inside;
+      if (inside) hover.current.enter();
+      else hover.current.leave();
+    };
+    const onOut = (e: MouseEvent) => {
+      if (e.relatedTarget || !inZone.current) return;
+      inZone.current = false;
+      hover.current.leave();
+    };
+    window.addEventListener("mousemove", onMove);
+    document.addEventListener("mouseout", onOut);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      document.removeEventListener("mouseout", onOut);
+    };
+  }, [overlay]);
+
   return (
     <>
       {/* 顶部 48px：悬停浮现工具栏；无边框时也是拖动窗口的区域 */}
-      <div className={styles.zone} data-tauri-drag-region onMouseEnter={enter} onMouseLeave={leave}>
+      <div
+        ref={zone}
+        className={styles.zone}
+        data-pass={overlay || undefined}
+        {...(overlay ? {} : { "data-tauri-drag-region": true, onMouseEnter: enter, onMouseLeave: leave })}
+      >
         <div role="toolbar" aria-label={tr("沉浸模式工具栏")} className={styles.bar} data-shown={shown || undefined} onMouseEnter={enter} onMouseLeave={leave}>
           <button type="button" onClick={exit}>
             {tr("退出沉浸")}

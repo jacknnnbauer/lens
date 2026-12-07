@@ -20,6 +20,60 @@
   height: var(--zone-h);
 }
 
+/* 标题栏融进侧栏时浮在内容上（不在布局里占行）：滚动区从窗口顶端开始，中栏上下铺满，
+   往下滚时卡片从标题栏底下穿过。--top-inset = 被盖住的高度，中栏和侧栏顶上各让出这么多，刚打开时位置不变 */
+.frame {
+  position: relative;
+  --top-inset: 0px;
+}
+
+.frame[data-overlay] {
+  --top-inset: calc(var(--titlebar-h) + var(--zone-h, 0px));
+}
+
+.frame[data-overlay] > [data-ui="titleband"] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+}
+
+/* 沉浸悬停区的三段底色：浮在侧栏顶上，不挡点击 */
+.zoneOverlay {
+  position: absolute;
+  top: var(--titlebar-h);
+  left: 0;
+  right: 0;
+  height: var(--zone-h);
+  z-index: 14;
+  display: flex;
+  pointer-events: none;
+}
+
+.zoneOverlay > * {
+  flex: 1 1 auto;
+}
+
+.frame[data-overlay] .scroller {
+  /* 跳到某张卡片时停在标题栏下面；topInset() 也从这里读 */
+  scroll-padding-top: var(--top-inset);
+}
+
+/* 滚动条从标题栏下沿开始，不钻到窗口按钮底下 */
+.frame[data-overlay] .scroller::-webkit-scrollbar-track {
+  margin-top: var(--top-inset);
+}
+
+.frame[data-overlay] .main {
+  padding-top: var(--top-inset);
+}
+
+.frame[data-overlay] .side {
+  top: var(--top-inset);
+  margin-top: var(--top-inset);
+}
+
 .scroller {
   /* 定位上下文：里面 position:absolute 的元素（如 .sr-only 单选框）不能跑到文档根上把整页撑高，
      否则会多出一条外层滚动条，滚到底时标题栏也被卷走 */

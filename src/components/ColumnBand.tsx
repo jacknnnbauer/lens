@@ -15,18 +15,20 @@ interface Props {
   className?: string;
   /** 整条都能拖动窗口（双击最大化） */
   drag?: boolean;
+  /** 中段不挡下面的内容：只有中段里的按钮接收点击（标题栏浮在内容上时） */
+  passMid?: boolean;
 }
 
-export function ColumnBand({ navWidth, contextWidth, left, mid, right, className, drag = true }: Props) {
+export function ColumnBand({ navWidth, contextWidth, left, mid, right, className, drag = true, passMid = false }: Props) {
   const d = drag ? { "data-tauri-drag-region": true } : {};
   return (
-    <div className={`${styles.band} ${className ?? ""}`} {...d}>
+    <div className={`${styles.band} ${passMid ? styles.passBand : ""} ${className ?? ""}`} {...(passMid ? {} : d)}>
       {navWidth > 0 && (
         <div className={`${styles.seg} ${styles.left}`} data-ui="side" style={{ width: navWidth }} {...d}>
           {left}
         </div>
       )}
-      <div className={styles.mid} {...d}>
+      <div className={`${styles.mid} ${passMid ? styles.pass : ""}`} {...(passMid ? {} : d)}>
         {mid}
       </div>
       {contextWidth > 0 && (

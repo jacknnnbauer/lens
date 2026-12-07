@@ -1767,8 +1767,10 @@ export const en: Record<string, string> = {
   "百度": "Baidu",
 
   // ── 无标题栏三栏 ──
-  "标题栏融进侧栏": "Merge title bar into sidebars",
-  "标题栏不单独占一条，左右栏一直通到窗口顶端；窗口按钮放在右栏顶上": "No separate title bar strip: the sidebars run to the top of the window, with the window buttons above the right sidebar",
+  "标题栏样式": "Title bar",
+  "经典：单独占一条": "Classic: its own strip",
+  "融进侧栏：左右栏通到窗口顶端": "Merged: sidebars run to the top of the window",
+  "融进侧栏，中栏也铺满到窗口顶端": "Merged, and the middle column fills to the top too",
   "回到查词": "Back to lookup",
   "不限": "No limit",
 };

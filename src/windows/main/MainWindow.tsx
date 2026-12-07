@@ -20,6 +20,7 @@ import { TitleBar } from "../../components/TitleBar";
 import { useImmersive } from "../../stores/immersive";
 import { isDragGap, SCROLL_ID, scrollRoot, topInset, useScrollbarWidth } from "./scroll";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { titleBarStyle } from "./titleBarStyle";
 import { ColumnBand } from "../../components/ColumnBand";
 import { LibraryDialog } from "../../components/LibraryDialog";
 import { SideNav } from "../../components/SideNav";
@@ -313,13 +314,14 @@ export function MainWindow() {
   const showStatus = (layout?.showStatusBar ?? false) && !(immersive && (immersivePrefs?.hideStatusBar ?? true));
   const showTitleBar = !(immersive && (immersivePrefs?.hideTitleBar ?? true));
   // 标题栏（和沉浸模式顶部的悬停区）融进侧栏：按三栏切段。右段要多算主区滚动条的宽度才能和右栏对齐
-  const merged = layout?.mergeTitleBar ?? true;
+  const tbStyle = titleBarStyle(layout);
+  const merged = tbStyle !== "classic";
   const sbw = useScrollbarWidth();
   const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + sbw : 0 };
   // 沉浸时开着侧栏：中栏填满，不按「正文宽度」限宽
   const immersiveFill = immersive && (showNav || showContext);
   // 融进侧栏时标题栏（和沉浸悬停区）浮在内容上：中栏上下铺满窗口，往下滚时卡片从标题栏底下穿过
-  const overlay = merged && (showTitleBar || immersive);
+  const overlay = tbStyle === "fill" && (showTitleBar || immersive);
   // 顶上那条里按在空隙上：拖动窗口，双击最大化 / 还原；按在卡片、按钮、文字上照常
   const onTopStripDown = (e: React.MouseEvent) => {
     if (!overlay || e.button !== 0 || e.clientY >= topInset()) return;
@@ -388,7 +390,7 @@ export function MainWindow() {
         </div>
       )}
 
-      <main className={styles.main}>
+      <main className={styles.main} data-page={page}>
         {!immersive && <HotkeyNotice status={capture} />}
         {!immersive && <BatchResumeNotice />}
         {settingsError && (

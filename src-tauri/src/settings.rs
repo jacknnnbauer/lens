@@ -84,6 +84,8 @@ pub struct Layout {
     pub wall_max_height: u32,
     /// 标题栏融进侧栏：不单独占一条，左右栏的底色和分隔线通到窗口顶端
     pub merge_title_bar: bool,
+    /// 融进侧栏时，中栏也铺满到窗口顶端：标题栏浮在内容上，往下滚时卡片从它底下穿过（只在 merge_title_bar 时生效）
+    pub fill_top: bool,
 }
 
 /// 右侧栏的一项
@@ -114,6 +116,7 @@ impl Default for Layout {
             cards_expanded: "first2".into(),
             start_compact: true,
             merge_title_bar: true,
+            fill_top: true,
             nav_width: 220,
             context_width: 280,
             panel: default_panel(),
@@ -712,6 +715,21 @@ mod tests {
         let path = dir.path().join("settings.json");
         fs::write(&path, r#"{"layout":{"preset":"three-column"}}"#)?;
         assert!(SettingsStore::load(path)?.get()?.layout.merge_title_bar);
+        Ok(())
+    }
+
+    #[test]
+    fn main_column_fills_to_window_top_by_default_and_can_be_turned_off() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        // 旧版设置文件里没有这一项：按默认铺满
+        fs::write(&path, r#"{"layout":{"mergeTitleBar":true}}"#)?;
+        assert!(SettingsStore::load(path.clone())?.get()?.layout.fill_top);
+        // 经典标题栏的设置原样保留
+        fs::write(&path, r#"{"layout":{"mergeTitleBar":false,"fillTop":false}}"#)?;
+        let l = SettingsStore::load(path)?.get()?.layout;
+        assert!(!l.merge_title_bar);
+        assert!(!l.fill_top);
         Ok(())
     }
 

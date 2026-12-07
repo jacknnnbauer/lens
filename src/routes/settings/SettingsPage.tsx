@@ -26,6 +26,7 @@ import { useAppliedTheme } from "../../theme/useApplyTheme";
 import { formatHotkey } from "./hotkey";
 import { AppKeys } from "./AppKeys";
 import { scrollRoot } from "../../windows/main/scroll";
+import { titleBarFlags, titleBarStyle, type TitleBarStyle } from "../../windows/main/titleBarStyle";
 import styles from "./SettingsPage.module.css";
 import { tr } from "../../i18n";
 
@@ -918,11 +919,15 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               onChange={(v) => setL({ showSenseAtlas: v })}
             />
             <Toggle label={tr("启动时回到简洁单栏")} hint={tr("不管上次用的是哪种布局")} checked={l.startCompact} onChange={(v) => setL({ startCompact: v })} />
-            <Toggle
-              label={tr("标题栏融进侧栏")}
-              hint={tr("标题栏不单独占一条，左右栏一直通到窗口顶端；窗口按钮放在右栏顶上")}
-              checked={l.mergeTitleBar ?? true}
-              onChange={(v) => setL({ mergeTitleBar: v })}
+            <Select<TitleBarStyle>
+              label="标题栏样式"
+              value={titleBarStyle(l)}
+              options={[
+                ["classic", "经典：单独占一条"],
+                ["merged", "融进侧栏：左右栏通到窗口顶端"],
+                ["fill", "融进侧栏，中栏也铺满到窗口顶端"],
+              ]}
+              onChange={(v) => setL(titleBarFlags(v))}
             />
           </div>
           <fieldset className={styles.fieldset}>

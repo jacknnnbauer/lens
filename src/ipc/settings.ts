@@ -56,6 +56,8 @@ export interface Layout {
   wallMaxHeight: number;
   /** 标题栏融进侧栏：左右栏的底色和分隔线通到窗口顶端 */
   mergeTitleBar: boolean;
+  /** 融进侧栏时中栏也铺满到窗口顶端（标题栏浮在内容上）；只在 mergeTitleBar 时生效 */
+  fillTop: boolean;
 }
 
 export interface PanelItem {

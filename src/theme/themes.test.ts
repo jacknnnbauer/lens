@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allThemes, contrastIssues, contrastRatio, resolveTheme, THEME_VARS, type CustomTheme, type ThemeChoice } from "./themes";
+import { allThemes, contrastIssues, paneGapOf, contrastRatio, resolveTheme, THEME_VARS, type CustomTheme, type ThemeChoice } from "./themes";
 
 const base: ThemeChoice = {
   theme: "paper",
@@ -40,11 +40,18 @@ describe("resolveTheme", () => {
 });
 
 describe("themes", () => {
-  it("lists 15 built-ins before customs", () => {
+  it("lists 17 built-ins before customs", () => {
     const all = allThemes([custom]);
-    expect(all).toHaveLength(16);
-    expect(all.filter((t) => t.accentable).map((t) => t.id)).toEqual(["paper", "light", "dark"]);
-    expect(all[15].custom).toBe(custom);
+    expect(all).toHaveLength(18);
+    expect(all.filter((t) => t.accentable).map((t) => t.id)).toEqual(["paper", "light", "split", "dark"]);
+    expect(all[17].custom).toBe(custom);
+  });
+
+  it("only the split theme separates the three columns into cards", () => {
+    expect(paneGapOf("split")).toBe(8);
+    expect(paneGapOf("paper")).toBe(0);
+    expect(paneGapOf("bloom")).toBe(0);
+    expect(paneGapOf("custom-abc")).toBe(0);
   });
 
   it("computes WCAG contrast", () => {

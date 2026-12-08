@@ -19,7 +19,8 @@ import { ImmersiveIcon, LibraryIcon, WallIcon } from "../../components/icons";
 import { TitleBar } from "../../components/TitleBar";
 import { useImmersive } from "../../stores/immersive";
 import { isDragGap, SCROLL_ID, scrollRoot, useScrollbarWidth, viewTop } from "./scroll";
-import { cardRadius, deskPath, svgMaskUrl, type Rect } from "./paneGap";
+import { cardRadius, deskPath, svgMaskUrl, useAppliedTheme, type Rect } from "./paneGap";
+import { paneGapOf } from "../../theme/themes";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { titleBarStyle } from "./titleBarStyle";
 import { ColumnBand } from "../../components/ColumnBand";
@@ -318,8 +319,8 @@ export function MainWindow() {
   const tbStyle = titleBarStyle(layout);
   const merged = tbStyle !== "classic";
   const sbw = useScrollbarWidth();
-  // 三栏分成卡片时的缝隙：滚动条落在右边那道缝里，右段不用再多算它
-  const gap = layout?.paneGap ?? 0;
+  // 「分栏」主题把三栏分成卡片、留缝：滚动条落在右边那道缝里，右段不用再多算它
+  const gap = paneGapOf(useAppliedTheme());
   const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + (gap ? 0 : sbw) : 0 };
   // 沉浸时开着侧栏：中栏填满，不按「正文宽度」限宽
   const immersiveFill = immersive && (showNav || showContext);

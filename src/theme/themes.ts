@@ -4,6 +4,7 @@
 export const BUILTIN_THEMES = [
   { id: "paper", name: "纸本", dark: false, accentable: true, note: "暖米白底、白卡片，宋体标题，适合长读" },
   { id: "light", name: "冷白", dark: false, accentable: true, note: "中性偏冷，干净利落，办公场景" },
+  { id: "split", name: "分栏", dark: false, accentable: true, note: "三栏分成三块圆角卡片，栏与栏之间、窗口四边留一道细缝" },
   { id: "xuan", name: "宣纸", dark: false, accentable: false, note: "米黄纸色配朱砂红，东方书卷气" },
   { id: "sepia", name: "护眼棕", dark: false, accentable: false, note: "经典棕褐阅读色，长时间看不累" },
   { id: "frost", name: "霜蓝", dark: false, accentable: false, note: "浅灰蓝底配深青，冷静的工具感" },
@@ -11,6 +12,7 @@ export const BUILTIN_THEMES = [
   { id: "etching", name: "铜版", dark: false, accentable: false, note: "旧报纸版面：双线栏目、斜体报头、下划线搜索框" },
   { id: "bauhaus", name: "构成", dark: false, accentable: false, note: "包豪斯平面：粗黑框、硬投影、红蓝黄色块标题" },
   { id: "glass", name: "柔光", dark: false, accentable: false, note: "日落渐变底上的磨砂玻璃面板，柔和通透" },
+  { id: "bloom", name: "繁花", dark: false, accentable: false, note: "满铺工笔牡丹花鸟，纸面磨砂卡片，极繁的书房墙纸" },
   { id: "eink", name: "墨水屏", dark: false, accentable: false, note: "纯黑白、零彩色，适合打印和墨水屏" },
   { id: "dark", name: "石墨", dark: true, accentable: true, note: "默认暗色，低眩光，夜间与编程" },
   { id: "midnight", name: "午夜蓝", dark: true, accentable: false, note: "深海军蓝配金色，夜读的书房感" },
@@ -18,6 +20,13 @@ export const BUILTIN_THEMES = [
   { id: "dusk", name: "暮紫", dark: true, accentable: false, note: "紫灰底配玫瑰粉，安静而温暖" },
   { id: "contrast", name: "高对比", dark: true, accentable: false, note: "黑底白字黄强调，弱视与强光环境" },
 ] as const;
+
+/** 三栏分成卡片时的缝隙（px）：只有「分栏」主题留缝，其余主题三栏连成一片 */
+const PANE_GAP: Record<string, number> = { split: 8 };
+
+export function paneGapOf(theme: string): number {
+  return PANE_GAP[theme] ?? 0;
+}
 
 /** 兼容旧名：设置页、导出等只关心内置主题的地方 */
 export const THEMES = BUILTIN_THEMES;

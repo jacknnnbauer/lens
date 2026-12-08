@@ -1,5 +1,5 @@
 // 设置页：左侧分类、右侧分节，改动立即生效，300ms 防抖写回 settings.json。
-// 完整的主题库（15 套内置 + 自定义）在单独的页面（routes/themes）。
+// 完整的主题库（17 套内置 + 自定义）在单独的页面（routes/themes）。
 
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { CLAUSE_GROUPS, CLAUSES, LENGTHS, normalizeClauses } from "../../ai/style";
@@ -784,7 +784,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
             )}
             <div className={styles.moreThemes}>
               <span>
-                {otherChosen ? tr("正在使用主题库中的「{name}」", { name: themeName(otherChosen) }) : tr("主题库还有宣纸、护眼棕、霜蓝、墨水屏、午夜蓝、苔原、暮紫、高对比等主题，也可以自己调色、导入导出。")}
+                {otherChosen ? tr("正在使用主题库中的「{name}」", { name: themeName(otherChosen) }) : tr("主题库还有分栏、繁花、宣纸、护眼棕、霜蓝、墨水屏、午夜蓝、高对比等主题，也可以自己调色、导入导出。")}
               </span>
               <button type="button" className={styles.linkBtn} onClick={onOpenThemes}>
                 {tr("打开主题库 · {n} 套", { n: themes.length })}
@@ -928,16 +928,6 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
                 ["fill", "融进侧栏，中栏也铺满到窗口顶端"],
               ]}
               onChange={(v) => setL(titleBarFlags(v))}
-            />
-            <Select<0 | 6 | 12>
-              label="三栏之间的缝隙"
-              value={l.paneGap ?? 0}
-              options={[
-                [0, "不留：三栏连成一片"],
-                [6, "细缝：分成三块卡片"],
-                [12, "宽缝：分成三块卡片"],
-              ]}
-              onChange={(v) => setL({ paneGap: v })}
             />
           </div>
           <fieldset className={styles.fieldset}>

@@ -5,6 +5,10 @@
   flex-direction: column;
   gap: 6px;
   background: var(--bg);
+  /* 带纹理或整幅图的主题（雾紫、柔光、繁花）缩略图里也看得出来 */
+  background-image: var(--bg-texture, none);
+  background-size: var(--bg-size, 22px 22px);
+  background-position: center;
   color: var(--text);
 }
 
@@ -33,4 +37,9 @@
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--panel);
+}
+
+/* 分栏：缩略图里两张卡片之间、四周看得出缝，底色压暗当桌面 */
+.thumb[data-theme="split"] {
+  background: color-mix(in srgb, var(--bg) 91%, var(--text));
 }

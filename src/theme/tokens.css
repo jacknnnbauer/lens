@@ -1,8 +1,9 @@
 /*
  * 主题变量。前端所有颜色只能引用这里的变量。
- * <html data-theme="paper|light|xuan|sepia|frost|mist|etching|bauhaus|glass|eink|dark|midnight|moss|dusk|contrast" data-accent="blue|teal|amber|violet|rose">
- * 15 套内置主题；强调色只对纸本 / 冷白 / 石墨生效，其余主题自带强调色。
- * 铜版、构成、柔光三套还改版式（卡片、标题、搜索框的形状），规则在 layouts.css，颜色仍只在这里。
+ * <html data-theme="paper|light|split|xuan|sepia|frost|mist|etching|bauhaus|glass|bloom|eink|dark|midnight|moss|dusk|contrast" data-accent="blue|teal|amber|violet|rose">
+ * 17 套内置主题；强调色只对纸本 / 冷白 / 分栏 / 石墨生效，其余主题自带强调色。
+ * 分栏另把三栏分成三块圆角卡片（缝宽见 themes.ts 的 paneGapOf，形状由 MainWindow 画）。
+ * 铜版、构成、柔光、繁花四套还改版式（卡片、标题、搜索框的形状），规则在 layouts.css，颜色仍只在这里。
  * 自定义主题不在这里：由 applyTheme 把变量直接写到 <html> 的内联样式上。
  */
 
@@ -18,6 +19,21 @@
 /* 纸本（默认） */
 :root,
 [data-theme="paper"] {
+  color-scheme: light;
+  --bg: #F7F6F3;
+  --panel: #FFFFFF;
+  --raised: #F0EFEB;
+  --line: #E2E0DA;
+  --text: #1A1B1E;
+  --sub: #4E5258;
+  --faint: #666A71;
+  --accent: #2F5FD0;
+  --accent-ink: #FFFFFF;
+  --warn: #A64F0C;
+}
+
+/* 分栏：纸本的颜色，底色压暗一点当「桌面」，三栏是浮在上面的白卡片 */
+[data-theme="split"] {
   color-scheme: light;
   --bg: #F7F6F3;
   --panel: #FFFFFF;
@@ -206,6 +222,27 @@
   --window-edge: rgb(90 60 80 / 24%);
 }
 
+/* 繁花（自带强调色）：满铺工笔牡丹花鸟，纸面磨砂面板；背景图和面板样式在 layouts.css。
+   颜色取自画面：金箔底、宣纸白、蓝鹊蓝、朱砂 */
+[data-theme="bloom"] {
+  color-scheme: light;
+  --bg: #CFA35D;
+  --panel: #FBF5E8;
+  --raised: #F2E6CC;
+  --line: #E2CFA8;
+  --text: #2B2118;
+  --sub: #574431;
+  --faint: #6B5741;
+  --accent: #2C5A93;
+  --accent-ink: #FFFFFF;
+  --warn: #A8432E;
+  --bloom-pane: rgb(251 245 232 / 84%);
+  --bloom-pane-strong: rgb(252 248 238 / 94%);
+  --bloom-edge: rgb(176 132 58 / 38%);
+  --bloom-shadow: 0 10px 30px rgb(74 48 16 / 22%), inset 0 1px 0 rgb(255 255 255 / 70%);
+  --window-edge: rgb(90 60 20 / 34%);
+}
+
 /* 午夜蓝（自带强调色） */
 [data-theme="midnight"] {
   color-scheme: dark;
@@ -267,11 +304,11 @@
 }
 
 /* 强调色：只覆盖 --accent，且只对纸本 / 冷白 / 石墨生效 */
-:is([data-theme="paper"], [data-theme="light"])[data-accent="blue"]   { --accent: #2F5FD0; }
-:is([data-theme="paper"], [data-theme="light"])[data-accent="teal"]   { --accent: #0F7A6E; }
-:is([data-theme="paper"], [data-theme="light"])[data-accent="amber"]  { --accent: #9A5B00; }
-:is([data-theme="paper"], [data-theme="light"])[data-accent="violet"] { --accent: #6B4FD0; }
-:is([data-theme="paper"], [data-theme="light"])[data-accent="rose"]   { --accent: #B4325C; }
+:is([data-theme="paper"], [data-theme="light"], [data-theme="split"])[data-accent="blue"]   { --accent: #2F5FD0; }
+:is([data-theme="paper"], [data-theme="light"], [data-theme="split"])[data-accent="teal"]   { --accent: #0F7A6E; }
+:is([data-theme="paper"], [data-theme="light"], [data-theme="split"])[data-accent="amber"]  { --accent: #9A5B00; }
+:is([data-theme="paper"], [data-theme="light"], [data-theme="split"])[data-accent="violet"] { --accent: #6B4FD0; }
+:is([data-theme="paper"], [data-theme="light"], [data-theme="split"])[data-accent="rose"]   { --accent: #B4325C; }
 
 [data-theme="dark"][data-accent="blue"]   { --accent: #8AB4F8; }
 [data-theme="dark"][data-accent="teal"]   { --accent: #5FD3C4; }

@@ -351,3 +351,100 @@
   background: var(--glass-strong);
   box-shadow: var(--glass-shadow);
 }
+
+/* ———————— 繁花：满铺工笔花鸟 ———————— */
+
+/* 整幅画铺满窗口，上面薄薄一层暖白，花色不至于抢字 */
+[data-theme="bloom"] {
+  --bg-texture: linear-gradient(rgb(252 242 218 / 16%), rgb(252 242 218 / 16%)), url("../assets/themes/bloom.webp");
+  --bg-size: cover;
+}
+
+[data-theme="bloom"] body {
+  background-position: center;
+}
+
+/* 侧栏、标题栏、状态栏：纸面磨砂，透出一点花影 */
+[data-theme="bloom"] [data-ui="side"],
+[data-theme="bloom"] [data-ui="titlebar"],
+[data-theme="bloom"] [data-ui="statusbar"] {
+  background: var(--bloom-pane);
+  border-color: var(--bloom-edge);
+  backdrop-filter: blur(18px) saturate(120%);
+}
+
+/* 词典卡片像压在画上的一张纸 */
+[data-theme="bloom"] [data-ui="card"] {
+  border: 1px solid var(--bloom-edge);
+  border-radius: 14px;
+  background: var(--bloom-pane-strong);
+  box-shadow: var(--bloom-shadow);
+  backdrop-filter: blur(20px) saturate(120%);
+}
+
+[data-theme="bloom"] [data-ui="card-name"] {
+  font-family: var(--font-gloss);
+  font-weight: 650;
+}
+
+[data-theme="bloom"] [data-ui="search"] {
+  border: 1px solid var(--bloom-edge);
+  border-radius: 14px;
+  background: var(--bloom-pane-strong);
+  box-shadow: var(--bloom-shadow);
+  backdrop-filter: blur(18px);
+}
+
+[data-theme="bloom"] [data-ui="search"]:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--bloom-shadow), 0 0 0 3px rgb(44 90 147 / 22%);
+}
+
+[data-theme="bloom"] [data-ui="tool"],
+[data-theme="bloom"] [data-ui="chip"],
+[data-theme="bloom"] [data-ui="split"],
+[data-theme="bloom"] [data-ui="split"] button {
+  border-color: var(--bloom-edge);
+  background: var(--bloom-pane);
+  backdrop-filter: blur(14px);
+}
+
+[data-theme="bloom"] [data-ui="tool"]:hover:not(:disabled),
+[data-theme="bloom"] [data-ui="tool"][aria-pressed="true"],
+[data-theme="bloom"] [data-ui="chip"]:hover {
+  background: var(--bloom-pane-strong);
+  box-shadow: var(--bloom-shadow);
+}
+
+[data-theme="bloom"] [data-ui="headword"] span {
+  padding: 2px 10px;
+  border: 1px solid var(--bloom-edge);
+  border-radius: 999px;
+  background: var(--bloom-pane-strong);
+}
+
+[data-theme="bloom"] [data-ui="canvas"] {
+  border-radius: 12px;
+  background-color: var(--bloom-pane);
+}
+
+[data-theme="bloom"] [data-ui="nav"] button[aria-current="page"],
+[data-theme="bloom"] [data-ui="nav"] button[aria-pressed="true"] {
+  background: var(--bloom-pane-strong);
+  box-shadow: var(--bloom-shadow);
+}
+
+/* 查词页留给整幅画；其他页面（设置、生词本、阅读……）多是成片的文字，垫一层模糊的纸面 */
+/* 不用 backdrop-filter：它会让页面里 position: fixed 的弹层改以 main 为参照 */
+[data-theme="bloom"] main:not([data-page="lookup"]) {
+  background: rgb(251 245 232 / 93%);
+}
+
+/* 直接压在画上的大字词头、浮在画上的窗口按钮：一圈纸色光晕，不加底框 */
+[data-theme="bloom"] [data-ui="headword"] {
+  text-shadow: 0 0 2px rgb(252 246 232 / 95%), 0 0 10px rgb(252 246 232 / 90%), 0 0 24px rgb(252 246 232 / 70%);
+}
+
+[data-theme="bloom"] [data-ui="titleband"] button svg {
+  filter: drop-shadow(0 0 2px rgb(252 246 232)) drop-shadow(0 0 6px rgb(252 246 232 / 90%));
+}

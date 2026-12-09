@@ -1776,5 +1776,8 @@ export const en: Record<string, string> = {
   "融进侧栏：左右栏通到窗口顶端": "Merged: sidebars run to the top of the window",
   "融进侧栏，中栏也铺满到窗口顶端": "Merged, and the middle column fills to the top too",
   "回到查词": "Back to lookup",
+  "记住窗口位置和大小": "Remember window position and size",
+  "下次打开时回到上次关闭时的位置和大小，关闭时是最大化的就最大化打开；关掉则每次按默认大小居中":
+    "Reopen where you closed it, at the same size, maximized if it was maximized. When off, the window opens centered at the default size.",
   "不限": "No limit",
 };

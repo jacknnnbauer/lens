@@ -49,6 +49,7 @@ mod store;
 mod vocab;
 mod vocab_test;
 mod word_family;
+mod window_state;
 mod wordnet;
 mod wordbook_export;
 
@@ -145,6 +146,7 @@ pub(crate) fn first_show_main(app: &tauri::AppHandle) {
     MAIN_SHOWN.call_once(|| {
         fatal::mark_started();
         if let Some(main) = app.get_webview_window("main") {
+            window_state::maximize_on_show(&main);
             let _ = main.show();
             let _ = main.set_focus();
         }
@@ -251,6 +253,11 @@ pub fn run() {
                 return;
             }
             match event {
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => window_state::changed(window.app_handle()),
+                tauri::WindowEvent::CloseRequested { .. } => window_state::snapshot(window.app_handle()),
+                _ => {}
+            }
+            match event {
                 // 设置 › 常规「点击关闭按钮时：隐藏到托盘」：只隐藏主窗口，从托盘菜单退出
                 tauri::WindowEvent::CloseRequested { api, .. } if close_to_tray(window.app_handle()) => {
                     api.prevent_close();
@@ -350,14 +357,18 @@ pub fn run() {
             commands::articles::open_from_args(app.handle(), &args);
             ai::forget_old_ai_key();
             tracing::info!(ms = t_setup.elapsed().as_millis() as u64, "启动：后端就绪");
-            // 主窗口配置为先隐藏：取消最大化、缩到屏幕以内并居中，等界面画好第一帧（main_ready）再显示，
+            // 主窗口配置为先隐藏：取消最大化，摆到上次关闭时的位置（设置 › 常规「记住窗口位置和大小」），
+            // 没有记录就缩到屏幕以内并居中；等界面画好第一帧（main_ready）再显示，
             // 避免先闪一个空白窗口；界面迟迟不报到也在 3 秒后显示
             if let Some(main) = app.get_webview_window("main") {
                 if main.is_maximized().unwrap_or(false) {
                     let _ = main.unmaximize();
                 }
                 soften_frame(&main);
-                fit_to_work_area(&main);
+                let remember = app.state::<AppState>().settings.get().map(|s| s.general.remember_window).unwrap_or(true);
+                if !(remember && window_state::restore(&main, &root)) {
+                    fit_to_work_area(&main);
+                }
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || {

@@ -128,6 +128,8 @@ export interface General {
   hintsSeen: string[];
   /** 最后提示过「上周周报已生成」的那周周一（YYYY-MM-DD） */
   weeklySeen: string;
+  /** 下次启动按上次关闭时的位置、大小打开（含最大化）；false = 默认大小居中 */
+  rememberWindow: boolean;
 }
 
 /** 词汇量和阅读的生词门槛 */

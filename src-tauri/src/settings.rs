@@ -184,6 +184,9 @@ pub struct General {
     /// 最后提示过「上周周报已生成」的那周周一（YYYY-MM-DD）
     #[serde(default)]
     pub weekly_seen: String,
+    /// 下次启动按上次关闭时的位置、大小打开（关闭时是最大化的就最大化）；false = 默认大小居中
+    #[serde(default = "yes")]
+    pub remember_window: bool,
 }
 
 fn yes() -> bool {
@@ -192,7 +195,7 @@ fn yes() -> bool {
 
 impl Default for General {
     fn default() -> Self {
-        Self { check_updates: true, last_update_check: 0, close_to_tray: false, tray_hint_shown: false, intro_done: false, builtin_dict_removed: false, hints_seen: Vec::new(), weekly_seen: String::new() }
+        Self { check_updates: true, last_update_check: 0, close_to_tray: false, tray_hint_shown: false, intro_done: false, builtin_dict_removed: false, hints_seen: Vec::new(), weekly_seen: String::new(), remember_window: true }
     }
 }
 
@@ -632,6 +635,16 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remember_window_is_on_unless_turned_off() {
+        // 旧设置文件没有这一项：默认记住
+        let g: General = serde_json::from_str(r#"{"closeToTray":true}"#).unwrap();
+        assert!(g.remember_window);
+        assert!(General::default().remember_window);
+        let g: General = serde_json::from_str(r#"{"rememberWindow":false}"#).unwrap();
+        assert!(!g.remember_window);
+    }
 
     #[test]
     fn old_provider_ai_settings_still_load() {

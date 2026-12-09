@@ -720,6 +720,14 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               onChange={(v) => void updateNow({ general: { closeToTray: v === "tray" } })}
             />
           </div>
+          <div className={styles.grid2}>
+            <Toggle
+              label={tr("记住窗口位置和大小")}
+              hint={tr("下次打开时回到上次关闭时的位置和大小，关闭时是最大化的就最大化打开；关掉则每次按默认大小居中")}
+              checked={settings.general?.rememberWindow ?? true}
+              onChange={(v) => update({ general: { rememberWindow: v } })}
+            />
+          </div>
           {!paths?.store && (
           <div className={styles.grid2}>
             <Toggle

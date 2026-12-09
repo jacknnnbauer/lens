@@ -131,7 +131,7 @@ h2 { font-size: clamp(26px, 3vw, 36px); line-height: 1.3; margin: 0 0 14px; }
 .formats { font: 13px/1.9 var(--mono); color: var(--ink) !important; }
 
 /* 下载 */
-.dl-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.dl-opts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .opt { background: var(--sheet); border: 1px solid var(--rule); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 10px; }
 .opt h3 { margin: 0; font-size: 19px; }
 .opt .file { font: 13px var(--mono); color: var(--muted); word-break: break-all; }

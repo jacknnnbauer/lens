@@ -4,7 +4,7 @@
 
 *A local-first, keyboard-first dictionary app for Windows. Look up words across your own MDict / StarDict dictionaries, capture words with their sentences from any app, read English books with new words marked, and send them to Anki.*
 
-**官网**：<https://jacknnnbauer.github.io/lens/> · **下载**：[最新版本](https://github.com/jacknnnbauer/lens/releases/latest) · **样例**：[《白鲸》精读本 PDF](docs/samples/moby-dick-digest.pdf)
+**官网**：<https://jacknnnbauer.github.io/lens/> · **下载**：[最新版本](https://github.com/jacknnnbauer/lens/releases/latest) · [Microsoft Store](https://apps.microsoft.com/detail/9NR287LFPMPP) · **样例**：[《白鲸》精读本 PDF](docs/samples/moby-dick-digest.pdf)
 
 > Lens 不附带任何词典。词典内容的版权归各词典所有，请使用你自己合法获得的词典文件。下面截图里的词典内容同样归各词典所有。
 
@@ -75,6 +75,8 @@
 ## 安装
 
 在 [Releases](https://github.com/jacknnnbauer/lens/releases) 下载 `Lens_x.y.z_x64-setup.exe` 安装。需要 Windows 10 1809 以上或 Windows 11（系统自带 WebView2）。安装包未做代码签名，第一次运行时 SmartScreen 会提示，选「仍要运行」。
+
+**Microsoft Store**：也可以[从微软商店安装](https://apps.microsoft.com/detail/9NR287LFPMPP)，由商店自动更新，没有 SmartScreen 提示。
 
 **便携版**：下载 `Lens_x.y.z_x64-portable.zip`，解压后运行 `Lens.exe`，不用安装。数据都在旁边的 `data` 文件夹里，可以放 U 盘带走；词典文件放进这个文件夹再导入，换盘符也能用。
 

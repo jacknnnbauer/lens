@@ -127,7 +127,8 @@ fn words_of(sentence: &str) -> Vec<(String, usize)> {
 }
 
 /// 句中词性：返回 (词性, 理由)
-fn guess_pos(words: &[(String, usize)], at: usize, headword: &str) -> (Option<&'static str>, String) {
+/// `pause_after`：这个词后面紧跟逗号、分号等停顿（acknowledged, that …），后面的词就不是它的宾语
+fn guess_pos(words: &[(String, usize)], at: usize, headword: &str, pause_after: bool) -> (Option<&'static str>, String) {
     let w = words[at].0.as_str();
     let prev = at.checked_sub(1).map(|i| words[i].0.as_str());
     let next = words.get(at + 1).map(|x| x.0.as_str());
@@ -171,14 +172,18 @@ fn guess_pos(words: &[(String, usize)], at: usize, headword: &str) -> (Option<&'
     if in_list(PREPOSITIONS, prev) && !inflected_ing {
         return (Some("n."), format!("前面是介词 {}，是名词", prev.unwrap_or_default()));
     }
-    if (inflected_ed || w == format!("{headword}s") || w == format!("{headword}es")) && in_list(OBJECT_STARTS, next) {
+    // 副词 + 过去分词、后面停顿：a truth universally acknowledged, …（被动，作后置定语）
+    if inflected_ed && prev.is_some_and(|p| p.len() > 4 && p.ends_with("ly")) && (pause_after || next.is_none()) {
+        return (Some("v."), format!("{} {w} 是副词修饰的过去分词，表示被动（被……），是动词", prev.unwrap_or_default()));
+    }
+    if (inflected_ed || w == format!("{headword}s") || w == format!("{headword}es")) && in_list(OBJECT_STARTS, next) && !pause_after {
         return (Some("v."), format!("{w} 后面紧跟宾语（{} …），是动词", next.unwrap_or_default()));
     }
     if inflected_ed && !in_list(DETERMINERS, prev) && at > 0 {
         return (Some("v."), format!("{w} 是 -ed 形式、前面是主语，是动词过去式"));
     }
     // 原形后面紧跟宾语、前面不是限定词或介词：祈使句或动词（Please light the candle.）
-    if in_list(OBJECT_STARTS, next) && !in_list(DETERMINERS, prev) && !in_list(PREPOSITIONS, prev) && !in_list(BE, prev) {
+    if in_list(OBJECT_STARTS, next) && !pause_after && !in_list(DETERMINERS, prev) && !in_list(PREPOSITIONS, prev) && !in_list(BE, prev) {
         return (Some("v."), format!("{w} 后面紧跟宾语（{} …），是动词", next.unwrap_or_default()));
     }
     if in_list(SUBJECTS, prev) {
@@ -318,8 +323,12 @@ pub fn analyze(input: &ContextInput, coca: Option<&Coca>, wordnet: Option<&WordN
     // 同义词词典、搭配、词频类词典只列词，不是释义，不当候选
     let atlas: SenseAtlas = atlas_of(input);
 
+    let pause_after = at.and_then(|i| words.get(i)).is_some_and(|(w, s)| {
+        let end16 = s + w.encode_utf16().count();
+        input.sentence.encode_utf16().skip(end16).take(2).any(|u| [b',', b';', b':'].iter().any(|p| u == u16::from(*p)))
+    });
     let (guessed, guess_reason) = match at {
-        Some(i) => guess_pos(&words, i, &headword),
+        Some(i) => guess_pos(&words, i, &headword, pause_after),
         None => (None, String::new()),
     };
     // 这个词只有一种词性（词典义项全是副词，或 COCA 里只作副词）：直接用，句中位置的猜测让位
@@ -377,6 +386,8 @@ pub fn analyze(input: &ContextInput, coca: Option<&Coca>, wordnet: Option<&WordN
                     // 只看与目标词同词性的那组；词性判断不了时各组都看，但打折
                     let factor = match group {
                         Some(want) if g == want => 1.0,
+                        // 副词等只有一组「all」（universally → accept, recognize, acknowledge）：不分词性，照常看
+                        _ if g == "all" => 1.0,
                         Some(_) => continue,
                         None => 0.5,
                     };
@@ -610,9 +621,9 @@ mod tests {
     #[test]
     fn adverbs_are_adverbs() {
         let w = words_of("with significantly enhanced capabilities");
-        assert_eq!(guess_pos(&w, 1, "significantly").0, Some("adv."), "词头本身带 -ly 也是副词");
+        assert_eq!(guess_pos(&w, 1, "significantly", false).0, Some("adv."), "词头本身带 -ly 也是副词");
         let w = words_of("my family is large");
-        assert_ne!(guess_pos(&w, 1, "family").0, Some("adv."));
+        assert_ne!(guess_pos(&w, 1, "family", false).0, Some("adv."));
         let mw = r#"<span class="pos">adverb</span><span class="def">in a significant manner; to a significant degree</span>
             <span class="def">it is significant</span>"#;
         let s = "DeepSeek has been updated, with significantly enhanced capabilities.";
@@ -646,6 +657,63 @@ mod tests {
         assert_eq!(r.pos.as_deref(), Some("v."), "tabled + 宾语是动词，即使词典只抽出了名词义项");
     }
 
+    fn acknowledge_dict() -> Vec<AtlasInput> {
+        let oxford = r#"<span class="pos">verb</span><span class="def">to accept that sth is true 承认（属实）</span>
+            <span class="def">to accept that sb/sth has a particular authority or status 承认（权威、地位）</span>
+            <span class="def">to tell sb that you have received sth that they sent to you 告知收悉</span>
+            <span class="def">to show that you have noticed sb by making a movement, smiling, etc. （微笑、点头等）致意</span>"#;
+        vec![dict("ox", oxford)]
+    }
+
+    #[test]
+    fn a_truth_universally_acknowledged() {
+        let s = "It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.";
+        let start = s.find("acknowledged").unwrap_or(0);
+        let mut c_entries: Vec<_> = (0..1000)
+            .map(|i| crate::coca::CocaEntry {
+                rank: 1,
+                lemma: format!("w{i}"),
+                pos: "n".into(),
+                freq: 1,
+                disp: 0.9,
+                register: String::new(),
+                synonyms: vec![],
+                collocates: Default::default(),
+            })
+            .collect();
+        c_entries.push(crate::coca::CocaEntry {
+            rank: 1,
+            lemma: "truth".into(),
+            pos: "n".into(),
+            freq: 1,
+            disp: 0.9,
+            register: String::new(),
+            synonyms: vec![],
+            collocates: [("verb".to_string(), "tell•, speak, reveal, know".to_string())].into_iter().collect(),
+        });
+        c_entries.push(crate::coca::CocaEntry {
+            rank: 1,
+            lemma: "universally".into(),
+            pos: "r".into(),
+            freq: 1,
+            disp: 0.9,
+            register: String::new(),
+            synonyms: vec![],
+            collocates: [("all".to_string(), "almost•, •accept, •recognize, •accepted, •acknowledge, •available".to_string())].into_iter().collect(),
+        });
+        let c = Coca::from_entries(c_entries).expect("样本 COCA");
+        let wn = crate::wordnet::WordNet::load().expect("WordNet");
+        let r = analyze(
+            &ContextInput { word: "acknowledge".into(), sentence: s.into(), hl_start: start, hl_end: start + 12, dicts: acknowledge_dict() },
+            Some(&c),
+            Some(&wn),
+        );
+        assert_eq!(r.pos.as_deref(), Some("v."));
+        assert!(!r.reasons.iter().any(|x| x.contains("紧跟宾语")), "逗号后面的 that 不是宾语：{:?}", r.reasons);
+        let best = r.best.clone().expect("有候选");
+        assert!(best.label.contains("accept that sth is true"), "{best:?} {:?}", r.reasons);
+    }
+
     #[test]
     fn labels_are_cleaned() {
         assert_eq!(clean_label("Definitions of significantly1advin a significant manner"), "in a significant manner");
@@ -656,11 +724,11 @@ mod tests {
     #[test]
     fn pos_rules() {
         let w = words_of("She will address the crowd and has addressed letters.");
-        assert_eq!(guess_pos(&w, 2, "address").0, Some("v."));
-        assert_eq!(guess_pos(&w, 7, "address").0, Some("v."));
+        assert_eq!(guess_pos(&w, 2, "address", false).0, Some("v."));
+        assert_eq!(guess_pos(&w, 7, "address", false).0, Some("v."));
         let w = words_of("The company addressed the issue.");
-        assert_eq!(guess_pos(&w, 2, "address").0, Some("v."), "前面隔一个词的 the 不能让它变成名词");
+        assert_eq!(guess_pos(&w, 2, "address", false).0, Some("v."), "前面隔一个词的 the 不能让它变成名词");
         let w = words_of("The speaker's address was moving.");
-        assert_eq!(guess_pos(&w, 2, "address").0, Some("n."));
+        assert_eq!(guess_pos(&w, 2, "address", false).0, Some("n."));
     }
 }

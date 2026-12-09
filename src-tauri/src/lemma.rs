@@ -86,6 +86,29 @@ pub fn looks_like_gloss(s: &str) -> bool {
     letters * 5 >= chars.len() * 2
 }
 
+/// 查词用的后备原形：-ed / -ing 词自己在 COCA 里就是原形（acknowledged、interesting 当形容词收了），
+/// 但它也是某个动词的分词时，返回那个动词。只给「查不到这个词的词典」再查一次用（牛津高阶没有 acknowledged），
+/// 不改生词本按什么原形收词。
+pub fn participle_verb(word: &str, is_lemma: &dyn Fn(&str) -> bool) -> Option<String> {
+    // 太短的 -ed / -ing（red、need、seed、bring）多半不是分词
+    if word.chars().count() < 5 || !(word.ends_with("ed") || word.ends_with("ing")) {
+        return None;
+    }
+    suffix_candidates(word).into_iter().find(|c| c != word && c.chars().count() >= 3 && is_lemma(c))
+}
+
+/// [`participle_verb`]，用 COCA 原形表（没导入时用 WordNet）判断
+pub fn participle_base(state: &AppState, word: &str) -> Option<String> {
+    let word = normalize_key(&normalize_query(word));
+    let coca = state.coca();
+    let wordnet = state.wordnet();
+    participle_verb(&word, &|w| match (&coca, &wordnet) {
+        (Some(c), _) => c.has_lemma(w),
+        (None, Some(wn)) => wn.has(w),
+        (None, None) => false,
+    })
+}
+
 /// 启动时清掉不像释义的简释（下次收藏、或在列表里手动补上）。返回清掉的条数。
 pub fn clear_bad_briefs(state: &AppState) -> crate::error::Result<usize> {
     let rows = state.db.with_conn(crate::db::words::all_briefs)?;
@@ -125,6 +148,28 @@ pub fn normalize_saved(state: &AppState) -> crate::error::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn participle_adjectives_fall_back_to_their_verb() {
+        let lemmas = ["acknowledged", "acknowledge", "interesting", "interest", "tired", "tire", "red", "bring"];
+        let is = |w: &str| lemmas.contains(&w);
+        assert_eq!(participle_verb("acknowledged", &is).as_deref(), Some("acknowledge"));
+        assert_eq!(participle_verb("interesting", &is).as_deref(), Some("interest"));
+        assert_eq!(participle_verb("tired", &is).as_deref(), Some("tire"));
+    }
+
+    #[test]
+    fn other_words_have_no_participle_fallback() {
+        let lemmas = ["red", "bring", "need", "seed"];
+        let is = |w: &str| lemmas.contains(&w);
+        // 不是 -ed / -ing、或者去掉词尾后不是词：没有后备
+        assert_eq!(participle_verb("red", &is), None);
+        assert_eq!(participle_verb("bring", &is), None);
+        assert_eq!(participle_verb("need", &is), None);
+        assert_eq!(participle_verb("seed", &is), None);
+        assert_eq!(participle_verb("acknowledged", &is), None);
+        assert_eq!(participle_verb("", &is), None);
+    }
 
     #[test]
     fn spots_number_soup_briefs() {

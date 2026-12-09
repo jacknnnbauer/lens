@@ -98,7 +98,13 @@ pub async fn lookup(app: AppHandle, window: Window, state: State<'_, AppState>, 
     let mut keys = query::candidates(&query);
     let normalized = keys.last().cloned().unwrap_or_default();
     // 不收屈折形式的词典（牛津高阶没有 boutiques）查不到原词时再查原形；收了的照常命中原词
-    let base = crate::lemma::base_form(&state, &normalized);
+    let mut base = crate::lemma::base_form(&state, &normalized);
+    // acknowledged 自己就是 COCA 原形（形容词），但牛津高阶只收 acknowledge：查不到时再查动词
+    if base == crate::dict::index::normalize_key(&normalized) {
+        if let Some(verb) = crate::lemma::participle_base(&state, &normalized) {
+            base = verb;
+        }
+    }
     let other_form = (!base.is_empty() && !base.contains(' ') && base != crate::dict::index::normalize_key(&normalized)).then(|| base.clone());
     if !base.is_empty() && !keys.iter().any(|k| crate::dict::index::normalize_key(k) == base) {
         keys.push(base);

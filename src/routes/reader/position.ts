@@ -49,3 +49,27 @@ export function scrollToPos(ix: WordIndex | null, root: HTMLElement, pos: number
   }
   root.scrollTo({ top: root.scrollTop + span.getBoundingClientRect().top - root.getBoundingClientRect().top });
 }
+
+/**
+ * 目录里正在读的那一项：这一章之前的最后一项，或这一章里标题已经进了屏幕上部三分之一的最后一个锚点。
+ * anchorTop 给出锚点在屏幕上的位置，找不到锚点时返回 null（当作已经读过）。
+ */
+export function currentTocIndex(
+  toc: { chapter: number; anchor?: string | null }[],
+  chapter: number,
+  anchorTop: (anchor: string) => number | null,
+  viewTop: number,
+  viewHeight: number,
+): number {
+  const line = viewTop + Math.max(80, viewHeight / 3);
+  let found = -1;
+  toc.forEach((t, i) => {
+    if (t.chapter > chapter) return;
+    if (t.chapter === chapter && t.anchor) {
+      const top = anchorTop(t.anchor);
+      if (top !== null && top > line) return;
+    }
+    found = i;
+  });
+  return found;
+}

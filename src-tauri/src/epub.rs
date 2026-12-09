@@ -121,6 +121,30 @@ fn child_text(node: roxmltree::Node) -> String {
     joined.join("").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// 古登堡电子书开头的声明（The Project Gutenberg eBook of … *** START OF THE PROJECT GUTENBERG EBOOK … ***）：取后面的正文
+fn skip_gutenberg_header(text: &str) -> &str {
+    let Some(start) = find_ci(text, "*** start of the project gutenberg") else { return text };
+    let after = &text[start + 3..];
+    match after.find("***") {
+        Some(end) => after[end + 3..].trim_start(),
+        None => text,
+    }
+}
+
+/// 预览从哪里开始：跳过古登堡声明，再跳过书名页、目录这类短行，从第一段像样的正文（至少 20 个词）开始；找不到就从头
+fn preview_start(html: &str) -> String {
+    let text = text_of_html(html);
+    let body = skip_gutenberg_header(&text);
+    let mut offset = 0;
+    for line in body.split_inclusive('\n') {
+        if line.split_whitespace().count() >= 20 {
+            return body[offset..].to_string();
+        }
+        offset += line.len();
+    }
+    body.to_string()
+}
+
 /// EPUB3 目录：`<nav epub:type="toc">` 里嵌套的 ol / li
 fn nav_entries(text: &str) -> Vec<(String, String, i64)> {
     fn walk(ol: roxmltree::Node, level: i64, out: &mut Vec<(String, String, i64)>) {
@@ -376,6 +400,8 @@ pub fn parse(path: &Path) -> Result<Book> {
         }
     }
 
+    // 古登堡版的书末尾附了一章许可证，不进目录（正文里照样能翻到）
+    toc.retain(|t| !t.title.to_lowercase().contains("project gutenberg"));
     // 多章的书目录只有一项（比如只有「Start」）：等于没有目录
     if toc.len() < 2 {
         toc.clear();
@@ -391,7 +417,7 @@ pub fn parse(path: &Path) -> Result<Book> {
         let words = count_words(&text);
         // 预览取第一个像正文的章节，跳过版权页；都很短时才退而用短的
         if preview.is_empty() && words >= 50 {
-            let lead: String = text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(400).collect();
+            let lead: String = preview_start(html).split_whitespace().collect::<Vec<_>>().join(" ").chars().take(400).collect();
             if words >= 500 {
                 preview = lead;
             } else if short_preview.is_empty() {
@@ -540,6 +566,24 @@ pub mod tests {
         assert_eq!(titles.len(), 3, "只有一项的目录不用，也不拿它当章节名：{titles:?}");
         assert_eq!(titles[2], "Two Wheels");
         assert!(titles[0] != "Start" && titles[0] != titles[1]);
+        Ok(())
+    }
+
+    #[test]
+    fn gutenberg_boilerplate_is_skipped() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = dir.path().join("pg.epub");
+        let story = "In my younger and more vulnerable years my father gave me some advice. ".repeat(60);
+        let one = format!(
+            "<html><body><p>The Project Gutenberg eBook of The Rusty Bike</p><p>This eBook is for the use of anyone anywhere in the United States and most other parts of the world at no cost.</p><p>*** START OF THE PROJECT GUTENBERG EBOOK THE RUSTY BIKE ***</p><p>The Rusty Bike by A. Writer</p><p>Table of Contents</p><p>I II III IV V VI VII VIII IX</p><p>Once again to Zelda</p><h1 id=\"c1\">I</h1><p>{story}</p></body></html>"
+        );
+        let ncx = r#"<ncx><navMap><navPoint><navLabel><text>I</text></navLabel><content src="text/one.xhtml#c1"/></navPoint><navPoint><navLabel><text>II</text></navLabel><content src="text/two.xhtml"/></navPoint><navPoint><navLabel><text>THE FULL PROJECT GUTENBERG™ LICENSE</text></navLabel><content src="text/three.xhtml"/></navPoint></navMap></ncx>"#;
+        let opf = OPF.replace("one%20a.xhtml", "one.xhtml");
+        write_epub(&p, &[("META-INF/container.xml", CONTAINER), ("OEBPS/book.opf", &opf), ("OEBPS/toc.ncx", ncx), ("OEBPS/text/one.xhtml", &one), ("OEBPS/text/two.xhtml", TWO), ("OEBPS/text/three.xhtml", THREE)])?;
+        let book = parse(&p)?;
+        let titles: Vec<&str> = book.toc.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["I", "II"], "古登堡许可证不进目录");
+        assert!(book.preview.starts_with("In my younger"), "预览从第一段正文开始，跳过古登堡开头和目录：{}", book.preview);
         Ok(())
     }
 

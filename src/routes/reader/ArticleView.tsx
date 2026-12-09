@@ -42,7 +42,7 @@ import { Bookmarks } from "./Bookmarks";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
-import { currentPos, scrollToPos } from "./position";
+import { currentPos, currentTocIndex, scrollToPos } from "./position";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
 import { syncVocab } from "../../stores/vocabSync";
@@ -65,18 +65,10 @@ function scrollToAnchor(el: HTMLElement | null, anchor: string | null | undefine
   return !!target;
 }
 
-/** 目录里正在读的那一项：这一章之前的最后一项，或这一章里已经滚过的最后一个锚点 */
-function tocIndexAt(toc: TocItem[], chapter: number, el: HTMLElement, viewTop: number): number {
-  let found = -1;
-  toc.forEach((t, i) => {
-    if (t.chapter > chapter) return;
-    if (t.chapter === chapter && t.anchor) {
-      const target = anchorTarget(el, t.anchor);
-      if (target && target.getBoundingClientRect().top > viewTop + 80) return;
-    }
-    found = i;
-  });
-  return found;
+/** 目录里正在读的那一项（见 currentTocIndex） */
+function tocIndexAt(toc: TocItem[], chapter: number, el: HTMLElement, root: HTMLElement): number {
+  const view = root.getBoundingClientRect();
+  return currentTocIndex(toc, chapter, (a) => anchorTarget(el, a)?.getBoundingClientRect().top ?? null, view.top, root.clientHeight || view.height);
 }
 
 function readPref<T>(key: string, fallback: T, valid: (v: unknown) => boolean): T {
@@ -236,7 +228,7 @@ export function ArticleView({ id, onBack }: Props) {
         requestAnimationFrame(() => {
           const root = scrollRoot();
           if (!scrollToAnchor(el, at.anchor)) scrollToPos(index.current, root, at.pos);
-          setTocAt(tocIndexAt(book.toc, at.idx, el, root.getBoundingClientRect().top));
+          setTocAt(tocIndexAt(book.toc, at.idx, el, root));
         });
       },
       (e) => alive && setError(String(e)),
@@ -420,7 +412,7 @@ export function ArticleView({ id, onBack }: Props) {
         const pos = currentPos(index.current, root);
         countWords(`${article.id}:${chapterIdx ?? 0}`, pos);
         const el = bodyRef.current;
-        if (book && chapterIdx !== undefined && el) setTocAt(tocIndexAt(book.toc, chapterIdx, el, root.getBoundingClientRect().top));
+        if (book && chapterIdx !== undefined && el) setTocAt(tocIndexAt(book.toc, chapterIdx, el, root));
         void (chapterIdx === undefined ? setArticleProgress(article.id, pos) : setBookProgress(article.id, chapterIdx, pos)).catch(() => undefined);
       }, 600);
     };

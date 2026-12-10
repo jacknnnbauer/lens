@@ -271,7 +271,7 @@ export function PopupWindow() {
               </h2>
               {c.entries.map((e, i) => (
                 <div key={`${c.id}-${i}`} className={styles.entry}>
-                  <DictBody html={e.html} onEntry={lookupWord} dictId={c.id} />
+                  <DictBody html={e.html} frame={e.frame} onEntry={lookupWord} dictId={c.id} />
                 </div>
               ))}
             </article>

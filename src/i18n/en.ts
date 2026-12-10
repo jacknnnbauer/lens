@@ -445,6 +445,8 @@ export const en: Record<string, string> = {
   "钉住": "Pin",
   "输入单词后按 Enter 查询。": "Type a word and press Enter.",
   "已捕获语境句": "Context captured",
+  "复制来的整句 · 点词查": "Copied sentence · click a word",
+  "复制来的是一整句，点下面句子里的词查。": "You copied a whole sentence. Click a word in it below to look it up.",
   "向前多带一句（Alt+←）": "Include the previous sentence (Alt+←)",
   "+ 前句": "+ previous",
   "向后多带一句（Alt+→）": "Include the next sentence (Alt+→)",

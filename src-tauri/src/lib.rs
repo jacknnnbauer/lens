@@ -539,6 +539,7 @@ pub fn run() {
             commands::popup::lookup_in_popup,
             commands::popup::set_popup_pinned,
             commands::popup::save_in_app_context,
+            commands::popup::save_clip_context,
         ])
         .run(context);
 

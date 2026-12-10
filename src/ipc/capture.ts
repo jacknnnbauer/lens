@@ -67,3 +67,14 @@ export function captureStatus(): Promise<CaptureStatus> {
 export function onCaptureStatus(cb: (s: CaptureStatus) => void): Promise<UnlistenFn> {
   return getCurrentWebviewWindow().listen<CaptureStatus>("capture:status", (e) => cb(e.payload));
 }
+
+/** 小窗里点了剪贴板整句中的词：把这句存成它的语境（来源记成取词时的程序），返回语境 id */
+export function saveClipContext(
+  text: string,
+  paragraph: string,
+  sel16: [number, number],
+  sourceApp: string | null,
+  title: string | null,
+): Promise<number | null> {
+  return invoke<number | null>("save_clip_context", { text, paragraph, sel16, sourceApp, title });
+}

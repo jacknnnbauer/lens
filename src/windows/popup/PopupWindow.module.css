@@ -197,3 +197,31 @@
   font-size: 11px;
   color: var(--faint);
 }
+
+/* 剪贴板整句：句中每个词都能点 */
+.clipSentence {
+  margin: 0;
+  font-family: var(--font-gloss);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.clipWord {
+  padding: 0 1px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.clipWord:hover {
+  background: color-mix(in srgb, var(--hl) 60%, transparent);
+}
+
+.clipWord[data-on] {
+  background: var(--hl);
+  color: var(--text);
+  font-weight: 600;
+}

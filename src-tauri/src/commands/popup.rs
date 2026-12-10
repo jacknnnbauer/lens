@@ -76,3 +76,16 @@ pub async fn lookup_in_popup(
 pub async fn save_in_app_context(app: AppHandle, text: String, paragraph: String, sel16: (usize, usize), title: Option<String>) -> Result<Option<i64>> {
     Ok(crate::capture::save_in_app_context(&app, &text, &paragraph, sel16, title.as_deref().filter(|t| !t.trim().is_empty())))
 }
+
+/// 小窗里点了剪贴板整句中的词：存语境句（来源是取词时的程序），返回 id
+#[tauri::command]
+pub async fn save_clip_context(
+    app: AppHandle,
+    text: String,
+    paragraph: String,
+    sel16: (usize, usize),
+    source_app: Option<String>,
+    title: Option<String>,
+) -> Result<Option<i64>> {
+    Ok(crate::capture::save_clip_context(&app, &text, &paragraph, sel16, source_app.as_deref(), title.as_deref().filter(|t| !t.trim().is_empty())))
+}

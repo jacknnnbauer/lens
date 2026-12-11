@@ -153,7 +153,7 @@ function WordDetail({ word, onChanged, onLookup }: { word: Word; onChanged: () =
   );
 }
 
-/** 一条语境：双击原句删减（生词要留着），双击「这句里」改这句里的意思。 */
+/** 一条语境：双击原句编辑（生词要留着），双击「这句里」改这句里的意思。 */
 function ContextItem({ word, ctx, onChanged }: { word: Word; ctx: WordContext; onChanged: () => void }) {
   const [editing, setEditing] = useState<"sentence" | "sense" | null>(null);
   const [draft, setDraft] = useState("");
@@ -194,13 +194,13 @@ function ContextItem({ word, ctx, onChanged }: { word: Word; ctx: WordContext; o
           rows={Math.min(6, Math.ceil(draft.length / 70) + 1)}
           autoFocus
           spellCheck={false}
-          aria-label={tr("删减语境句（生词要留着）")}
+          aria-label={tr("编辑语境句（生词要留着）")}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={keys}
           onBlur={() => void commit()}
         />
       ) : (
-        <p className={styles.quote} title={tr("双击删减这句")} onDoubleClick={() => start("sentence")}>
+        <p className={styles.quote} title={tr("双击编辑这句")} onDoubleClick={() => start("sentence")}>
           “<Sentence ctx={ctx} />”
         </p>
       )}

@@ -65,7 +65,7 @@ export function setContextSense(wordId: number, contextId: number, sense: string
   return invoke("set_context_sense", { wordId, contextId, sense });
 }
 
-/** 删减语境句：生词必须还在句中，返回改后的语境 */
+/** 编辑语境句：生词必须还在句中，返回改后的语境 */
 export function editContextSentence(contextId: number, sentence: string): Promise<ContextRow> {
   return invoke<ContextRow>("edit_context_sentence", { contextId, sentence });
 }

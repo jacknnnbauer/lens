@@ -45,6 +45,7 @@ import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
 import { currentPos, currentTocIndex, scrollToPos } from "./position";
+import { findText } from "./findText";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
 import { syncVocab } from "../../stores/vocabSync";
@@ -186,6 +187,27 @@ export function ArticleView({ id, onBack }: Props) {
   // 每排好一次版加一：接着扫描生词
   const [rendered, setRendered] = useState(0);
   const articleId = article?.id;
+
+  // 书库例句跳过来：这篇排好版后找到那一句，滚到视野上部并闪一下；没找到（还没排到那一章）就等下一次排版
+  const flash = useReader((s) => s.flash);
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!flash || rendered === 0 || articleId !== flash.articleId || !el) return;
+    // 等恢复阅读位置的那一帧滚完
+    const t = setTimeout(() => {
+      const r = findText(el, flash.text);
+      if (!r) return;
+      useReader.getState().setFlash(null);
+      const root = scrollRoot();
+      const top = r.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      root.scrollTo({ top: root.scrollTop + top - root.clientHeight / 3 });
+      if ("highlights" in CSS) {
+        CSS.highlights.set("lens-flash", new Highlight(r));
+        setTimeout(() => CSS.highlights.delete("lens-flash"), 2600);
+      }
+    }, 120);
+    return () => clearTimeout(t);
+  }, [rendered, flash, articleId]);
 
   // 读文章、排版、包词，然后恢复上次读到的位置
   useEffect(() => {

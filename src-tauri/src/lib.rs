@@ -10,6 +10,7 @@ mod batch;
 mod capture;
 mod clipboard;
 mod coca;
+mod corpus;
 mod commands;
 mod context_ai;
 mod context_sense;
@@ -353,6 +354,8 @@ pub fn run() {
             // 资源管理器右键「用 Lens 打开」启动的：导入文件，等界面画好后来取
             app.manage(commands::articles::PendingOpen::default());
             app.manage(commands::articles::PendingPdfs::default());
+            // 书库例句：后台把阅读里的书建成逐句索引（只处理新的和改过的）
+            corpus::init(app.handle());
             let args: Vec<String> = std::env::args().skip(1).collect();
             commands::articles::open_from_args(app.handle(), &args);
             ai::forget_old_ai_key();
@@ -451,6 +454,7 @@ pub fn run() {
             commands::annotations::annotation_delete,
             commands::articles::article_progress,
             commands::articles::article_delete,
+            commands::articles::book_examples,
             commands::articles::book_open,
             commands::articles::book_chapter,
             commands::articles::book_progress,

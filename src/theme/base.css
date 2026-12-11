@@ -100,3 +100,8 @@ textarea {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* 书库例句跳回书里：那一句闪一下 */
+::highlight(lens-flash) {
+  background-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}

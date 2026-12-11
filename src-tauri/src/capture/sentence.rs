@@ -239,6 +239,19 @@ fn window(sentence: &str, sel: (usize, usize)) -> (String, usize, usize) {
     (format!("{prefix}{}{suffix}", slice.trim()), origin, prefix.len())
 }
 
+/// 把一段正文切成句子（合并 PDF 断词、整理空白、缩写处不切），给书库例句建索引用。
+pub fn split(text: &str) -> Vec<String> {
+    let cleaned = clean(text);
+    let t = &cleaned.text;
+    boundaries(t)
+        .windows(2)
+        .flat_map(|w| t[w[0]..w[1]].split('\n'))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// 从段落文本中取出包含选区的句子。`sel16` 为选区在段落中的 UTF-16 区间。
 pub fn extract(paragraph: &str, sel16: (usize, usize)) -> Option<ContextSentence> {
     let (s16, e16) = (sel16.0.min(sel16.1), sel16.0.max(sel16.1));

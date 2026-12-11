@@ -2,6 +2,7 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { WordFamily } from "../../components/WordFamily";
+import { BookExamples } from "../../components/BookExamples";
 import { ReverseStrip } from "../../components/ReverseStrip";
 import { ContextSenseCard, type SentenceCtx } from "../../components/ContextSenseCard";
 import { getContext } from "../../ipc/history";
@@ -451,6 +452,8 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
           visible.map(cardOf)
         );
       })()}
+
+      {done && handle && hitCount > 0 && <BookExamples word={headword || handle.normalized || handle.query} />}
 
       {allMissed && (
         <section className={styles.empty} aria-live="polite">

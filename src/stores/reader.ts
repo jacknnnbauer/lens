@@ -10,6 +10,9 @@ interface ReaderState {
   /** 右侧栏打开时由主窗口挂上，阅读页把释义 / 生词渲染进去；关着时为 null */
   sideHost: HTMLElement | null;
   setSideHost: (el: HTMLElement | null) => void;
+  /** 打开后要找到并闪一下的句子（书库例句跳回书里）；这篇排好版后用掉 */
+  flash: { articleId: number; text: string } | null;
+  setFlash: (flash: { articleId: number; text: string } | null) => void;
 }
 
 export const useReader = create<ReaderState>((set) => ({
@@ -18,4 +21,6 @@ export const useReader = create<ReaderState>((set) => ({
   open: (openId) => set((s) => ({ openId, rev: s.rev + 1 })),
   sideHost: null,
   setSideHost: (sideHost) => set({ sideHost }),
+  flash: null,
+  setFlash: (flash) => set({ flash }),
 }));

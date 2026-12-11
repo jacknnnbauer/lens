@@ -30,7 +30,9 @@ pub async fn article_open(state: State<'_, AppState>, id: i64) -> Result<Option<
 /// 粘贴的 Markdown 存成一篇；没给标题时取第一个 # 标题或第一行
 #[tauri::command]
 pub async fn article_create(state: State<'_, AppState>, title: Option<String>, body: String) -> Result<i64> {
-    state.db.with_conn(|c| articles::create(c, title.as_deref(), &body, None))
+    let id = state.db.with_conn(|c| articles::create(c, title.as_deref(), &body, None))?;
+    crate::corpus::touch();
+    Ok(id)
 }
 
 #[derive(Debug, Serialize)]
@@ -104,6 +106,7 @@ pub fn store_book(db: &Db, root: &Path, record_path: &Path, hash: &str, write: i
         }
         let _ = std::fs::remove_file(pdf_file(root, &old));
     }
+    crate::corpus::touch();
     Ok(done.id)
 }
 
@@ -270,6 +273,7 @@ pub async fn article_import_files(state: State<'_, AppState>, paths: Vec<PathBuf
             Err(e) => failed.push((p.display().to_string(), e)),
         }
     }
+    crate::corpus::touch();
     Ok(ImportResult { ids, failed })
 }
 
@@ -337,7 +341,9 @@ pub async fn article_rename(state: State<'_, AppState>, id: i64, title: String) 
 /// 改正文，返回新的词数
 #[tauri::command]
 pub async fn article_update_body(state: State<'_, AppState>, id: i64, body: String) -> Result<i64> {
-    state.db.with_conn(|c| articles::update_body(c, id, &body))
+    let words = state.db.with_conn(|c| articles::update_body(c, id, &body))?;
+    crate::corpus::touch();
+    Ok(words)
 }
 
 #[tauri::command]
@@ -352,6 +358,7 @@ pub async fn article_progress(state: State<'_, AppState>, id: i64, progress: f64
 fn delete_at(db: &Db, root: &Path, id: i64) -> Result<bool> {
     let hash = db.with_conn(|c| articles::book_hash(c, id))?;
     let deleted = db.with_conn(|c| articles::delete(c, id))?;
+    crate::corpus::touch();
     if let (true, Some(hash)) = (deleted, hash) {
         if let Err(e) = std::fs::remove_file(book_file(root, &hash)) {
             tracing::warn!(error = %e, "删除电子书副本失败");
@@ -364,6 +371,43 @@ fn delete_at(db: &Db, root: &Path, id: i64) -> Result<bool> {
         }
     }
     Ok(deleted)
+}
+
+/// 书库例句里的一句：带上书名
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookExample {
+    #[serde(flatten)]
+    pub hit: crate::corpus::Hit,
+    pub title: String,
+    /// 是书（按章跳转）还是普通文章
+    pub book: bool,
+}
+
+/// 查词时：这个词在阅读里的书和文章中出现过的原句
+#[tauri::command]
+pub async fn book_examples(state: State<'_, AppState>, query: String) -> Result<Vec<BookExample>> {
+    let query = query.trim().to_string();
+    if query.is_empty() || query.chars().count() > 60 {
+        return Ok(Vec::new());
+    }
+    let base = crate::lemma::base_form(&state, &query);
+    let hits = crate::corpus::find(&state, &query, &base)?;
+    let ids: Vec<i64> = hits.iter().map(|h| h.article_id).collect();
+    let meta: std::collections::HashMap<i64, (String, bool)> = state.db.with_conn(|c| {
+        let mut out = std::collections::HashMap::new();
+        let mut stmt = c.prepare("SELECT title, book_hash IS NOT NULL FROM article WHERE id = ?1")?;
+        for id in ids {
+            if let Ok(row) = stmt.query_row([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))) {
+                out.insert(id, row);
+            }
+        }
+        Ok(out)
+    })?;
+    Ok(hits
+        .into_iter()
+        .filter_map(|hit| meta.get(&hit.article_id).cloned().map(|(title, book)| BookExample { hit, title, book }))
+        .collect())
 }
 
 #[tauri::command]

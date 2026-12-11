@@ -1791,4 +1791,8 @@ export const en: Record<string, string> = {
   "下次打开时回到上次关闭时的位置和大小，关闭时是最大化的就最大化打开；关掉则每次按默认大小居中":
     "Reopen where you closed it, at the same size, maximized if it was maximized. When off, the window opens centered at the default size.",
   "不限": "No limit",
+  "我的书里": "In my books",
+  "{n} 句 · {books} 本": "{n} sentences · {books} books",
+  "回到书里这一句": "Open the book at this sentence",
+  "还有 {n} 句": "{n} more",
 };

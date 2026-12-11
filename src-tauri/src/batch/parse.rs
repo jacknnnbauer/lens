@@ -95,6 +95,11 @@ pub fn irregular(lower: &str) -> Option<&'static str> {
     IRREGULAR.iter().find(|(form, _)| *form == lower).map(|(_, l)| *l)
 }
 
+/// 原形的不规则变化（go → went, gone）；参数须是小写
+pub fn irregular_forms(lemma: &str) -> Vec<&'static str> {
+    IRREGULAR.iter().filter(|(_, l)| *l == lemma).map(|(f, _)| *f).collect()
+}
+
 /// 按词尾规则可能的原形，按可能性排列（不检查是否存在）；参数须是小写
 pub fn suffix_candidates(w: &str) -> Vec<String> {
     let mut candidates: Vec<String> = Vec::new();

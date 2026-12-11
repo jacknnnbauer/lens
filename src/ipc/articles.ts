@@ -151,3 +151,19 @@ export function addBookmark(id: number, chapter: number, pos: number, label: str
 export function deleteBookmark(bookmark: number): Promise<void> {
   return invoke("bookmark_delete", { bookmark });
 }
+
+/** 书库例句：这个词在阅读里的书和文章中出现过的原句（长句已按从句截短，hlStart/hlEnd 为 UTF-16） */
+export interface BookExample {
+  articleId: number;
+  chapter: number;
+  pos: number;
+  sentence: string;
+  hlStart: number;
+  hlEnd: number;
+  title: string;
+  book: boolean;
+}
+
+export function bookExamples(query: string): Promise<BookExample[]> {
+  return invoke("book_examples", { query });
+}

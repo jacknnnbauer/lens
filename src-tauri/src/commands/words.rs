@@ -18,9 +18,17 @@ pub async fn save_word(
     brief: Option<String>,
     context_id: Option<i64>,
     tags: Option<Vec<String>>,
+    sense: Option<String>,
 ) -> Result<i64> {
     let lemma = lemma_of(&state, &query);
-    state.db.with_conn(|c| words::save(c, &lemma, brief.as_deref(), context_id, &tags.unwrap_or_default()))
+    state.db.with_conn(|c| {
+        let id = words::save(c, &lemma, brief.as_deref(), context_id, &tags.unwrap_or_default())?;
+        // 这句里的意思（「当前语境」判断的或自己选的）跟着这条语境存
+        if let (Some(ctx), Some(s)) = (context_id, sense.as_deref()) {
+            words::set_context_sense(c, id, ctx, Some(s))?;
+        }
+        Ok(id)
+    })
 }
 
 /// 这个词是否已收藏，返回词 id。
@@ -74,6 +82,18 @@ pub async fn delete_word(state: State<'_, AppState>, id: i64) -> Result<bool> {
 #[tauri::command]
 pub async fn unlink_word_context(state: State<'_, AppState>, word_id: i64, context_id: i64) -> Result<()> {
     state.db.with_conn(|c| words::unlink_context(c, word_id, context_id))
+}
+
+/// 改这条语境里这个词的意思（空串清掉，退回简释）
+#[tauri::command]
+pub async fn set_context_sense(state: State<'_, AppState>, word_id: i64, context_id: i64, sense: Option<String>) -> Result<()> {
+    state.db.with_conn(|c| words::set_context_sense(c, word_id, context_id, sense.as_deref()))
+}
+
+/// 删减语境句：生词必须还在句中
+#[tauri::command]
+pub async fn edit_context_sentence(state: State<'_, AppState>, context_id: i64, sentence: String) -> Result<crate::db::history::ContextRow> {
+    state.db.with_conn(|c| words::edit_context_sentence(c, context_id, &sentence))
 }
 
 #[tauri::command]

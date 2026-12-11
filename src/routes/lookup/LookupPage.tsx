@@ -75,7 +75,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
     scrollRoot().scrollTo({ top: 0 });
     searchBox.current?.focus();
   };
-  const { saved, save, enabled: canSave } = useSaveWord(handle?.normalized || handle?.query, cards);
+  const { saved, save, enabled: canSave } = useSaveWord(handle?.normalized || handle?.query, cards, useLookup((s) => s.contextId));
   const saveKey = useKeyLabel("save");
   const exportKey = useKeyLabel("export");
   const saveRef = useRef(save);

@@ -24,15 +24,17 @@ import { TranslatePop } from "./TranslatePop";
 import type { TranslateState } from "./useReaderAnnotations";
 import { useSentences } from "../../stores/sentences";
 import { useAnnotations } from "../../stores/annotations";
-import { wordGlosses, type WordGloss } from "../../ipc/lookup";
+import { contextSense, wordGlosses, type WordGloss } from "../../ipc/lookup";
+import { getContext } from "../../ipc/history";
 import { clearKnownWords, importKnownWords, saveScannedWords, scanText, setKnownWords, type ScanResult, type ScanStatus, type ScanWord } from "../../ipc/scan";
 import { saveWord, wordId } from "../../ipc/words";
 import { copyCard, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
 import type { CopyFormat } from "../../copy/convert";
-import { useLookup } from "../../stores/lookup";
+import { useLookup, type Card } from "../../stores/lookup";
 import { useReader } from "../../stores/reader";
 import { useRoute } from "../../stores/route";
 import { briefOf } from "../../stores/save";
+import { briefFor } from "../../stores/contextSense";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import { scrollRoot } from "../../windows/main/scroll";
@@ -92,6 +94,25 @@ function writePref(key: string, v: unknown) {
 interface Props {
   id: number;
   onBack: () => void;
+}
+
+/** 这句里这个词是哪个意思（本地判断，有把握才用）：收藏时记在语境句下面，免得都用词典第一个义项 */
+async function senseInContext(word: string, contextId: number, cards: Card[]): Promise<string | null> {
+  try {
+    const ctx = await getContext(contextId);
+    const hits = cards.filter((c) => c.status === "hit");
+    if (!ctx || hits.length === 0 || !/[A-Za-z]/.test(word)) return null;
+    const r = await contextSense({
+      word,
+      sentence: ctx.sentence,
+      hlStart: ctx.hlStart,
+      hlEnd: ctx.hlEnd,
+      dicts: hits.map((c) => ({ id: c.id, name: c.name, entries: c.entries.map((e) => e.html) })),
+    });
+    return r.best && r.confident ? r.best.label : null;
+  } catch {
+    return null;
+  }
 }
 
 interface Picked {
@@ -487,7 +508,9 @@ export function ArticleView({ id, onBack }: Props) {
       try {
         // 简释优先用双解词典的中文（和生词扫描一致），没有再用首部词典的摘要
         const zh = await wordGlosses([p.word]).then((g) => g[0]?.gloss ?? null, () => null);
-        await saveWord(p.word, { brief: zh ?? briefOf(useLookup.getState().cards, p.word), contextId: p.contextId });
+        const cards = useLookup.getState().cards;
+        const sense = p.contextId !== null ? await senseInContext(p.lemma || p.word, p.contextId, cards) : null;
+        await saveWord(p.word, { brief: briefFor(sense, zh ?? briefOf(cards, p.word)), contextId: p.contextId, sense });
         setSavedWords((prev) => new Set(prev).add(p.word.toLowerCase()));
         toast(quiet ? tr("已收进生词本：{w}（带原句）", { w: p.word }) : tr("已收藏「{q}」", { q: p.word }));
         void rescan();

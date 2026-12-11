@@ -4,7 +4,7 @@
 import { syncVocab } from "../../stores/vocabSync";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { tr } from "../../i18n";
-import { reviewQueue, reviewRate, type ReviewItem } from "../../ipc/words";
+import { reviewQueue, reviewRate, shownBrief, type ReviewItem } from "../../ipc/words";
 import styles from "./ReviewSession.module.css";
 import { Sentence } from "./Sentence";
 import { CardDefinition } from "../../components/CardDefinition";
@@ -154,7 +154,7 @@ export function ReviewSession({ onExit, onLookup }: Props) {
             type="button"
             className={styles.card}
             aria-pressed={flipped}
-            aria-label={flipped ? `${item.word.lemma}: ${item.word.brief ?? ""}` : tr("复习卡，按 Space 翻面")}
+            aria-label={flipped ? `${item.word.lemma}: ${shownBrief(item.word) ?? ""}` : tr("复习卡，按 Space 翻面")}
             onClick={() => setFlipped((f) => !f)}
           >
             {item.word.contexts[0] ? (
@@ -170,7 +170,7 @@ export function ReviewSession({ onExit, onLookup }: Props) {
             {flipped ? (
               <span className={styles.back}>
                 {item.word.contexts[0] && <span className={styles.word}>{item.word.lemma}</span>}
-                <span className={styles.brief}>{item.word.brief ?? tr("（没有简释，可在列表里补上）")}</span>
+                <span className={styles.brief}>{shownBrief(item.word) ?? tr("（没有简释，可在列表里补上）")}</span>
                 {item.word.contexts.slice(1, 4).map((c) => (
                   <span key={c.id} className={styles.more}>
                     <Sentence ctx={c} />

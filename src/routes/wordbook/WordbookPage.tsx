@@ -7,16 +7,20 @@ import { CardWall } from "../../components/CardWall";
 import { useCallback, useEffect, useState } from "react";
 import {
   deleteWord,
+  editContextSentence,
   listTags,
   listWords,
   reviewCounts,
   saveWord,
+  setContextSense,
+  shownBrief,
   unlinkWordContext,
   updateWord,
   wordbookStats,
   type ReviewCounts,
   type TagCount,
   type Word,
+  type WordContext,
   type WordbookStats,
   type WordQuery,
   type WordStatus,
@@ -140,28 +144,95 @@ function WordDetail({ word, onChanged, onLookup }: { word: Word; onChanged: () =
           <div className={styles.label}>{tr("同一个词，{n} 个语境", { n: word.contexts.length })}</div>
           <ul>
             {word.contexts.map((c) => (
-              <li key={c.id}>
-                <p className={styles.quote} data-word-lookup="">
-                  “<Sentence ctx={c} />”
-                </p>
-                <div className={styles.meta}>
-                  <SourceLink src={c} />
-                  <span>{new Date(c.createdAt).toLocaleDateString()}</span>
-                  <button
-                    type="button"
-                    className={styles.linkBtn}
-                    onClick={() => void unlinkWordContext(word.id, c.id).then(onChanged)}
-                    aria-label={tr("移除这条语境")}
-                  >
-                    {tr("移除")}
-                  </button>
-                </div>
-              </li>
+              <ContextItem key={c.id} word={word} ctx={c} onChanged={onChanged} />
             ))}
           </ul>
         </div>
       )}
     </div>
+  );
+}
+
+/** 一条语境：双击原句删减（生词要留着），双击「这句里」改这句里的意思。 */
+function ContextItem({ word, ctx, onChanged }: { word: Word; ctx: WordContext; onChanged: () => void }) {
+  const [editing, setEditing] = useState<"sentence" | "sense" | null>(null);
+  const [draft, setDraft] = useState("");
+  const start = (what: "sentence" | "sense") => {
+    setDraft(what === "sentence" ? ctx.sentence : (ctx.sense ?? ""));
+    setEditing(what);
+  };
+  const commit = async () => {
+    const what = editing;
+    setEditing(null);
+    try {
+      if (what === "sentence" && draft.trim() !== ctx.sentence) {
+        await editContextSentence(ctx.id, draft);
+        onChanged();
+      } else if (what === "sense" && draft.trim() !== (ctx.sense ?? "")) {
+        await setContextSense(word.id, ctx.id, draft);
+        onChanged();
+      }
+    } catch (e) {
+      toast(String(e));
+    }
+  };
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void commit();
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      setEditing(null);
+    }
+  };
+  return (
+    <li>
+      {editing === "sentence" ? (
+        <textarea
+          className={styles.editQuote}
+          value={draft}
+          rows={Math.min(6, Math.ceil(draft.length / 70) + 1)}
+          autoFocus
+          spellCheck={false}
+          aria-label={tr("删减语境句（生词要留着）")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={keys}
+          onBlur={() => void commit()}
+        />
+      ) : (
+        <p className={styles.quote} title={tr("双击删减这句")} onDoubleClick={() => start("sentence")}>
+          “<Sentence ctx={ctx} />”
+        </p>
+      )}
+      {editing === "sense" ? (
+        <input
+          className={styles.editSense}
+          value={draft}
+          autoFocus
+          placeholder={word.brief ?? tr("这句里的意思")}
+          aria-label={tr("这句里的意思")}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={keys}
+          onBlur={() => void commit()}
+        />
+      ) : (
+        <p className={styles.sense} data-inherited={!ctx.sense || undefined} title={tr("双击改这句里的意思")} onDoubleClick={() => start("sense")}>
+          {tr("这句里：{sense}", { sense: ctx.sense || word.brief || "—" })}
+        </p>
+      )}
+      <div className={styles.meta}>
+        <SourceLink src={ctx} />
+        <span>{new Date(ctx.createdAt).toLocaleDateString()}</span>
+        <button
+          type="button"
+          className={styles.linkBtn}
+          onClick={() => void unlinkWordContext(word.id, ctx.id).then(onChanged)}
+          aria-label={tr("移除这条语境")}
+        >
+          {tr("移除")}
+        </button>
+      </div>
+    </li>
   );
 }
 
@@ -175,7 +246,7 @@ function ContextCard({ word, onLookup }: { word: Word; onLookup: (w: string) => 
       type="button"
       className={styles.cardFlip}
       aria-pressed={flipped}
-      aria-label={flipped ? `${word.lemma}: ${word.brief ?? ""}` : tr("语境卡，按 Space 翻面")}
+      aria-label={flipped ? `${word.lemma}: ${shownBrief(word) ?? ""}` : tr("语境卡，按 Space 翻面")}
       onClick={() => setFlipped((f) => !f)}
     >
       {!flipped ? (
@@ -401,7 +472,7 @@ export function WordbookPage({ onLookup, active }: Props) {
                     <button type="button" className={styles.wordBtn} onClick={() => onLookup(w.lemma)}>
                       {w.lemma}
                     </button>
-                    {w.brief && <span className={styles.brief}>{w.brief}</span>}
+                    {shownBrief(w) && <span className={styles.brief}>{shownBrief(w)}</span>}
                   </div>
                   {ctx && (
                     <p className={styles.quote} data-word-lookup="">

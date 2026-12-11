@@ -503,6 +503,8 @@ pub fn run() {
             commands::words::update_word,
             commands::words::delete_word,
             commands::words::unlink_word_context,
+            commands::words::set_context_sense,
+            commands::words::edit_context_sentence,
             commands::words::list_tags,
             commands::words::wordbook_stats,
             commands::words::review_counts,

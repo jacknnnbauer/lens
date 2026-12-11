@@ -296,7 +296,7 @@ mod tests {
             record(c, "run", "run", "popup", Some(keep), 1)?;
             record(c, "ubiquitous", "ubiquitous", "popup", Some(drop_), 2)?;
             c.execute("INSERT INTO word (id, lemma, created_at) VALUES (1, 'run', 0)", [])?;
-            c.execute("INSERT INTO word_context VALUES (1, ?1)", [keep])?;
+            c.execute("INSERT INTO word_context (word_id, context_id) VALUES (1, ?1)", [keep])?;
 
             assert_eq!(clear(c, None)?, 2);
             let left: Vec<i64> = c.prepare("SELECT id FROM context")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;

@@ -121,7 +121,7 @@ mod tests {
                 "INSERT INTO word (id, lemma, created_at) VALUES (1, 'run', 0);
                  INSERT INTO context (id, lemma, surface, sentence, hl_start, hl_end, method, created_at)
                    VALUES (1, 'run', 'ran', 'She ran home.', 4, 7, 'manual', 0);
-                 INSERT INTO word_context VALUES (1, 1);
+                 INSERT INTO word_context (word_id, context_id) VALUES (1, 1);
                  DELETE FROM word WHERE id = 1;",
             )?;
             let n: i64 = c.query_row("SELECT COUNT(*) FROM word_context", [], |r| r.get(0))?;

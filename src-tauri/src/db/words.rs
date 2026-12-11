@@ -19,6 +19,8 @@ pub struct WordContext {
     #[serde(flatten)]
     pub context: ContextRow,
     pub created_at: i64,
+    /// 收藏时这句里的意思；为空时显示词的简释
+    pub sense: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -36,6 +38,17 @@ pub struct Word {
     /// 全部语境句，新的在前
     pub contexts: Vec<WordContext>,
     pub lookups: i64,
+}
+
+impl Word {
+    /// 卡片和导出上显示的释义：最近那条语境自己的意思，没有就用简释
+    pub fn shown_brief(&self) -> Option<&str> {
+        self.contexts
+            .first()
+            .and_then(|c| c.sense.as_deref())
+            .or(self.brief.as_deref())
+            .filter(|b| !b.trim().is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -89,7 +102,7 @@ pub fn merge_into(conn: &Connection, from_id: i64, lemma: &str) -> Result<i64> {
         }
         Some(to) if to == from_id => to,
         Some(to) => {
-            tx.execute("INSERT OR IGNORE INTO word_context (word_id, context_id) SELECT ?2, context_id FROM word_context WHERE word_id = ?1", params![from_id, to])?;
+            tx.execute("INSERT OR IGNORE INTO word_context (word_id, context_id, sense) SELECT ?2, context_id, sense FROM word_context WHERE word_id = ?1", params![from_id, to])?;
             tx.execute("INSERT OR IGNORE INTO word_tag (word_id, tag_id) SELECT ?2, tag_id FROM word_tag WHERE word_id = ?1", params![from_id, to])?;
             tx.execute("UPDATE review_log SET word_id = ?2 WHERE word_id = ?1", params![from_id, to])?;
             // 原形没复习过、屈折形式复习过：用屈折形式的复习状态
@@ -233,9 +246,54 @@ pub fn unlink_context(conn: &Connection, word_id: i64, context_id: i64) -> Resul
     Ok(())
 }
 
+/// 这条语境里这个词是什么意思（收藏时按「当前语境」定，生词本里可改）；空串清掉，退回词的简释。
+pub fn set_context_sense(conn: &Connection, word_id: i64, context_id: i64, sense: Option<&str>) -> Result<()> {
+    let sense = sense.map(str::trim).filter(|s| !s.is_empty());
+    conn.execute("UPDATE word_context SET sense = ?3 WHERE word_id = ?1 AND context_id = ?2", params![word_id, context_id, sense])?;
+    Ok(())
+}
+
+fn utf16_to_byte(s: &str, u16_off: usize) -> usize {
+    let mut units = 0;
+    for (b, c) in s.char_indices() {
+        if units >= u16_off {
+            return b;
+        }
+        units += c.len_utf16();
+    }
+    s.len()
+}
+
+/// 改语境句（把太长的原句删短）：生词必须还在句中，高亮跟着挪过去。返回改后的语境。
+pub fn edit_context_sentence(conn: &Connection, context_id: i64, sentence: &str) -> Result<ContextRow> {
+    let old = super::history::context_by_id(conn, context_id)?.ok_or_else(|| Error::Other(crate::i18n::t("这条语境已不存在", "This context no longer exists").into()))?;
+    let (os, oe) = (utf16_to_byte(&old.sentence, old.hl_start.max(0) as usize), utf16_to_byte(&old.sentence, old.hl_end.max(0) as usize));
+    let word = &old.sentence[os..oe.max(os)];
+    let new = sentence.split_whitespace().collect::<Vec<_>>().join(" ");
+    if word.is_empty() || new.is_empty() {
+        return Err(Error::Other(crate::i18n::t("句子不能为空", "The sentence is empty").into()));
+    }
+    // 大小写不敏感地找生词（只在小写不改变长度时，字节偏移才对得上）
+    let (hay, needle) = if new.to_lowercase().len() == new.len() && word.to_lowercase().len() == word.len() {
+        (new.to_lowercase(), word.to_lowercase())
+    } else {
+        (new.clone(), word.to_string())
+    };
+    let hits: Vec<usize> = hay.match_indices(&needle).map(|(i, _)| i).collect();
+    // 多处出现时选离原位置最近的：新句通常是原句删掉两头，原句里找到新句的起点就能换算
+    let expected = old.sentence.to_lowercase().find(&hay).map_or(0, |p| os.saturating_sub(p));
+    let Some(&at) = hits.iter().min_by_key(|&&i| i.abs_diff(expected)) else {
+        return Err(Error::Other(crate::i18n::t("改后的句子里要留着「{word}」", "Keep “{word}” in the sentence").replace("{word}", word)));
+    };
+    let u16 = |b: usize| new[..b].encode_utf16().count() as i64;
+    let (hs, he) = (u16(at), u16(at + needle.len()));
+    conn.execute("UPDATE context SET sentence = ?2, hl_start = ?3, hl_end = ?4 WHERE id = ?1", params![context_id, new, hs, he])?;
+    Ok(ContextRow { sentence: new, hl_start: hs, hl_end: he, ..old })
+}
+
 fn contexts_of(conn: &Connection, word_id: i64) -> Result<Vec<WordContext>> {
     let mut stmt = conn.prepare(
-        "SELECT c.id, c.sentence, c.hl_start, c.hl_end, c.app, c.window_title, c.url, c.created_at
+        "SELECT c.id, c.sentence, c.hl_start, c.hl_end, c.app, c.window_title, c.url, c.created_at, wc.sense
          FROM word_context wc JOIN context c ON c.id = wc.context_id
          WHERE wc.word_id = ?1 ORDER BY c.created_at DESC, c.id DESC",
     )?;
@@ -252,6 +310,7 @@ fn contexts_of(conn: &Connection, word_id: i64) -> Result<Vec<WordContext>> {
                 captured_at: r.get(7)?,
             },
             created_at: r.get(7)?,
+            sense: r.get(8)?,
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -397,6 +456,55 @@ mod tests {
             let x = save(c, "convulsed", None, None, &[])?;
             assert_eq!(merge_into(c, x, "convulse")?, x);
             assert_eq!(id_by_lemma(c, "convulse")?, Some(x));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn each_context_keeps_its_own_sense() -> crate::error::Result<()> {
+        let db = crate::db::Db::open_in_memory()?;
+        db.with_conn(|c| {
+            c.execute_batch(
+                "INSERT INTO context (id, lemma, surface, sentence, hl_start, hl_end, method, created_at) VALUES
+                   (1, 'out of the way', 'out of the way', 'A village out of the way.', 10, 24, 'uia', 1),
+                   (2, 'out of the way', 'out of the way', 'Nothing so very much out of the way.', 21, 35, 'uia', 2);",
+            )?;
+            let id = save(c, "out of the way", Some("偏僻的"), Some(1), &[])?;
+            set_context_sense(c, id, 1, Some("偏僻的"))?;
+            save(c, "out of the way", None, Some(2), &[])?;
+            set_context_sense(c, id, 2, Some("反常的；不寻常的"))?;
+            let w = get(c, id)?.expect("word");
+            assert_eq!(w.contexts[0].sense.as_deref(), Some("反常的；不寻常的"), "新的语境在前，带自己的意思");
+            assert_eq!(w.contexts[1].sense.as_deref(), Some("偏僻的"));
+            assert_eq!(w.shown_brief(), Some("反常的；不寻常的"), "显示最近语境的意思");
+            set_context_sense(c, id, 2, Some("  "))?;
+            let w = get(c, id)?.expect("word");
+            assert_eq!(w.contexts[0].sense, None, "清空后退回简释");
+            assert_eq!(w.shown_brief(), Some("偏僻的"));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn edited_context_sentence_keeps_the_word_highlighted() -> crate::error::Result<()> {
+        let db = crate::db::Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let long = "There was nothing so very remarkable in that; but when the Rabbit took a watch out of its waistcoat-pocket, Alice started to her feet.";
+            let hs = long.find("waistcoat").unwrap() as i64;
+            c.execute(
+                "INSERT INTO context (id, lemma, surface, sentence, hl_start, hl_end, method, created_at) VALUES (1, 'waistcoat', 'waistcoat', ?1, ?2, ?3, 'uia', 0)",
+                params![long, hs, hs + 9],
+            )?;
+            let row = edit_context_sentence(c, 1, "  the Rabbit took a watch out of its waistcoat-pocket  ")?;
+            assert_eq!(row.sentence, "the Rabbit took a watch out of its waistcoat-pocket");
+            assert_eq!(&row.sentence[row.hl_start as usize..row.hl_end as usize], "waistcoat");
+            // 改成大写也认得
+            let row = edit_context_sentence(c, 1, "WAISTCOAT pocket")?;
+            assert_eq!((row.hl_start, row.hl_end), (0, 9));
+            // 删掉了生词：拒绝，原句不变
+            assert!(edit_context_sentence(c, 1, "a watch").is_err());
+            let s: String = c.query_row("SELECT sentence FROM context WHERE id = 1", [], |r| r.get(0))?;
+            assert_eq!(s, "WAISTCOAT pocket");
             Ok(())
         })
     }

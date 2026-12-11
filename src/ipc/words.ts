@@ -5,6 +5,13 @@ import type { ContextRow } from "./history";
 
 export interface WordContext extends ContextRow {
   createdAt: number;
+  /** 收藏时这句里的意思；为空时显示词的简释 */
+  sense: string | null;
+}
+
+/** 卡片上显示的释义：最近那条语境自己的意思，没有就用简释 */
+export function shownBrief(w: Word): string | null {
+  return w.contexts[0]?.sense || w.brief;
 }
 
 export interface Word {
@@ -46,8 +53,21 @@ export interface WordbookStats {
   frequentUnsaved: string[];
 }
 
-export function saveWord(query: string, opts: { brief?: string | null; contextId?: number | null; tags?: string[] } = {}): Promise<number> {
-  return invoke<number>("save_word", { query, brief: opts.brief ?? null, contextId: opts.contextId ?? null, tags: opts.tags ?? null });
+export function saveWord(
+  query: string,
+  opts: { brief?: string | null; contextId?: number | null; tags?: string[]; sense?: string | null } = {},
+): Promise<number> {
+  return invoke<number>("save_word", { query, brief: opts.brief ?? null, contextId: opts.contextId ?? null, tags: opts.tags ?? null, sense: opts.sense ?? null });
+}
+
+/** 改这条语境里这个词的意思（空串清掉，退回简释） */
+export function setContextSense(wordId: number, contextId: number, sense: string | null): Promise<void> {
+  return invoke("set_context_sense", { wordId, contextId, sense });
+}
+
+/** 删减语境句：生词必须还在句中，返回改后的语境 */
+export function editContextSentence(contextId: number, sentence: string): Promise<ContextRow> {
+  return invoke<ContextRow>("edit_context_sentence", { contextId, sentence });
 }
 
 export function wordId(query: string): Promise<number | null> {

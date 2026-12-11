@@ -28,6 +28,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (20, include_str!("../../migrations/0020_translation.sql")),
     (21, include_str!("../../migrations/0021_dict_file_sig.sql")),
     (22, include_str!("../../migrations/0022_context_ai.sql")),
+    (23, include_str!("../../migrations/0023_context_sense.sql")),
 ];
 
 pub fn latest_version() -> i32 {

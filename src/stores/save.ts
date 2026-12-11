@@ -1,7 +1,8 @@
 // 收藏当前词（Ctrl+S）：主窗口与弹窗共用。简释取首个命中词典的摘要（去掉开头的词头）。
 
 import { useEffect, useState } from "react";
-import { saveWord, wordId } from "../ipc/words";
+import { saveWord, setContextSense, wordId } from "../ipc/words";
+import { briefFor, useContextSense } from "./contextSense";
 import type { Card } from "./lookup";
 import { toast } from "./toast";
 import { tr } from "../i18n";
@@ -63,12 +64,28 @@ export function useSaveWord(query: string | undefined, cards: Card[], contextId:
     };
   }, [query]);
 
+  // 收藏后在「当前语境」里换了意思（点了备选或让 AI 判断）：这次收进去的那条语境跟着改
+  const sense = useContextSense((s) => s.sense);
+  const source = useContextSense((s) => s.source);
+  const [linked, setLinked] = useState<number | null>(null);
+  useEffect(() => setLinked(null), [query]);
+  useEffect(() => {
+    if (savedId === null || linked === null || linked !== contextId || !sense || source === "auto") return;
+    setContextSense(savedId, contextId, sense).then(
+      () => toast(tr("这句里的意思改为：{sense}", { sense })),
+      () => undefined,
+    );
+    // 只在意思变了时同步
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sense, source]);
+
   const save = async () => {
     if (!query || !enabled) return;
     try {
-      const id = await saveWord(query, { brief: briefOf(cards, query), contextId });
+      const id = await saveWord(query, { brief: briefFor(sense, briefOf(cards, query)), contextId, sense });
       const already = savedId !== null;
       setSavedId(id);
+      setLinked(contextId);
       toast(already ? tr("「{q}」已在生词本，已追加语境", { q: query }) : tr("已收藏「{q}」", { q: query }), tr("生词本 Ctrl+B"));
     } catch (e) {
       toast(tr("收藏失败：{error}", { error: String(e) }));

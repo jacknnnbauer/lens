@@ -3,7 +3,9 @@
 //! 1. 预处理：合并 PDF 的 `-\n` 断词、单个换行换成空格、压缩空白（全程维护原文 → 新文本的偏移映射）
 //! 2. `icu_segmenter` 按 UAX #29 切句
 //! 3. 后处理：切点落在常见缩写后（Mr. Dr. e.g. U.S. …）时与后句合并
-//! 4. 超过 400 字时以选区为中心各取 180 字，两端加 `…`
+//! 4. 超过 200 字时按从句截：先在分号、冒号、破折号、括号处切，还长再在逗号处切，
+//!    从生词所在的那段向两侧扩到 200 字以内，两端加 `…`
+//! 5. 切不出来（没有标点的超长句）且超过 400 字时，以选区为中心各取 180 字
 
 use icu_segmenter::SentenceSegmenter;
 use serde::Serialize;
@@ -11,6 +13,8 @@ use serde::Serialize;
 /// 句子超过这个字数就截取
 const MAX_CHARS: usize = 400;
 const WINDOW_CHARS: usize = 180;
+/// 超过这个字数就按从句截（收进生词本的语境句太长不好记）
+const CLAUSE_CHARS: usize = 200;
 /// 前后各带几句，供弹窗 Alt+←/→ 扩展语境
 const NEIGHBORS: usize = 3;
 
@@ -143,6 +147,72 @@ fn boundaries(text: &str) -> Vec<usize> {
     out
 }
 
+/// 切点：`strong` 为真时是分号、冒号、破折号、括号，否则是逗号。返回每段开头的字节偏移（不含 0）。
+/// 分号、冒号、逗号后面要跟空白才算（10:30、1,000 不切）。
+fn cuts(s: &str, from: usize, to: usize, strong: bool) -> Vec<usize> {
+    let text = &s[from..to];
+    let mut out = Vec::new();
+    let mut it = text.char_indices().peekable();
+    while let Some((i, c)) = it.next() {
+        let next_space = it.peek().is_some_and(|&(_, n)| n.is_whitespace());
+        let at = match c {
+            ';' | ':' if strong && next_space => Some(i + c.len_utf8()),
+            '—' | '–' | ')' if strong => Some(i + c.len_utf8()),
+            '(' if strong => Some(i),
+            ',' if !strong && next_space => Some(i + c.len_utf8()),
+            _ => None,
+        };
+        if let Some(a) = at.filter(|&a| a > 0 && a < text.len()) {
+            out.push(from + a);
+        }
+    }
+    out
+}
+
+/// 从选区所在的片段起，轮流往右、往左并入相邻片段，只要总长不超过 CLAUSE_CHARS
+fn grow(s: &str, from: usize, to: usize, sel: (usize, usize), cut_at: &[usize]) -> (usize, usize) {
+    let mut b = vec![from];
+    b.extend(cut_at.iter().copied());
+    b.push(to);
+    let piece = |byte: usize| b.partition_point(|&x| x <= byte).saturating_sub(1).min(b.len() - 2);
+    let (mut i, mut j) = (piece(sel.0), piece(sel.1.saturating_sub(1).max(sel.0)));
+    let len = |i: usize, j: usize| s[b[i]..b[j + 1]].trim().chars().count();
+    loop {
+        if j + 2 < b.len() && len(i, j + 1) <= CLAUSE_CHARS {
+            j += 1;
+        } else if i > 0 && len(i - 1, j) <= CLAUSE_CHARS {
+            i -= 1;
+        } else {
+            break;
+        }
+    }
+    (b[i], b[j + 1])
+}
+
+/// 长句按从句截：返回保留部分的字节区间；截不到 CLAUSE_CHARS 以内时为 None
+fn clause_range(s: &str, sel: (usize, usize)) -> Option<(usize, usize)> {
+    if s.chars().count() <= CLAUSE_CHARS {
+        return None;
+    }
+    let (mut a, mut z) = grow(s, 0, s.len(), sel, &cuts(s, 0, s.len(), true));
+    if s[a..z].trim().chars().count() > CLAUSE_CHARS {
+        (a, z) = grow(s, a, z, sel, &cuts(s, a, z, false));
+    }
+    (s[a..z].trim().chars().count() <= CLAUSE_CHARS).then_some((a, z))
+}
+
+/// 截取 [a, z)，去掉两端的空白和断开处的标点，截断的一端加 `…`。返回 (新句, 原句起点, 前缀长度)
+fn clip(s: &str, a: usize, z: usize) -> (String, usize, usize) {
+    const EDGE: &[char] = &[',', ';', ':', '—', '–', ' '];
+    let slice = &s[a..z];
+    let body = slice.trim_start_matches(|c: char| c.is_whitespace() || (a > 0 && EDGE.contains(&c)));
+    let origin = a + (slice.len() - body.len());
+    let body = body.trim_end_matches(|c: char| c.is_whitespace() || (z < s.len() && EDGE.contains(&c)));
+    let prefix = if a > 0 { "…" } else { "" };
+    let suffix = if z < s.len() { "…" } else { "" };
+    (format!("{prefix}{body}{suffix}"), origin, prefix.len())
+}
+
 /// 截到选区两侧各 ~WINDOW_CHARS 个字符，切点对齐到单词边界。
 /// 返回新句子，以及把原句字节偏移换算到新句的函数所需的 (原句起点, 前缀长度)。
 fn window(sentence: &str, sel: (usize, usize)) -> (String, usize, usize) {
@@ -194,7 +264,12 @@ pub fn extract(paragraph: &str, sel16: (usize, usize)) -> Option<ContextSentence
     let sentence = raw.trim();
     let (sel_s, sel_e) = (cs - start - lead, (ce - start - lead).min(sentence.len()));
 
-    let (sentence, sel_s, sel_e) = if sentence.chars().count() > MAX_CHARS {
+    let (sentence, sel_s, sel_e) = if let Some((a, z)) = clause_range(sentence, (sel_s, sel_e)) {
+        let (w, origin, prefix) = clip(sentence, a, z);
+        let to_new = |b: usize| (b.saturating_sub(origin) + prefix).min(w.len());
+        let (x, y) = (to_new(sel_s), to_new(sel_e));
+        (w, x, y)
+    } else if sentence.chars().count() > MAX_CHARS {
         let (w, origin, prefix) = window(sentence, (sel_s, sel_e));
         // 选区一定落在窗口内（窗口以选区为中心），所以 b >= origin
         let to_new = |b: usize| (b.saturating_sub(origin) + prefix).min(w.len());
@@ -279,6 +354,32 @@ mod tests {
         assert!(s.starts_with('…') && s.ends_with('…'));
         assert!(s.chars().count() <= 2 * WINDOW_CHARS + 10, "{}", s.chars().count());
         assert!(!s.contains("  "));
+    }
+
+    const ALICE: &str = "There was nothing so very remarkable in that; nor did Alice think it so very much out of the way to hear the Rabbit say to itself, \u{201c}Oh dear, oh dear, I shall be late\u{201d} (when she thought it over afterwards, it occurred to her that she ought to have wondered at this, but at the time it all seemed quite natural); but when the Rabbit actually took a watch out of its waistcoat-pocket, and looked at it, and then hurried on, Alice started to her feet, for it flashed across her mind that she had never before seen a rabbit with either a waistcoat-pocket, or a watch to take out of it, and burning with curiosity, she ran across the field after it, and fortunately was just in time to see it pop down a large rabbit-hole under the hedge.";
+
+    #[test]
+    fn long_sentences_are_cut_at_clauses_around_the_word() {
+        let (s, hl) = pick(ALICE, "waistcoat");
+        assert_eq!(hl, "waistcoat");
+        assert!(s.chars().count() <= CLAUSE_CHARS + 2, "{} {s}", s.chars().count());
+        assert!(s.starts_with("…but when the Rabbit actually took a watch"), "{s}");
+        assert!(s.contains("Alice started to her feet"), "{s}");
+        assert!(s.ends_with('…'), "{s}");
+
+        let (s, hl) = pick(ALICE, "out of the way");
+        assert_eq!(hl, "out of the way");
+        assert!(s.starts_with("There was nothing so very remarkable in that; nor did Alice"), "{s}");
+        assert!(s.contains("I shall be late"), "{s}");
+        assert!(!s.contains("waistcoat"), "{s}");
+        assert!(s.chars().count() <= CLAUSE_CHARS + 2, "{} {s}", s.chars().count());
+    }
+
+    #[test]
+    fn medium_sentences_are_kept_whole() {
+        let p = "Although the committee had argued for weeks about the budget, the proposal, which nobody really liked, was finally approved on Friday; everyone went home relieved.";
+        let (s, _) = pick(p, "proposal");
+        assert_eq!(s, p);
     }
 
     #[test]

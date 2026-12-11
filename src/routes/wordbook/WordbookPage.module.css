@@ -475,3 +475,40 @@
   line-height: 1.5;
   color: var(--sub);
 }
+
+/* 详情里的语境：双击原句删减、双击「这句里」改意思 */
+.contexts .quote {
+  cursor: text;
+}
+
+.sense {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text);
+  cursor: text;
+}
+
+.sense[data-inherited] {
+  color: var(--faint);
+}
+
+.editQuote,
+.editSense {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-gloss);
+  font-size: 15px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.editSense {
+  margin-top: 2px;
+  font-family: inherit;
+  font-size: 13px;
+}

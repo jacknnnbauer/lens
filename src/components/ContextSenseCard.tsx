@@ -4,7 +4,8 @@
 import { Fragment, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { tr } from "../i18n";
-import { contextSense, type ContextSenseResult } from "../ipc/lookup";
+import { contextSense, type ContextSenseResult, type SenseCandidate } from "../ipc/lookup";
+import { useContextSense } from "../stores/contextSense";
 import { createContextAi } from "../stores/contextAi";
 import type { Card } from "../stores/lookup";
 import styles from "./ContextSenseCard.module.css";
@@ -44,6 +45,8 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
   const [pasting, setPasting] = useState(false);
   const [draft, setDraft] = useState("");
   const [showWhy, setShowWhy] = useState(false);
+  /** 在备选里点选的意思（收藏时用它） */
+  const [picked, setPicked] = useState<SenseCandidate | null>(null);
   const hits = cards.filter((c) => c.status === "hit");
   const hitKey = hits.map((c) => c.id).join(",");
   // 词义判断靠英文义项、COCA 搭配和词性规则：点的是中文词就只显示句子，供换词
@@ -55,6 +58,8 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
   useEffect(() => {
     setResult(null);
     setError(null);
+    setPicked(null);
+    useContextSense.getState().clear();
     if (!ctx || !word || !english || hits.length === 0) {
       void aiStore.getState().show(null);
       return;
@@ -70,7 +75,12 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
     // AI 判断过的这句直接显示（只读缓存，不花钱）
     void aiStore.getState().show(input);
     contextSense(input).then(
-      (r) => alive && setResult(r),
+      (r) => {
+        if (!alive) return;
+        setResult(r);
+        // 有把握才拿来当收藏的释义；没把握时用词典摘要，等用户点选或让 AI 判断
+        if (r.best && r.confident) useContextSense.getState().publish(r.best.label, "auto");
+      },
       (e) => alive && setError(String(e)),
     );
     return () => {
@@ -79,6 +89,20 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
     // hits 由 hitKey 代表：卡片内容变了（查询完成）才重算
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [word, english, ctx?.sentence, ctx?.hlStart, ctx?.hlEnd, hitKey]);
+
+  useEffect(() => () => useContextSense.getState().clear(), []);
+  // AI 判断出的中文意思（含缓存）比本地判断更贴切
+  useEffect(() => {
+    if (ai.status === "done" && ai.result?.zh) useContextSense.getState().publish(ai.result.zh, "ai");
+  }, [ai.status, ai.result]);
+
+  const pick = (c: SenseCandidate) => {
+    setPicked(c);
+    useContextSense.getState().publish(c.label, "pick");
+  };
+  const shown = picked ?? result?.best ?? null;
+  // 点选后，原来的判断也放进备选，可以点回去
+  const alternatives = result ? [result.best, ...result.others].filter((c): c is SenseCandidate => !!c && c !== shown) : [];
 
   const draftWords = splitWords(draft.trim());
   const ctxWords = ctx ? splitWords(ctx.sentence) : [];
@@ -99,7 +123,12 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
     <section className={styles.card} aria-label={tr("当前语境")} data-word-lookup="" data-ui="card">
       <header className={styles.head}>
         <span className={styles.title}>{tr("当前语境")}</span>
-        {result?.best && <span className={styles.badge} data-sure={result.confident || undefined}>{tr(result.confident ? "有把握" : "初步判断")}</span>}
+        {result?.best &&
+          (picked ? (
+            <span className={styles.badge} data-sure="">{tr("你选的")}</span>
+          ) : (
+            <span className={styles.badge} data-sure={result.confident || undefined}>{tr(result.confident ? "有把握" : "初步判断")}</span>
+          ))}
         {allowPaste && (
           <button type="button" className={styles.link} onClick={() => setPasting((p) => !p)}>
             {tr(pasting ? "收起" : "换一句")}
@@ -169,11 +198,11 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
       {ctx && english && !result && !error && hits.length > 0 && <p className={styles.note}>{tr("判断中…")}</p>}
       {ctx && result && !result.best && <p className={styles.note}>{tr("词典里没有抽出可比较的义项")}</p>}
 
-      {ctx && result?.best && (
+      {ctx && result?.best && shown && (
         <>
           <p className={styles.sense}>
             <span className={styles.k}>{tr("当前词义")}</span>
-            <span className={styles.v}>{result.best.label}</span>
+            <span className={styles.v}>{shown.label}</span>
           </p>
           <p className={styles.meta}>
             {result.pos && (
@@ -181,17 +210,17 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
                 {tr("词性：{pos}", { pos: tr(POS_NAME[result.pos] ?? result.pos) })}
               </span>
             )}
-            <span>{tr("{dict} · 义项 {n}", { dict: result.best.firstDict, n: result.best.senseNo })}</span>
-            {result.best.dicts.length > 1 && <span>{tr("{n} 本词典都有这个意思", { n: result.best.dicts.length })}</span>}
+            <span>{tr("{dict} · 义项 {n}", { dict: shown.firstDict, n: shown.senseNo })}</span>
+            {shown.dicts.length > 1 && <span>{tr("{n} 本词典都有这个意思", { n: shown.dicts.length })}</span>}
           </p>
-          {result.reasons.length > 0 && (
+          {!picked && result.reasons.length > 0 && (
             <ul className={styles.reasons}>
               {result.reasons.map((r) => (
                 <li key={r}>{r}</li>
               ))}
             </ul>
           )}
-          {(result.ruledOut.length > 0 || result.others.length > 0) && (
+          {(result.ruledOut.length > 0 || alternatives.length > 0) && (
             <>
               <button type="button" className={styles.link} aria-expanded={showWhy} onClick={() => setShowWhy((s) => !s)}>
                 {tr(showWhy ? "收起" : "为什么不是其他意思？")}
@@ -201,8 +230,16 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
                   {result.ruledOut.map((r) => (
                     <li key={r}>{r}</li>
                   ))}
-                  {result.others.map((o) => (
-                    <li key={o.label}>{tr("备选：{label}（{dict} · 义项 {n}）", { label: o.label, dict: o.firstDict, n: o.senseNo })}</li>
+                  {alternatives.map((o) => (
+                    <li key={o.label}>
+                      <button type="button" className={styles.alt} title={tr("用这个意思（收藏时记在这句下面）")} onClick={() => pick(o)}>
+                        {tr(o === result.best ? "原判断：{label}（{dict} · 义项 {n}）" : "备选：{label}（{dict} · 义项 {n}）", {
+                          label: o.label,
+                          dict: o.firstDict,
+                          n: o.senseNo,
+                        })}
+                      </button>
+                    </li>
                   ))}
                 </ul>
               )}

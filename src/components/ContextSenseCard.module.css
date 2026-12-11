@@ -194,3 +194,21 @@
   line-height: 1.6;
   color: var(--text);
 }
+
+/* 备选义项：点一下改用这个意思（收藏时记在这句下面） */
+.alt {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.alt:hover,
+.alt:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

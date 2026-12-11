@@ -96,7 +96,7 @@ pub fn anki_note(w: &Word, pos: Option<String>, meaning: Option<String>, pronunc
         word: html_escape(&w.lemma),
         pronunciation,
         pos: html_escape(pos.as_deref().unwrap_or_default()),
-        meaning: html_escape(w.brief.as_deref().filter(|b| !b.trim().is_empty()).or(meaning.as_deref()).unwrap_or_default()),
+        meaning: html_escape(w.shown_brief().or(meaning.as_deref()).unwrap_or_default()),
         sentence: first.map(sentence_html).unwrap_or_default(),
         cloze: first.map(cloze_html).unwrap_or_default(),
         source: first.map(source_html).unwrap_or_default(),
@@ -114,7 +114,7 @@ pub fn anki(words: &[Word]) -> String {
         let more = more_contexts(w);
         let cols = [
             html_escape(&w.lemma),
-            html_escape(w.brief.as_deref().unwrap_or_default()),
+            html_escape(w.shown_brief().unwrap_or_default()),
             first.map(|c| sentence_html(&c.context)).unwrap_or_default(),
             first.map(|c| source_html(&c.context)).unwrap_or_default(),
             more,
@@ -142,7 +142,7 @@ pub fn csv(words: &[Word]) -> String {
         let c = w.contexts.first().map(|c| &c.context);
         let row = [
             w.lemma.clone(),
-            w.brief.clone().unwrap_or_default(),
+            w.shown_brief().unwrap_or_default().to_string(),
             c.map(|c| c.sentence.clone()).unwrap_or_default(),
             c.and_then(|c| c.window_title.clone()).unwrap_or_default(),
             c.and_then(|c| c.url.clone()).unwrap_or_default(),
@@ -185,10 +185,12 @@ mod tests {
                         captured_at: 0,
                     },
                     created_at: 0,
+                    sense: None,
                 },
                 WordContext {
                     context: ContextRow { id: 2, sentence: "A recapture\tlater.".into(), hl_start: 2, hl_end: 11, app: None, window_title: None, url: None, captured_at: 0 },
                     created_at: 0,
+                    sense: None,
                 },
             ],
             lookups: 0,

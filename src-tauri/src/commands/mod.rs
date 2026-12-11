@@ -11,6 +11,7 @@ pub mod fulltext;
 pub mod history;
 pub mod lookup;
 pub mod online;
+pub mod ocr;
 pub mod popup;
 pub mod scan;
 pub mod settings;

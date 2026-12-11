@@ -57,6 +57,10 @@ export interface CaptureStatus {
   hotkeyRegistered: boolean;
   hotkeyError: string | null;
   doubleCopy: boolean;
+  /** 截图取词快捷键（空 = 关闭） */
+  ocrHotkey: string;
+  ocrRegistered: boolean;
+  ocrError: string | null;
 }
 
 export function captureStatus(): Promise<CaptureStatus> {

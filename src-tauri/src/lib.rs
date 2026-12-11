@@ -187,6 +187,30 @@ pub(crate) fn ensure_popup(app: &tauri::AppHandle) {
     });
 }
 
+static OCR_CREATED: std::sync::Once = std::sync::Once::new();
+
+/// 截图取词窗口：无边框、置顶、不进任务栏，铺满截图的那块屏幕；用的时候才建，之后一直留着（隐藏）
+pub(crate) fn ensure_ocr_window(app: &tauri::AppHandle) {
+    OCR_CREATED.call_once(|| {
+        if app.get_webview_window(capture::ocr::OCR_WINDOW).is_some() {
+            return;
+        }
+        let built = portable::window(WebviewWindowBuilder::new(app, capture::ocr::OCR_WINDOW, WebviewUrl::App("index.html".into())))
+            .title("词镜 Lens · 截图取词")
+            .decorations(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .shadow(false)
+            .visible(false)
+            .focused(false)
+            .build();
+        if let Err(e) = built {
+            tracing::error!(error = %e, "创建截图取词窗口失败");
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // 便携版：数据放 exe 旁边。放不了（比如只读位置）就说明原因后退出，不退回系统目录
@@ -240,9 +264,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        capture::on_trigger(app, capture::Trigger::Hotkey);
+                        if capture::ocr::is_ocr_shortcut(shortcut.id()) {
+                            capture::on_ocr_trigger(app);
+                        } else {
+                            capture::on_trigger(app, capture::Trigger::Hotkey);
+                        }
                     }
                 })
                 .build(),
@@ -343,8 +371,9 @@ pub fn run() {
             let service = capture::start(app.handle().clone(), capture_settings.double_copy)?;
             // 快捷键被其他程序占用时不影响启动，状态交给界面提示
             let status = capture::register_hotkey(app.handle(), None, &capture_settings.hotkey);
+            let (ocr_registered, ocr_error) = capture::register_ocr_hotkey(app.handle(), None, &capture_settings.ocr_hotkey);
             if let Ok(mut s) = service.status.lock() {
-                *s = capture::CaptureStatus { double_copy: s.double_copy, ..status };
+                *s = capture::CaptureStatus { double_copy: s.double_copy, ocr_hotkey: capture_settings.ocr_hotkey.clone(), ocr_registered, ocr_error, ..status };
             }
             app.manage(service);
             if let Err(e) = build_tray(app.handle()) {
@@ -539,6 +568,12 @@ pub fn run() {
             commands::batch::batch_window_ready,
             commands::batch::export_print_pdf_outline,
             commands::popup::hide_popup,
+            commands::ocr::ocr_shot,
+            commands::ocr::ocr_image,
+            commands::ocr::ocr_ready,
+            commands::ocr::ocr_recognize,
+            commands::ocr::ocr_lookup,
+            commands::ocr::ocr_close,
             commands::popup::capture_status,
             commands::popup::write_clipboard,
             commands::popup::open_in_main,

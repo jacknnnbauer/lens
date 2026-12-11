@@ -208,6 +208,8 @@ pub struct Capture {
     /// 是否启用 Ctrl+C+C
     pub double_copy: bool,
     pub ocr_fallback: bool,
+    /// 截图取词快捷键（截下光标所在屏幕，框选或点词查）；空 = 关闭
+    pub ocr_hotkey: String,
     /// 取词超时，超时先弹窗
     pub timeout_ms: u64,
     /// Lens 窗口内查词（释义、例句、语境句里的词）：dblclick 双击 | click 单击 | drag 划词 | off 关闭
@@ -232,6 +234,7 @@ impl Default for Capture {
             hotkey: "Ctrl+Alt+Space".into(),
             double_copy: true,
             ocr_fallback: false,
+            ocr_hotkey: "Ctrl+Alt+O".into(),
             timeout_ms: 150,
             in_app_trigger: "dblclick".into(),
             auto_save: false,

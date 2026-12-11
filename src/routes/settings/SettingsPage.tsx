@@ -572,11 +572,18 @@ function AiUsageStats() {
   );
 }
 
-function HotkeyField({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+/** 全局快捷键录制框。`kind`：划词查词 / 截图取词（截图取词按 Backspace 可以关掉） */
+function HotkeyField({ value, onSave, kind = "lookup" }: { value: string; onSave: (v: string) => void; kind?: "lookup" | "ocr" }) {
   const [recording, setRecording] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const status = useCaptureStatus();
+  const captureStatus = useCaptureStatus();
+  const status =
+    captureStatus &&
+    (kind === "ocr"
+      ? { hotkey: captureStatus.ocrHotkey, hotkeyRegistered: captureStatus.ocrRegistered, hotkeyError: captureStatus.ocrError }
+      : captureStatus);
   const btn = useRef<HTMLButtonElement>(null);
+  const statusId = `hotkey-status-${kind}`;
 
   return (
     <div className={styles.hotkey}>
@@ -585,7 +592,7 @@ function HotkeyField({ value, onSave }: { value: string; onSave: (v: string) => 
         type="button"
         className={styles.recorder}
         data-recording={recording || undefined}
-        aria-describedby="hotkey-status"
+        aria-describedby={statusId}
         onClick={() => {
           setRecording(true);
           setMessage(null);
@@ -599,6 +606,12 @@ function HotkeyField({ value, onSave }: { value: string; onSave: (v: string) => 
             setRecording(false);
             return;
           }
+          if (kind === "ocr" && (e.key === "Backspace" || e.key === "Delete") && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+            setRecording(false);
+            setMessage(null);
+            if (value) onSave("");
+            return;
+          }
           const r = formatHotkey(e);
           if (!r) return;
           if (!r.ok) {
@@ -610,11 +623,11 @@ function HotkeyField({ value, onSave }: { value: string; onSave: (v: string) => 
           if (r.value !== value) onSave(r.value);
         }}
       >
-        {recording ? tr("请按下新的组合键…（Esc 取消）") : <kbd>{value}</kbd>}
+        {recording ? (kind === "ocr" ? tr("请按下新的组合键…（Esc 取消，Backspace 关闭）") : tr("请按下新的组合键…（Esc 取消）")) : value ? <kbd>{value}</kbd> : tr("已关闭")}
       </button>
-      <span id="hotkey-status" className={styles.hint} role="status">
+      <span id={statusId} className={styles.hint} role="status">
         {message ??
-          (status?.hotkey === value
+          (value && status?.hotkey === value
             ? status.hotkeyRegistered
               ? tr("已生效")
               : tr("未生效：{reason}", { reason: status.hotkeyError ?? tr("注册失败") })
@@ -1179,6 +1192,13 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               <small>{tr("在任何程序里选中文字后按下，弹出查词窗口；点击后按下新组合键即可更换")}</small>
             </span>
             <HotkeyField value={cap.hotkey} onSave={(v) => void updateNow({ capture: { hotkey: v } })} />
+          </div>
+          <div className={styles.row}>
+            <span>
+              {tr("截图取词快捷键")}
+              <small>{tr("扫描版 PDF、图片、视频字幕这类复制不了文字的地方：按下后框选或直接点词，用 Windows 自带的文字识别，不联网")}</small>
+            </span>
+            <HotkeyField kind="ocr" value={cap.ocrHotkey ?? ""} onSave={(v) => void updateNow({ capture: { ocrHotkey: v } })} />
           </div>
           <p className={styles.hint}>{tr("下面这些只在 Lens 窗口里有效。和别的软件习惯冲突时，点击组合键后按下新的即可更换。")}</p>
           <AppKeys />

@@ -5,6 +5,7 @@
 //! - `lens-kbd-hook`：低级键盘钩子 + 消息循环（hook.rs）
 //! - 每次触发起一个短命线程：投递请求、最多等 `timeoutMs`，然后显示弹窗
 
+pub mod ocr;
 pub mod sentence;
 #[cfg(windows)]
 mod hook;
@@ -94,6 +95,10 @@ pub struct CaptureStatus {
     pub hotkey_registered: bool,
     pub hotkey_error: Option<String>,
     pub double_copy: bool,
+    /// 截图取词快捷键（空 = 关闭）
+    pub ocr_hotkey: String,
+    pub ocr_registered: bool,
+    pub ocr_error: Option<String>,
 }
 
 /// 注册（或改注册）全局快捷键：先注销旧的，再注册新的；失败只记录状态，不影响程序运行。
@@ -117,7 +122,97 @@ pub fn register_hotkey(app: &AppHandle, old: Option<&str>, new: &str) -> Capture
             if e.contains("already registered") { "已被其他程序占用".to_string() } else { e }
         }),
         double_copy: false,
+        ..Default::default()
     }
+}
+
+/// 注册（或改注册）截图取词快捷键；空字符串表示关闭。返回 (是否生效, 失败原因)
+pub fn register_ocr_hotkey(app: &AppHandle, old: Option<&str>, new: &str) -> (bool, Option<String>) {
+    let gs = app.global_shortcut();
+    if let Some(old) = old.and_then(|o| o.parse::<Shortcut>().ok()) {
+        let _ = gs.unregister(old);
+    }
+    ocr::SHORTCUT_ID.store(0, Ordering::Relaxed);
+    if new.trim().is_empty() {
+        return (false, None);
+    }
+    let result = new
+        .parse::<Shortcut>()
+        .map_err(|e| format!("快捷键格式无效：{e}"))
+        .and_then(|sc| gs.register(sc).map(|()| sc.id()).map_err(|e| e.to_string()));
+    match result {
+        Ok(id) => {
+            ocr::SHORTCUT_ID.store(id, Ordering::Relaxed);
+            tracing::info!(hotkey = new, "截图取词快捷键已注册");
+            (true, None)
+        }
+        Err(e) => {
+            tracing::warn!(hotkey = new, error = %e, "截图取词快捷键注册失败");
+            (false, Some(if e.contains("already registered") { "已被其他程序占用".to_string() } else { e }))
+        }
+    }
+}
+
+/// 截图取词：截下光标所在的屏幕，把截图窗口铺在这块屏幕上，推给界面（界面载入截图后再显示窗口）。
+pub fn on_ocr_trigger(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        let spawned = std::thread::Builder::new().name("lens-ocr-shot".into()).spawn(move || {
+            // 已经开着截图窗口时再按：先收起，免得截到自己
+            if let Some(w) = app.get_webview_window(ocr::OCR_WINDOW) {
+                if w.is_visible().unwrap_or(false) {
+                    let _ = w.hide();
+                    std::thread::sleep(Duration::from_millis(120));
+                }
+            }
+            let fg = win::foreground();
+            let mut shot = match ocr::grab_at_cursor() {
+                Ok(s) => s,
+                Err(e) => {
+                    tracing::warn!(error = %e, "截图取词：截屏失败");
+                    return;
+                }
+            };
+            shot.app = fg.app;
+            shot.title = fg.title;
+            let (left, top, width, height) = (shot.left, shot.top, shot.width, shot.height);
+            if let Ok(mut s) = ocr::SHOT.lock() {
+                *s = Some(shot);
+            }
+            crate::ensure_ocr_window(&app);
+            let Some(w) = app.get_webview_window(ocr::OCR_WINDOW) else { return };
+            let _ = w.set_position(PhysicalPosition::new(left, top));
+            let _ = w.set_size(PhysicalSize::new(width, height));
+            let _ = w.emit_to(ocr::OCR_WINDOW, ocr::EVENT_SHOT, serde_json::json!({ "width": width, "height": height }));
+            tracing::info!(width, height, "截图取词：已截屏");
+        });
+        if let Err(e) = spawned {
+            tracing::warn!(error = %e, "无法创建截屏线程");
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// 截图上点了一个词：所在的那几行当语境句存下（来源记成截图时的前台程序），在词旁边弹出查词小窗
+pub fn show_ocr(app: &AppHandle, text: &str, paragraph: &str, sel16: (usize, usize), anchor: Anchor, source_app: Option<&str>, title: Option<&str>) -> Result<()> {
+    let text = clip_query(text);
+    if text.is_empty() {
+        return Ok(());
+    }
+    let id = app.try_state::<CaptureService>().map_or(0, |s| s.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+    let ctx = sentence::extract(paragraph, sel16);
+    let context_id = ctx.as_ref().and_then(|c| store_context(app, &text, c, "ocr", source_app, title));
+    let event = CaptureEvent {
+        id,
+        text,
+        context_id,
+        sentence: ctx,
+        source: CaptureSource { method: "ocr", app: source_app.map(str::to_string), window_title: title.map(str::to_string), url: None },
+        ms: 0.0,
+    };
+    show_popup(app, &event, Some(anchor))
 }
 
 /// 取词服务：持有发往工作线程的通道。

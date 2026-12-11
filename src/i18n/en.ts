@@ -1795,4 +1795,13 @@ export const en: Record<string, string> = {
   "{n} 句 · {books} 本": "{n} sentences · {books} books",
   "回到书里这一句": "Open the book at this sentence",
   "还有 {n} 句": "{n} more",
+  "这里没认出文字，换个地方框选试试": "No text found here. Try selecting another area.",
+  "正在识别…": "Recognizing…",
+  "点词查释义 · 再拖一个框换一块 · Esc 退出": "Click a word to look it up · Drag again for another area · Esc to exit",
+  "拖动框选文字，或直接点一个词 · Esc 退出": "Drag over some text, or click a word · Esc to exit",
+  "请按下新的组合键…（Esc 取消，Backspace 关闭）": "Press a new key combination… (Esc to cancel, Backspace to turn off)",
+  "已关闭": "Off",
+  "截图取词快捷键": "Screenshot lookup shortcut",
+  "扫描版 PDF、图片、视频字幕这类复制不了文字的地方：按下后框选或直接点词，用 Windows 自带的文字识别，不联网":
+    "For text you can’t copy, like scanned PDFs, images and video subtitles: press it, then drag over the text or click a word. Uses the text recognition built into Windows, offline.",
 };

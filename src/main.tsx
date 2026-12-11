@@ -8,6 +8,7 @@ import { MainWindow } from "./windows/main/MainWindow";
 
 // 主窗口在启动的关键路径上，直接打包进入口；迷你弹窗、导出窗口用到时再加载自己的代码
 const PopupWindow = lazy(() => import("./windows/popup/PopupWindow").then((m) => ({ default: m.PopupWindow })));
+const OcrWindow = lazy(() => import("./windows/ocr/OcrWindow").then((m) => ({ default: m.OcrWindow })));
 const ExportRenderWindow = lazy(() => import("./windows/export/ExportRenderWindow").then((m) => ({ default: m.ExportRenderWindow })));
 
 // 开发模式下暴露状态仓库，方便通过 WebView2 调试端口检查（正式构建不包含）
@@ -55,7 +56,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
           // 导出窗口的语言跟随每个导出任务
           <ExportRenderWindow />
         ) : (
-          <LangRoot>{label === "popup" ? <PopupWindow /> : <MainWindow />}</LangRoot>
+          <LangRoot>{label === "popup" ? <PopupWindow /> : label === "ocr" ? <OcrWindow /> : <MainWindow />}</LangRoot>
         )}
       </Suspense>
     </ErrorBoundary>

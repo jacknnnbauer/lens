@@ -66,6 +66,12 @@ tauri-plugin-updater = "2"
 # 与 Tauri/wry 使用的版本一致，用于 WebView2 PrintToPdf
 webview2-com = "0.39.1"
 windows = { version = "0.62", features = [
+  "Foundation",
+  "Foundation_Collections",
+  "Globalization",
+  "Graphics_Imaging",
+  "Media_Ocr",
+  "Storage_Streams",
   "Win32_Foundation",
   "Win32_Graphics_Dwm",
   "Win32_Graphics_Gdi",

@@ -37,14 +37,24 @@ pub async fn set_settings(app: AppHandle, state: State<'_, AppState>, patch: ser
     if hotkey_changed {
         let status = capture::register_hotkey(&app, Some(&before.capture.hotkey), &after.capture.hotkey);
         if let Ok(mut s) = service.status.lock() {
-            *s = capture::CaptureStatus { double_copy: s.double_copy, ..status };
+            let keep = s.clone();
+            *s = capture::CaptureStatus { double_copy: keep.double_copy, ocr_hotkey: keep.ocr_hotkey, ocr_registered: keep.ocr_registered, ocr_error: keep.ocr_error, ..status };
+        }
+    }
+    let ocr_changed = before.capture.ocr_hotkey != after.capture.ocr_hotkey;
+    if ocr_changed {
+        let (ok, err) = capture::register_ocr_hotkey(&app, Some(&before.capture.ocr_hotkey), &after.capture.ocr_hotkey);
+        if let Ok(mut s) = service.status.lock() {
+            s.ocr_hotkey = after.capture.ocr_hotkey.clone();
+            s.ocr_registered = ok;
+            s.ocr_error = err;
         }
     }
     let double_copy_changed = before.capture.double_copy != after.capture.double_copy;
     if double_copy_changed {
         service.set_double_copy(&app, after.capture.double_copy)?;
     }
-    if hotkey_changed || double_copy_changed {
+    if hotkey_changed || double_copy_changed || ocr_changed {
         if let Ok(s) = service.status.lock() {
             let _ = app.emit(EVENT_CAPTURE_STATUS, s.clone());
         }

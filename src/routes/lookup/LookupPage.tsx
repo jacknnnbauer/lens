@@ -70,6 +70,11 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
   const dictCount = useDicts((s) => s.dicts.filter((d) => d.loaded).length);
   const dictsLoaded = useDicts((s) => s.loaded);
   const searchBox = useRef<SearchBoxHandle>(null);
+  // 聚焦搜索框并滚回顶部：往下翻过词典卡片后按 Ctrl+K，搜索框要回到眼前
+  const focusSearchTop = () => {
+    scrollRoot().scrollTo({ top: 0 });
+    searchBox.current?.focus();
+  };
   const { saved, save, enabled: canSave } = useSaveWord(handle?.normalized || handle?.query, cards);
   const saveKey = useKeyLabel("save");
   const exportKey = useKeyLabel("export");
@@ -126,7 +131,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
     ref,
     () => ({
       lookupWord,
-      focusSearch: () => searchBox.current?.focus(),
+      focusSearch: () => focusSearchTop(),
       openExport: () => {
         if (canExportRef.current) setExportOpen(true);
       },
@@ -213,7 +218,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
         // 按钮、链接上的 Enter 照常生效
         if (t && /^(BUTTON|A|SUMMARY)$/.test(t.tagName)) return;
         e.preventDefault();
-        searchBox.current?.focus();
+        focusSearchTop();
       } else if (printable) {
         // 这个键由搜索框接手（替换掉原来的词）；之后焦点已在输入框里，后续按键照常输入
         e.preventDefault();
@@ -229,7 +234,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
     const onKey = (e: KeyboardEvent) => {
       if (pressed(e, "focusSearch")) {
         e.preventDefault();
-        searchBox.current?.focus();
+        focusSearchTop();
       } else if (pressed(e, "save")) {
         e.preventDefault();
         void saveRef.current();

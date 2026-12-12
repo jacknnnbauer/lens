@@ -1,6 +1,6 @@
 // 查词页 · 简洁单栏：搜索行 → 词典跳转条 → 词典卡片。
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { WordFamily } from "../../components/WordFamily";
 import { BookExamples } from "../../components/BookExamples";
 import { ReverseStrip } from "../../components/ReverseStrip";
@@ -33,6 +33,7 @@ import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import type { CopyFormat } from "../../copy/convert";
 import { copyCard, copyMerged, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
+import { riseIn } from "./riseIn";
 import { scrollRoot, scrollToTop } from "../../windows/main/scroll";
 import styles from "./LookupPage.module.css";
 import { tr } from "../../i18n";
@@ -92,6 +93,14 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
     autoSavedSeq.current = committed.seq;
     void saveRef.current();
   }, [autoSaveLookup, committed, handle, hasHit]);
+  // 确定查了一个词、第一批结果画出来时，结果依次浮上来；边打字边查的不播
+  const column = useRef<HTMLDivElement>(null);
+  const risenSeq = useRef(committed?.seq ?? null);
+  useLayoutEffect(() => {
+    if (!committed || !handle || risenSeq.current === committed.seq || committed.query !== handle.query.trim() || !(hasHit || done)) return;
+    risenSeq.current = committed.seq;
+    if (column.current) riseIn(column.current);
+  }, [committed, handle, hasHit, done]);
   const [exportOpen, setExportOpen] = useState(false);
   const canExportRef = useRef(false);
   const copyCfg = useSettings((s) => s.settings?.copy) ?? DEFAULT_COPY;
@@ -298,11 +307,12 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
 
   return (
     <div
+      ref={column}
       className={styles.column}
       data-wall={wall || undefined}
       style={wall && wallMaxHeight > 0 ? ({ "--card-max-h": `${wallMaxHeight}px`, "--card-overflow": "auto" } as React.CSSProperties) : undefined}
     >
-      <div className={styles.searchRow}>
+      <div className={styles.searchRow} data-no-rise="">
         <SearchBox ref={searchBox} onSearch={onSearchBox} onPickInSentence={pickInSentence} onTabOut={() => cardToggles()[0]?.focus()} />
         <button
           type="button"

@@ -482,6 +482,7 @@ pub fn run() {
             commands::annotations::annotation_set_note,
             commands::annotations::annotation_delete,
             commands::articles::article_progress,
+            commands::articles::article_fill_covers,
             commands::articles::article_delete,
             commands::articles::book_examples,
             commands::articles::book_open,

@@ -28,6 +28,12 @@ pub struct ArticleMeta {
     pub author: Option<String>,
     /// 电子书的章节数；普通文章是 0
     pub chapters: i64,
+    /// 书里自带的封面（压缩包里的路径）
+    pub cover: Option<String>,
+    /// 上次读到的那句话
+    pub last_text: Option<String>,
+    /// 读到的那一章叫什么
+    pub chapter_title: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -118,6 +124,10 @@ fn excerpt(md: &str, title: &str) -> String {
     lines.collect::<Vec<_>>().join(" ").chars().take(160).collect()
 }
 
+fn filled(s: Option<String>) -> Option<String> {
+    s.filter(|s| !s.trim().is_empty())
+}
+
 fn meta_of(r: &rusqlite::Row) -> rusqlite::Result<(ArticleMeta, String)> {
     let body: String = r.get(9)?;
     Ok((
@@ -133,12 +143,16 @@ fn meta_of(r: &rusqlite::Row) -> rusqlite::Result<(ArticleMeta, String)> {
             excerpt: String::new(),
             author: r.get(10)?,
             chapters: r.get(11)?,
+            cover: filled(r.get(12)?),
+            last_text: filled(r.get(13)?),
+            chapter_title: filled(r.get(14)?),
         },
         body,
     ))
 }
 
-const COLS: &str = "id, title, source_path, words, progress, created_at, updated_at, opened_at, 0, body, author, (SELECT COUNT(*) FROM article_chapter WHERE article_id = article.id)";
+const COLS: &str = "id, title, source_path, words, progress, created_at, updated_at, opened_at, 0, body, author, (SELECT COUNT(*) FROM article_chapter WHERE article_id = article.id), cover, last_text, \
+     (SELECT c.title FROM article_chapter c WHERE c.article_id = article.id AND c.idx = article.chapter)";
 
 /// 最近打开（或新建）的在前
 pub fn list(conn: &Connection) -> Result<Vec<ArticleMeta>> {
@@ -227,8 +241,16 @@ pub fn import_file(conn: &Connection, path: &str, text: &str) -> Result<i64> {
     }
 }
 
-pub fn set_progress(conn: &Connection, id: i64, progress: f64) -> Result<()> {
-    conn.execute("UPDATE article SET progress = ?2 WHERE id = ?1", params![id, progress.clamp(0.0, 1.0)])?;
+/// 书架上显示的「上次读到的那句」最多存这么多字
+const LAST_CHARS: usize = 200;
+
+fn last_text(text: Option<&str>) -> Option<String> {
+    filled(text.map(|t| t.trim().chars().take(LAST_CHARS).collect()))
+}
+
+/// `text` 是屏幕上第一段原文；没带就留着上次的
+pub fn set_progress(conn: &Connection, id: i64, progress: f64, text: Option<&str>) -> Result<()> {
+    conn.execute("UPDATE article SET progress = ?2, last_text = COALESCE(?3, last_text) WHERE id = ?1", params![id, progress.clamp(0.0, 1.0), last_text(text)])?;
     Ok(())
 }
 
@@ -286,7 +308,7 @@ pub struct ImportedBook {
 pub fn import_book(conn: &Connection, path: &str, hash: &str, fallback_title: &str, book: &Book) -> Result<ImportedBook> {
     let same: Option<i64> = conn.query_row("SELECT id FROM article WHERE book_hash = ?1", params![hash], |r| r.get(0)).optional()?;
     if let Some(id) = same {
-        conn.execute("UPDATE article SET source_path = ?2 WHERE id = ?1", params![id, path])?;
+        conn.execute("UPDATE article SET source_path = ?2, cover = ?3 WHERE id = ?1", params![id, path, book.cover.as_deref().unwrap_or_default()])?;
         return Ok(ImportedBook { id, stale_hash: None });
     }
     let total: i64 = book.chapters.iter().map(|c| c.words).sum();
@@ -299,16 +321,16 @@ pub fn import_book(conn: &Connection, path: &str, hash: &str, fallback_title: &s
         insert_chapters(conn, id, book)?;
         let last = book.chapters.len() as i64 - 1;
         conn.execute(
-            "UPDATE article SET book_hash = ?2, body = ?3, words = ?4, toc = ?5, author = ?6, chapter = MIN(chapter, ?7), updated_at = ?8 WHERE id = ?1",
-            params![id, hash, book.preview, total, toc_json(book)?, book.author, last, now],
+            "UPDATE article SET book_hash = ?2, body = ?3, words = ?4, toc = ?5, author = ?6, chapter = MIN(chapter, ?7), updated_at = ?8, cover = ?9 WHERE id = ?1",
+            params![id, hash, book.preview, total, toc_json(book)?, book.author, last, now, book.cover.as_deref().unwrap_or_default()],
         )?;
         return Ok(ImportedBook { id, stale_hash: Some(old) });
     }
     let title = book.title.as_deref().unwrap_or(fallback_title);
     let title = if title.chars().count() > MAX_TITLE { format!("{}…", title.chars().take(MAX_TITLE).collect::<String>()) } else { title.to_string() };
     conn.execute(
-        "INSERT INTO article (title, body, source_path, words, created_at, updated_at, book_hash, author, toc) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8)",
-        params![title, book.preview, path, total, now, hash, book.author, toc_json(book)?],
+        "INSERT INTO article (title, body, source_path, words, created_at, updated_at, book_hash, author, toc, cover) VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9)",
+        params![title, book.preview, path, total, now, hash, book.author, toc_json(book)?, book.cover.as_deref().unwrap_or_default()],
     )?;
     let id = conn.last_insert_rowid();
     insert_chapters(conn, id, book)?;
@@ -317,6 +339,18 @@ pub fn import_book(conn: &Connection, path: &str, hash: &str, fallback_title: &s
 
 pub fn book_hash(conn: &Connection, id: i64) -> Result<Option<String>> {
     Ok(conn.query_row("SELECT book_hash FROM article WHERE id = ?1", params![id], |r| r.get(0)).optional()?.flatten())
+}
+
+/// 还没查过封面的书（加这个功能之前导入的）：id 和文件名
+pub fn books_without_cover(conn: &Connection) -> Result<Vec<(i64, String)>> {
+    let mut st = conn.prepare("SELECT id, book_hash FROM article WHERE book_hash IS NOT NULL AND cover IS NULL")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+/// 记下查到的封面；没有的记空串，下次不再查。期间书换了内容（hash 变了）就不动
+pub fn set_cover(conn: &Connection, id: i64, hash: &str, cover: &str) -> Result<bool> {
+    Ok(conn.execute("UPDATE article SET cover = ?3 WHERE id = ?1 AND book_hash = ?2 AND cover IS NULL", params![id, hash, cover])? > 0)
 }
 
 pub fn book_info(conn: &Connection, id: i64) -> Result<Option<BookInfo>> {
@@ -351,7 +385,7 @@ pub fn chapter_href(conn: &Connection, id: i64, idx: i64) -> Result<Option<Strin
 }
 
 /// 记下读到哪一章的哪里；全书进度按词数折算（列表里显示）
-pub fn set_book_progress(conn: &Connection, id: i64, chapter: i64, pos: f64) -> Result<()> {
+pub fn set_book_progress(conn: &Connection, id: i64, chapter: i64, pos: f64, text: Option<&str>) -> Result<()> {
     let pos = pos.clamp(0.0, 1.0);
     let (before, here, total): (i64, i64, i64) = conn.query_row(
         "SELECT COALESCE(SUM(CASE WHEN idx < ?2 THEN words END), 0), COALESCE(SUM(CASE WHEN idx = ?2 THEN words END), 0), COALESCE(SUM(words), 0) FROM article_chapter WHERE article_id = ?1",
@@ -359,7 +393,10 @@ pub fn set_book_progress(conn: &Connection, id: i64, chapter: i64, pos: f64) -> 
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let overall = if total > 0 { (before as f64 + here as f64 * pos) / total as f64 } else { 0.0 };
-    conn.execute("UPDATE article SET chapter = ?2, chapter_pos = ?3, progress = ?4 WHERE id = ?1", params![id, chapter, pos, overall.clamp(0.0, 1.0)])?;
+    conn.execute(
+        "UPDATE article SET chapter = ?2, chapter_pos = ?3, progress = ?4, last_text = COALESCE(?5, last_text) WHERE id = ?1",
+        params![id, chapter, pos, overall.clamp(0.0, 1.0), last_text(text)],
+    )?;
     Ok(())
 }
 
@@ -474,7 +511,7 @@ Second line", None)?;
             assert_eq!(all[1].title, "The Rusty Bike");
             assert_eq!(all[1].excerpt, "An old bike, rusted by rain. It's still ubiquitous.");
             assert_eq!((all[0].title.as_str(), all[0].excerpt.as_str()), ("Hello world", "Second line"), "标题取自第一行时预览不重复");
-            set_progress(c, a, 0.4)?;
+            set_progress(c, a, 0.4, None)?;
             std::thread::sleep(std::time::Duration::from_millis(3));
             let art = open(c, a)?.ok_or_else(|| Error::Other("missing".into()))?;
             assert_eq!(art.body, MD);
@@ -503,7 +540,7 @@ Three new words.")?, 4);
             let p = "C:\\notes\\bike.md";
             let a = import_file(c, p, MD)?;
             assert_eq!(import_file(c, p, MD)?, a, "内容没变：用原来那篇");
-            set_progress(c, a, 0.3)?;
+            set_progress(c, a, 0.3, None)?;
             assert_eq!(import_file(c, p, "# The Rusty Bike\n\nNew text here.")?, a, "文件改过：原地更新");
             let art = open(c, a)?.ok_or_else(|| Error::Other("missing".into()))?;
             assert_eq!((art.body.as_str(), art.meta.words), ("# The Rusty Bike\n\nNew text here.", 6));
@@ -524,6 +561,7 @@ Three new words.")?, 4);
             chapters: words.iter().enumerate().map(|(i, &w)| crate::epub::Chapter { href: format!("c{i}.xhtml"), title: format!("Ch {i}"), words: w }).collect(),
             toc: vec![TocItem { title: "Ch 0".into(), level: 0, chapter: 0, anchor: None }],
             preview: "Once upon a time".into(),
+            cover: None,
         }
     }
 
@@ -535,7 +573,7 @@ Three new words.")?, 4);
             let meta = list(c)?.remove(0);
             assert_eq!((meta.title.as_str(), meta.words, meta.chapters, meta.author.as_deref()), ("A Book", 400, 2, Some("Writer")));
             assert_eq!(meta.excerpt, "Once upon a time");
-            set_book_progress(c, id, 1, 0.5)?;
+            set_book_progress(c, id, 1, 0.5, None)?;
             let info = book_info(c, id)?.ok_or_else(|| Error::Other("missing".into()))?;
             assert_eq!((info.chapter, info.chapters.len(), info.toc.len()), (1, 2, 1));
             assert!((info.chapter_pos - 0.5).abs() < 1e-9);
@@ -571,5 +609,40 @@ Three new words.")?, 4);
         assert_eq!(decode_file(b"\xEF\xBB\xBFhi"), "hi");
         let (gbk, _, _) = encoding_rs::GBK.encode("生锈");
         assert_eq!(decode_file(&gbk), "生锈");
+    }
+
+    #[test]
+    fn progress_text_is_kept_when_absent() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let last = |c: &Connection| -> Result<Option<String>> { Ok(list(c)?.remove(0).last_text) };
+            let id = import_book(c, "C:\\b.epub", "h1", "b", &sample_book(&[100, 300]))?.id;
+            assert_eq!(last(c)?, None);
+            set_book_progress(c, id, 1, 0.5, Some("Call me Ishmael."))?;
+            assert_eq!(last(c)?.as_deref(), Some("Call me Ishmael."));
+            assert_eq!(list(c)?[0].chapter_title.as_deref(), Some("Ch 1"));
+            set_book_progress(c, id, 1, 0.6, None)?;
+            set_progress(c, id, 0.6, None)?;
+            assert_eq!(last(c)?.as_deref(), Some("Call me Ishmael."), "没带就留着旧的");
+            set_progress(c, id, 0.7, Some(&"字".repeat(300)))?;
+            assert_eq!(last(c)?.map(|t| t.chars().count()), Some(200), "按字符截断");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn reimported_book_updates_cover() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let cover = |c: &Connection| -> Result<Option<String>> { Ok(list(c)?.remove(0).cover) };
+            let book = |cover: Option<&str>| Book { cover: cover.map(str::to_string), ..sample_book(&[10]) };
+            import_book(c, "C:\\b.epub", "h1", "b", &book(Some("a.png")))?;
+            assert_eq!(cover(c)?.as_deref(), Some("a.png"));
+            import_book(c, "C:\\b.epub", "h2", "b", &book(Some("b.png")))?;
+            assert_eq!(cover(c)?.as_deref(), Some("b.png"));
+            import_book(c, "C:\\b.epub", "h3", "b", &book(None))?;
+            assert_eq!(cover(c)?, None);
+            Ok(())
+        })
     }
 }

@@ -44,6 +44,8 @@ pub struct Book {
     pub toc: Vec<TocItem>,
     /// 开头一段纯文字，列表预览用
     pub preview: String,
+    /// 书里自带的封面（压缩包里的路径）
+    pub cover: Option<String>,
 }
 
 type Archive = ZipArchive<BufReader<File>>;
@@ -335,16 +337,51 @@ fn read_toc_entries(zip: &mut Archive, nav: Option<String>, ncx: Option<String>)
     Vec::new()
 }
 
+/// 书的总说明（OPF）：路径和内容
+fn read_opf(zip: &mut Archive) -> Result<(String, String)> {
+    let container = read_text(zip, "META-INF/container.xml").ok_or_else(bad_file)?;
+    let path = parse_xml(&container)
+        .and_then(|d| d.descendants().find(|n| n.tag_name().name() == "rootfile").and_then(|n| n.attribute("full-path")).map(str::to_string))
+        .ok_or_else(bad_file)?;
+    let text = read_text(zip, &path).ok_or_else(bad_file)?;
+    Ok((path, text))
+}
+
+/// 封面：清单里标了 cover-image 的（EPUB3）→ `<meta name="cover">` 指的那一项（EPUB2，写 id 或路径）。
+/// 得是图片，而且压缩包里真有这个文件
+fn find_cover(zip: &Archive, opf: &roxmltree::Document, opf_path: &str) -> Option<String> {
+    let named = opf
+        .descendants()
+        .find(|n| n.tag_name().name() == "meta" && n.attribute("name").is_some_and(|v| v.eq_ignore_ascii_case("cover")))
+        .and_then(|n| n.attribute("content"));
+    let image = |n: &roxmltree::Node| {
+        let href = n.attribute("href").filter(|_| n.attribute("media-type").is_some_and(|m| m.starts_with("image/")))?;
+        let path = resolve(opf_path, href).0;
+        let found = zip.index_for_name(&path).is_some() || zip.file_names().filter_map(std::result::Result::ok).any(|f| f.eq_ignore_ascii_case(&path));
+        found.then_some(path)
+    };
+    let items: Vec<roxmltree::Node> = opf.descendants().filter(|n| n.tag_name().name() == "item").collect();
+    let marked = items.iter().filter(|n| n.attribute("properties").is_some_and(|p| p.split_whitespace().any(|v| v == "cover-image"))).find_map(image);
+    marked.or_else(|| {
+        let named = named?;
+        items.iter().filter(|n| n.attribute("id") == Some(named)).chain(items.iter().filter(|n| n.attribute("href") == Some(named))).find_map(image)
+    })
+}
+
+/// 只查封面（给以前导入的书补上）
+pub fn read_cover(path: &Path) -> Result<Option<String>> {
+    let mut zip = open_archive(path)?;
+    let (opf_path, text) = read_opf(&mut zip)?;
+    let opf = parse_xml(&text).ok_or_else(bad_file)?;
+    Ok(find_cover(&zip, &opf, &opf_path))
+}
+
 pub fn parse(path: &Path) -> Result<Book> {
     let mut zip = open_archive(path)?;
     if has_drm(&mut zip) {
         return Err(Error::Other(crate::i18n::t("这本书有 DRM 加密，读不出正文", "This book is DRM-protected, so its text can't be read").into()));
     }
-    let container = read_text(&mut zip, "META-INF/container.xml").ok_or_else(bad_file)?;
-    let opf_path = parse_xml(&container)
-        .and_then(|d| d.descendants().find(|n| n.tag_name().name() == "rootfile").and_then(|n| n.attribute("full-path")).map(str::to_string))
-        .ok_or_else(bad_file)?;
-    let opf_text = read_text(&mut zip, &opf_path).ok_or_else(bad_file)?;
+    let (opf_path, opf_text) = read_opf(&mut zip)?;
     let opf = parse_xml(&opf_text).ok_or_else(bad_file)?;
 
     let meta = |tag: &str| {
@@ -444,7 +481,8 @@ pub fn parse(path: &Path) -> Result<Book> {
     if preview.is_empty() {
         preview = short_preview;
     }
-    Ok(Book { title, author, chapters, toc, preview })
+    let cover = find_cover(&zip, &opf, &opf_path);
+    Ok(Book { title, author, chapters, toc, preview, cover })
 }
 
 /// 读一章的原文（XHTML）
@@ -637,5 +675,52 @@ pub mod tests {
         assert_eq!(norm("x &nope y"), "x &nope y");
         assert_eq!(norm("中<b>文</b>"), "中 文");
         assert_eq!(first_heading("<p>中文</p><H2 class='a'>Two <i>W</i></H2><h1>Later</h1>").as_deref(), Some("Two W"));
+    }
+
+    /// 一本只关心封面的书：`meta` 放进 metadata，`items` 放进清单
+    fn with_cover(dir: &Path, meta: &str, items: &str, files: &[(&str, &str)]) -> Result<std::path::PathBuf> {
+        let p = dir.join("cover.epub");
+        let opf = OPF.replace("</metadata>", &format!("{meta}</metadata>")).replace("</manifest>", &format!("{items}</manifest>"));
+        let mut all = vec![("META-INF/container.xml", CONTAINER), ("OEBPS/book.opf", opf.as_str()), ("OEBPS/text/two.xhtml", TWO)];
+        all.extend_from_slice(files);
+        write_epub(&p, &all)?;
+        Ok(p)
+    }
+
+    #[test]
+    fn cover_from_epub3_property() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = with_cover(dir.path(), "", r#"<item id="x" href="img/front%20page.jpg" media-type="image/jpeg" properties="svg cover-image"/>"#, &[("OEBPS/img/front page.jpg", "JPG")])?;
+        assert_eq!(read_cover(&p)?.as_deref(), Some("OEBPS/img/front page.jpg"));
+        assert_eq!(parse(&p)?.cover.as_deref(), Some("OEBPS/img/front page.jpg"));
+        Ok(())
+    }
+
+    #[test]
+    fn cover_from_epub2_meta_id() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = with_cover(dir.path(), r#"<meta name="cover" content="pic"/>"#, "", &[("OEBPS/img/a.png", "PNG")])?;
+        assert_eq!(read_cover(&p)?.as_deref(), Some("OEBPS/img/a.png"));
+        Ok(())
+    }
+
+    #[test]
+    fn cover_from_epub2_meta_href() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = with_cover(dir.path(), r#"<meta name="cover" content="img/a.png"/>"#, "", &[("OEBPS/img/a.png", "PNG")])?;
+        assert_eq!(read_cover(&p)?.as_deref(), Some("OEBPS/img/a.png"));
+        Ok(())
+    }
+
+    #[test]
+    fn cover_pointing_to_html_or_missing_file_is_none() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let html = with_cover(dir.path(), r#"<meta name="cover" content="c2"/>"#, "", &[])?;
+        assert_eq!(read_cover(&html)?, None, "封面页是网页，不是图");
+        let gone = with_cover(dir.path(), r#"<meta name="cover" content="pic"/>"#, "", &[])?;
+        assert_eq!(read_cover(&gone)?, None, "清单里有、压缩包里没有");
+        let none = with_cover(dir.path(), "", "", &[("OEBPS/img/a.png", "PNG")])?;
+        assert_eq!(read_cover(&none)?, None);
+        Ok(())
     }
 }

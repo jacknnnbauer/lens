@@ -30,6 +30,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (22, include_str!("../../migrations/0022_context_ai.sql")),
     (23, include_str!("../../migrations/0023_context_sense.sql")),
     (24, include_str!("../../migrations/0024_merge_contexts.sql")),
+    (25, include_str!("../../migrations/0025_reader_shelf.sql")),
 ];
 
 pub fn latest_version() -> i32 {
@@ -123,6 +124,25 @@ mod tests {
         assert_eq!(col("SELECT id || ':' || ifnull(url, '-') FROM context ORDER BY id")?, ["3:https://e.com", "4:-", "5:-", "6:-"], "位置不同的两处不合并");
         assert_eq!(col("SELECT context_id || ':' || ifnull(sense, '-') FROM word_context ORDER BY context_id")?, ["3:跑", "4:-", "5:-", "6:-"]);
         assert_eq!(col("SELECT ifnull(context_id, 0) || '' FROM history ORDER BY id")?, ["3", "3", "0"]);
+        Ok(())
+    }
+
+    #[test]
+    fn old_database_keeps_progress_and_marks() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_upto(&mut conn, 24)?;
+        conn.execute_batch(
+            "INSERT INTO article (id, title, body, words, progress, created_at, updated_at, book_hash, chapter, chapter_pos) VALUES (1, 'B', 'b', 9, 0.4, 1, 1, 'h', 2, 0.5);
+             INSERT INTO bookmark (article_id, chapter, pos, label, created_at) VALUES (1, 2, 0.25, 'here', 1);
+             INSERT INTO annotation (article_id, chapter, quote, color, created_at, updated_at) VALUES (1, 2, 'quoted', 'yellow', 1, 1);",
+        )?;
+        apply(&mut conn)?;
+        let row: (f64, i64, f64, Option<String>, Option<String>) =
+            conn.query_row("SELECT progress, chapter, chapter_pos, cover, last_text FROM article", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
+        assert_eq!(row, (0.4, 2, 0.5, None, None));
+        let label: String = conn.query_row("SELECT label FROM bookmark", [], |r| r.get(0))?;
+        let quote: String = conn.query_row("SELECT quote FROM annotation", [], |r| r.get(0))?;
+        assert_eq!((label.as_str(), quote.as_str()), ("here", "quoted"));
         Ok(())
     }
 }

@@ -21,6 +21,12 @@ export interface ArticleMeta {
   author: string | null;
   /** 电子书的章节数；普通文章是 0 */
   chapters: number;
+  /** 书里自带的封面（压缩包里的路径，用 bookUrl 读） */
+  cover: string | null;
+  /** 上次读到的那句话 */
+  lastText: string | null;
+  /** 读到的那一章叫什么 */
+  chapterTitle: string | null;
 }
 
 export interface ChapterInfo {
@@ -83,8 +89,9 @@ export function updateArticleBody(id: number, body: string): Promise<number> {
   return invoke<number>("article_update_body", { id, body });
 }
 
-export function setArticleProgress(id: number, progress: number): Promise<void> {
-  return invoke("article_progress", { id, progress });
+/** text：屏幕上第一段原文，书架上显示；不给就留着上次的 */
+export function setArticleProgress(id: number, progress: number, text?: string): Promise<void> {
+  return invoke("article_progress", { id, progress, text });
 }
 
 export function openBook(id: number): Promise<BookInfo | null> {
@@ -101,8 +108,13 @@ export function setBookPdfState(id: number, view: "reflow" | "pages", page: numb
   return invoke("book_pdf_state", { id, view, page });
 }
 
-export function setBookProgress(id: number, chapter: number, pos: number): Promise<void> {
-  return invoke("book_progress", { id, chapter, pos });
+export function setBookProgress(id: number, chapter: number, pos: number, text?: string): Promise<void> {
+  return invoke("book_progress", { id, chapter, pos, text });
+}
+
+/** 给以前导入的书补上封面；有更新返回 true */
+export function fillCovers(): Promise<boolean> {
+  return invoke("article_fill_covers");
 }
 
 /** 资源管理器右键「用 Lens 打开」导入、等着打开的文章 id（取走后清空） */

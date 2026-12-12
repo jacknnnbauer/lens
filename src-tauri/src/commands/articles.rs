@@ -347,11 +347,11 @@ pub async fn article_update_body(state: State<'_, AppState>, id: i64, body: Stri
 }
 
 #[tauri::command]
-pub async fn article_progress(state: State<'_, AppState>, id: i64, progress: f64) -> Result<()> {
+pub async fn article_progress(state: State<'_, AppState>, id: i64, progress: f64, text: Option<String>) -> Result<()> {
     if !progress.is_finite() {
         return Err(Error::Other("progress".into()));
     }
-    state.db.with_conn(|c| articles::set_progress(c, id, progress))
+    state.db.with_conn(|c| articles::set_progress(c, id, progress, text.as_deref()))
 }
 
 /// 删掉一篇文章；电子书连同书库里的副本（EPUB，PDF 书还有原件）一起删
@@ -371,6 +371,27 @@ fn delete_at(db: &Db, root: &Path, id: i64) -> Result<bool> {
         }
     }
     Ok(deleted)
+}
+
+/// 给以前导入的书补上封面；书的文件丢了、坏了也记成没有。有更新返回 true
+fn fill_covers_at(db: &Db, root: &Path) -> Result<bool> {
+    let mut changed = false;
+    for (id, hash) in db.with_conn(articles::books_without_cover)? {
+        let cover = epub::read_cover(&book_file(root, &hash)).ok().flatten().unwrap_or_default();
+        changed |= db.with_conn(|c| articles::set_cover(c, id, &hash, &cover))?;
+    }
+    Ok(changed)
+}
+
+/// 打开书库时调用；要逐本开压缩包，放在后台线程
+#[tauri::command]
+pub async fn article_fill_covers(app: AppHandle) -> Result<bool> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        fill_covers_at(&state.db, &state.root)
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))?
 }
 
 /// 书库例句里的一句：带上书名
@@ -433,11 +454,11 @@ pub async fn book_chapter(state: State<'_, AppState>, id: i64, idx: i64) -> Resu
 }
 
 #[tauri::command]
-pub async fn book_progress(state: State<'_, AppState>, id: i64, chapter: i64, pos: f64) -> Result<()> {
+pub async fn book_progress(state: State<'_, AppState>, id: i64, chapter: i64, pos: f64, text: Option<String>) -> Result<()> {
     if !pos.is_finite() {
         return Err(Error::Other("progress".into()));
     }
-    state.db.with_conn(|c| articles::set_book_progress(c, id, chapter, pos))
+    state.db.with_conn(|c| articles::set_book_progress(c, id, chapter, pos, text.as_deref()))
 }
 
 /// 这篇文章 / 这本书的书签
@@ -582,6 +603,31 @@ mod tests {
         assert!(import_book_at(&db, root.path(), &junk).is_err());
         let left = std::fs::read_dir(root.path().join("books")).map(|d| d.count()).unwrap_or(0);
         assert_eq!(left, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn fill_covers_once() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("data");
+        let db = Db::open_in_memory()?;
+        let src = crate::epub::tests::sample(dir.path())?;
+        let kept = import_book_at(&db, &root, &src)?;
+        // 升级前导入的书：没查过封面；另一本的文件已经丢了
+        db.with_conn(|c| {
+            c.execute("UPDATE article SET cover = NULL", [])?;
+            c.execute("INSERT INTO article (title, body, words, created_at, updated_at, book_hash) VALUES ('Gone', 'x', 1, 1, 1, 'nofile')", [])?;
+            c.execute("INSERT INTO article (title, body, words, created_at, updated_at) VALUES ('Plain', 'x', 1, 1, 1)", [])?;
+            Ok(())
+        })?;
+        assert!(fill_covers_at(&db, &root)?);
+        let covers: Vec<(i64, Option<String>)> = db.with_conn(|c| {
+            let mut st = c.prepare("SELECT id, cover FROM article ORDER BY id")?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+            Ok(rows)
+        })?;
+        assert_eq!(covers, [(kept, Some(String::new())), (kept + 1, Some(String::new())), (kept + 2, None)], "查过、没有的记成空串；普通文章不动");
+        assert!(!fill_covers_at(&db, &root)?, "第二次没有要查的");
         Ok(())
     }
 }

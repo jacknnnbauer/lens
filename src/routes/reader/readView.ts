@@ -60,6 +60,8 @@ export function firstText(body: HTMLElement, seen: (el: HTMLElement) => boolean)
 
 /** 跳过去以后再对准几帧：长章节屏幕外的段落先按估计的高度占位，露出来换成真的高度时正文会被顶走 */
 const STICK_FRAMES = 8;
+/** 目标在几屏以内才滑过去 */
+const GLIDE_SCREENS = 2;
 
 /** 正文露出来的上沿：顶栏一直吸在上面，跳过去的地方要在它下面留一点空 */
 const cover = () => viewTop() + (document.querySelector<HTMLElement>("[data-reader-bar]")?.offsetHeight ?? 0) + 8;
@@ -120,15 +122,18 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
       jump(() => stick(() => scrollToPos(index(), root, pos, cover())));
     },
     goEl(el, { animate = false, middle = false } = {}) {
-      const smooth = animate && !motionReduced();
-      const behavior = smooth ? "smooth" : "auto";
+      const off = () => {
+        const r = el.getBoundingClientRect();
+        return r.top - (middle ? root.getBoundingClientRect().top + (root.clientHeight - r.height) / 2 : cover());
+      };
+      const go = (behavior: ScrollBehavior) => root.scrollTo({ top: root.scrollTop + off(), behavior });
+      // 远处的段落高度是估计的，滑过去会停偏：近的才滑，远的直接到、再对准
+      const smooth = animate && !motionReduced() && Math.abs(off()) <= root.clientHeight * GLIDE_SCREENS;
       jump(() => {
-        if (middle) el.scrollIntoView({ block: "center", behavior });
-        else {
-          const go = () => root.scrollTo({ top: root.scrollTop + el.getBoundingClientRect().top - cover(), behavior });
-          if (smooth) go();
-          else stick(go);
-        }
+        if (smooth) {
+          unstick();
+          go("smooth");
+        } else stick(() => go("auto"));
       }, smooth);
     },
     goEdge(edge) {

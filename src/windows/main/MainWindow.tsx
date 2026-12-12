@@ -37,6 +37,7 @@ import { subscribeBatchEvents, useBatch } from "../../stores/batch";
 import { subscribeDictEvents, useDicts } from "../../stores/dicts";
 import { subscribeLookupEvents, useLookup } from "../../stores/lookup";
 import { useReader } from "../../stores/reader";
+import { toggleSide } from "../../routes/reader/sides";
 import { useRoute } from "../../stores/route";
 import { useSettings } from "../../stores/settings";
 import { hasContent, useWeekly, WeeklyDialog } from "../../weekly/WeeklyDialog";
@@ -212,8 +213,7 @@ export function MainWindow() {
 
   // 标题栏按钮 / Ctrl+\：随时显示或隐藏左侧导航
   const toggleNav = useCallback(() => {
-    const cur = useSettings.getState().settings?.layout.showNav ?? false;
-    useSettings.getState().updateLayout({ showNav: !cur });
+    toggleSide("nav");
     markHint("nav");
   }, []);
   // 标题栏右侧按钮 / Ctrl+Shift+\：右侧上下文栏
@@ -254,8 +254,7 @@ export function MainWindow() {
     };
   }, []);
   const toggleContext = useCallback(() => {
-    const cur = useSettings.getState().settings?.layout.showContext ?? false;
-    useSettings.getState().updateLayout({ showContext: !cur });
+    toggleSide("context");
   }, []);
 
   // 应用级快捷键：卡片墙、全文、侧栏、设置、词典库、历史、生词本、回到查词（可在设置里改，见 src/keys.ts）；Ctrl+1…9 切换配置组
@@ -309,13 +308,20 @@ export function MainWindow() {
   // 设置页有自己的分类导航，不显示两侧栏；沉浸模式按设置隐藏
   const inSettings = page === "settings" || page === "themes";
   const hideSides = inSettings || (immersive && (immersivePrefs?.hideSidebars ?? true));
-  const showNav = (layout?.showNav ?? false) && !hideSides;
-  // 右侧栏：阅读页放释义 / 生词，其他页放「当前语境」，开关是同一个（标题栏右上角）
-  const showContext = (layout?.showContext ?? false) && !hideSides;
-  const setReaderSide = useReader((s) => s.setSideHost);
   const setReaderNav = useReader((s) => s.setNavHost);
   // 打开了书：左侧栏放目录、批注、书签，回书库或去别的页面时恢复导航
   const reading = useReader((s) => s.openId !== null) && page === "reader";
+  // 沉浸模式藏着两侧栏时，读书时可以临时露出来；退出沉浸、离开阅读页就收回
+  const peek = reading && hideSides;
+  const peekNav = useReader((s) => s.peekNav) && peek;
+  const peekContext = useReader((s) => s.peekContext) && peek;
+  useEffect(() => {
+    if (!peek) useReader.setState({ peekNav: false, peekContext: false });
+  }, [peek]);
+  const showNav = ((layout?.showNav ?? false) && !hideSides) || peekNav;
+  // 右侧栏：阅读页放释义 / 生词，其他页放「当前语境」，开关是同一个（标题栏右上角）
+  const showContext = ((layout?.showContext ?? false) && !hideSides) || peekContext;
+  const setReaderSide = useReader((s) => s.setSideHost);
   const showStatus = (layout?.showStatusBar ?? false) && !(immersive && (immersivePrefs?.hideStatusBar ?? true));
   const showTitleBar = !(immersive && (immersivePrefs?.hideTitleBar ?? true));
   // 标题栏（和沉浸模式顶部的悬停区）融进侧栏：按三栏切段。右段要多算主区滚动条的宽度才能和右栏对齐

@@ -1,0 +1,104 @@
+.bar {
+  position: sticky;
+  /* 标题栏浮在内容上时吸在它下沿 */
+  top: var(--top-inset, 0px);
+  z-index: 3;
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  background: var(--bg);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.end {
+  justify-content: flex-end;
+}
+
+.bar[data-shown] .group,
+.group:focus-within:has(:focus-visible) {
+  opacity: 1;
+}
+
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.icon:hover:not(:disabled),
+.icon[aria-expanded="true"] {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.icon[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.aaWrap {
+  position: relative;
+}
+
+.aaBtn {
+  font-family: var(--font-serif);
+  font-size: 16px;
+}
+
+.segmented {
+  display: inline-flex;
+  margin-right: 6px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.segmented button {
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 500;
+  box-shadow: 0 0 0 1px var(--line);
+}

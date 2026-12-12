@@ -120,6 +120,11 @@ export function customVars(c: CustomTheme): Record<string, string> {
   return out;
 }
 
+/** 临时换用的主题：读书时先看阅读页选的底色，其次沉浸模式指定的；都没有就不换 */
+export function themeOverride(o: { reading: boolean; readerTheme: string; immersive: string | null }): string | null {
+  return (o.reading && o.readerTheme) || o.immersive;
+}
+
 /** 自定义主题写成一段 CSS（导出的 HTML 文档里用） */
 export function customCss(c: CustomTheme): string {
   const vars = THEME_VARS.map((v) => `--${v}: ${c.colors[v]};`).join(" ");

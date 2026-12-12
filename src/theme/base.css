@@ -113,6 +113,7 @@ textarea {
 :root[data-motion="reduce"] *::after {
   animation-duration: 0.01ms !important;
   animation-iteration-count: 1 !important;
-  transition-duration: 0.01ms !important;
+  /* 不用极短的过渡：那样量尺寸时拿到的还是旧值，翻页会分错 */
+  transition: none !important;
   scroll-behavior: auto !important;
 }

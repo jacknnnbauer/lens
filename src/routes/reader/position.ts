@@ -31,23 +31,23 @@ export function spanAt(spans: HTMLElement[], pos: number, textLen: number): HTML
   return spans[Math.min(lo, spans.length - 1)];
 }
 
-/** 现在读到哪里（0–1）；还没排好正文时按滚动高度算 */
-export function currentPos(ix: WordIndex | null, root: HTMLElement): number {
+/** 现在读到哪里（0–1）；还没排好正文时按滚动高度算。top = 正文露出来的上沿（视口坐标） */
+export function currentPos(ix: WordIndex | null, root: HTMLElement, top = root.getBoundingClientRect().top): number {
   if (!ix || ix.spans.length === 0) {
     const max = root.scrollHeight - root.clientHeight;
     return max > 0 ? Math.min(1, Math.max(0, root.scrollTop / max)) : 0;
   }
-  return readPos(ix.spans, ix.plain.length, root.getBoundingClientRect().top + 1);
+  return readPos(ix.spans, ix.plain.length, top + 1);
 }
 
 /** 滚到 pos 处的词（放在屏幕顶上）；pos 为 0 回到最上面 */
-export function scrollToPos(ix: WordIndex | null, root: HTMLElement, pos: number) {
+export function scrollToPos(ix: WordIndex | null, root: HTMLElement, pos: number, top = root.getBoundingClientRect().top) {
   const span = pos > 0 && ix ? spanAt(ix.spans, pos, ix.plain.length) : null;
   if (!span) {
     root.scrollTo({ top: pos > 0 ? pos * Math.max(0, root.scrollHeight - root.clientHeight) : 0 });
     return;
   }
-  root.scrollTo({ top: root.scrollTop + span.getBoundingClientRect().top - root.getBoundingClientRect().top });
+  root.scrollTo({ top: root.scrollTop + span.getBoundingClientRect().top - top });
 }
 
 /**

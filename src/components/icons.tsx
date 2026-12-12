@@ -21,6 +21,12 @@ export const SearchIcon = ({ size = 18 }) => (
   </svg>
 );
 
+export const BackIcon = ({ size = 16 }) => (
+  <svg {...base(size)}>
+    <path d="M19 12H5M11 6l-6 6 6 6" />
+  </svg>
+);
+
 export const LibraryIcon = ({ size = 18 }) => (
   <svg {...base(size)}>
     <path d="M4 5.5A1.5 1.5 0 015.5 4H10v16H5.5A1.5 1.5 0 014 18.5z" />

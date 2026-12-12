@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { useImmersive } from "../stores/immersive";
+import { useReader } from "../stores/reader";
+import { useRoute } from "../stores/route";
 import { useSettings } from "../stores/settings";
-import { applyTheme, findTheme, isThemeId, resolveTheme, type AccentId, type CustomTheme, type ThemeId } from "./themes";
+import { applyTheme, findTheme, isThemeId, resolveTheme, themeOverride, type AccentId, type CustomTheme, type ThemeId } from "./themes";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -27,7 +29,11 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   const customs = useSettings((s) => s.settings?.customThemes) ?? NO_CUSTOM;
   const immersiveTheme = useSettings((s) => s.settings?.immersive?.theme ?? null);
   const immersiveOn = useImmersive((s) => s.on);
-  const override = immersiveOn && immersiveTheme && isThemeId(immersiveTheme, customs) ? immersiveTheme : null;
+  // 阅读页可以单独选底色（Aa 面板），只在打开着文章时生效
+  const onReader = useRoute((s) => s.page === "reader");
+  const reading = useReader((s) => s.openId !== null) && onReader;
+  const wanted = themeOverride({ reading, readerTheme: appearance?.readerTheme ?? "", immersive: immersiveOn ? immersiveTheme : null });
+  const override = wanted && isThemeId(wanted, customs) ? wanted : null;
   const base = appearance ? resolveTheme(appearance, systemDark, customs) : null;
   const resolved = base && override ? { ...base, theme: override } : base;
   const theme = resolved?.theme;

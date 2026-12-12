@@ -1,7 +1,7 @@
 // 阅读视图：读到哪、跳到哪、翻一页。滚动和翻页各有一份实现，进度、书签、批注、目录只认这个接口。
 
 import { motionReduced } from "../../theme/motion";
-import { scrollRoot } from "../../windows/main/scroll";
+import { scrollRoot, viewTop } from "../../windows/main/scroll";
 import type { WordIndex } from "./markdown";
 import { currentPos, readPos, scrollToPos } from "./position";
 
@@ -58,6 +58,12 @@ export function firstText(body: HTMLElement, seen: (el: HTMLElement) => boolean)
   return squash(body);
 }
 
+/** 跳过去以后再对准几帧：长章节屏幕外的段落先按估计的高度占位，露出来换成真的高度时正文会被顶走 */
+const STICK_FRAMES = 8;
+
+/** 正文露出来的上沿：顶栏一直吸在上面，跳过去的地方要在它下面留一点空 */
+const cover = () => viewTop() + (document.querySelector<HTMLElement>("[data-reader-bar]")?.offsetHeight ?? 0) + 8;
+
 export function scrollView(body: HTMLElement, index: () => WordIndex | null): ReadView {
   const root = scrollRoot();
   const subs = new Set<(why: "read" | "jump") => void>();
@@ -67,12 +73,40 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (root.scrollHeight <= root.clientHeight) return;
+      last = currentPos(index(), root, cover());
       const why = jumped ? "jump" : "read";
       jumped = false;
       for (const cb of subs) cb(why);
     }, SETTLE_MS);
   };
   root.addEventListener("scroll", onScroll, { passive: true });
+  let frame = 0;
+  const unstick = () => cancelAnimationFrame(frame);
+  const stick = (go: () => void) => {
+    unstick();
+    go();
+    let left = STICK_FRAMES;
+    const again = () => {
+      go();
+      if (--left > 0) frame = requestAnimationFrame(again);
+    };
+    frame = requestAnimationFrame(again);
+  };
+  // 自己动手滚了就不再对准
+  root.addEventListener("wheel", unstick, { passive: true });
+  root.addEventListener("pointerdown", unstick, { passive: true });
+  /** 字号、行距、字体写在 <html> 上：改了以后正文变长变短，回到原来的词上 */
+  let last = 0;
+  const look = () => document.documentElement.style.cssText.match(/--reader-[^;]+/g)?.join() ?? "";
+  let was = look();
+  const mo = new MutationObserver(() => {
+    const now = look();
+    if (now === was) return;
+    was = now;
+    const to = last;
+    if (to > 0) stick(() => scrollToPos(index(), root, to, cover()));
+  });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   /** 跳过去；本来就在那里、没滚动时不留下记号（否则下一次自己往下读会被当成跳转） */
   const jump = (go: () => void, smooth = false) => {
     const top = root.scrollTop;
@@ -80,18 +114,29 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     if (smooth || root.scrollTop !== top) jumped = true;
   };
   return {
-    pos: () => currentPos(index(), root),
+    pos: () => currentPos(index(), root, cover()),
     goPos(pos) {
-      jump(() => scrollToPos(index(), root, pos));
+      last = pos;
+      jump(() => stick(() => scrollToPos(index(), root, pos, cover())));
     },
     goEl(el, { animate = false, middle = false } = {}) {
       const smooth = animate && !motionReduced();
-      jump(() => el.scrollIntoView({ block: middle ? "center" : "start", behavior: smooth ? "smooth" : "auto" }), smooth);
+      const behavior = smooth ? "smooth" : "auto";
+      jump(() => {
+        if (middle) el.scrollIntoView({ block: "center", behavior });
+        else {
+          const go = () => root.scrollTo({ top: root.scrollTop + el.getBoundingClientRect().top - cover(), behavior });
+          if (smooth) go();
+          else stick(go);
+        }
+      }, smooth);
     },
     goEdge(edge) {
+      unstick();
       jump(() => root.scrollTo({ top: edge === "start" ? 0 : root.scrollHeight }));
     },
     turn(dir) {
+      unstick();
       const top = root.scrollTop;
       root.scrollBy({ top: dir * root.clientHeight * 0.9 });
       return root.scrollTop === top ? "edge" : "moved";
@@ -101,12 +146,12 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
       return el.getBoundingClientRect().top <= view.top + Math.max(80, (root.clientHeight || view.height) / 3);
     },
     visibleText() {
-      const top = root.getBoundingClientRect().top + 8;
+      const top = cover();
       return firstText(body, (el) => el.getBoundingClientRect().bottom > top);
     },
     span() {
       const ix = index();
-      const from = currentPos(ix, root);
+      const from = currentPos(ix, root, cover());
       return [from, ix ? Math.max(from, readPos(ix.spans, ix.plain.length, root.getBoundingClientRect().bottom)) : 1];
     },
     pages: () => null,
@@ -120,6 +165,10 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     },
     destroy() {
       clearTimeout(timer);
+      mo.disconnect();
+      unstick();
+      root.removeEventListener("wheel", unstick);
+      root.removeEventListener("pointerdown", unstick);
       root.removeEventListener("scroll", onScroll);
       subs.clear();
     },

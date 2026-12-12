@@ -138,11 +138,3 @@
   clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
   cursor: pointer;
 }
-
-/* 「减少动画」给所有元素加了极短的过渡：换字号、改宽度时文字会晚几帧才到位，分页就量错了 */
-.wrap[data-paged],
-.wrap[data-paged] > .stage,
-.wrap[data-paged] .sheet,
-.sheet > [data-paged] * {
-  transition-property: none;
-}

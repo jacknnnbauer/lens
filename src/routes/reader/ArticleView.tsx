@@ -3,7 +3,7 @@
 // 生词按词频标在正文上（可关），「生词」页列出全文的生词，可批量收藏、标记认识。
 // 双击正文空白处进入编辑（所见即所得 / 源码，只改 Lens 里的这份），保存后重新排版、重新扫描。
 // 「导出」把标注过的原文和词汇表导出成 PDF / HTML（ArticleExportDialog）。
-// 电子书一次显示一章：生词、导出都按当前这一章；点工具栏上的章节名打开目录，正文下面翻上一章 / 下一章。书不能编辑。
+// 电子书一次排一章：生词、导出都按当前这一章；目录在左栏，翻过章末自动接下一章。书不能编辑。
 
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -37,6 +37,9 @@ import { BookStudyDialog } from "./BookStudyDialog";
 import { cardPlace, WordCard, wordBox, type CardPlace } from "./WordCard";
 import { ReaderPanel, type PanelTab, type Picked } from "./ReaderPanel";
 import { ReaderSide } from "./ReaderSide";
+import { ReaderBar } from "./ReaderBar";
+import { ReaderAa } from "./ReaderAa";
+import { setSide } from "./sides";
 import { bookmarksHere, useBookmarks } from "./readerBookmarks";
 import { readPref, writePref } from "./prefs";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
@@ -53,10 +56,9 @@ import { ReadWords } from "./readWords";
 import { findText } from "./findText";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
-import { chooseLevel, effectiveLevel, migrateLevel } from "./levelPrefs";
+import { effectiveLevel, migrateLevel } from "./levelPrefs";
 
 
-const LEVELS = [2000, 3000, 5000, 8000, 12000, 20000];
 
 const imageLabel = (alt: string) => (alt ? tr("［图片：{alt}］", { alt }) : tr("［图片］"));
 
@@ -145,14 +147,12 @@ export function ArticleView({ id, onBack }: Props) {
   const vocab = useSettings((s) => s.settings?.vocab);
   const updateSettings = useSettings((s) => s.update);
   const level = effectiveLevel(vocab?.level ?? 0);
-  const [customOpen, setCustomOpen] = useState(false);
   // 旧版的门槛存在 localStorage：搬进设置，保留用户选过的值
   useEffect(() => {
     if (!vocab) return;
     const moved = migrateLevel(vocab, readPref<unknown>("lens.scan.level", null, () => true));
     if (moved) updateSettings({ vocab: moved });
   }, [vocab, updateSettings]);
-  const pickLevel = (choice: "me" | number) => updateSettings({ vocab: chooseLevel(choice, vocab?.estimate ?? 0) });
   const [marks, setMarks] = useState<boolean>(() => readPref("lens.reader.marks", true, (v) => typeof v === "boolean"));
   const [autoSave, setAutoSave] = useState<boolean>(() => readPref("lens.reader.autoSave", true, (v) => typeof v === "boolean"));
   const [tab, setTab] = useState<PanelTab>("words");
@@ -166,6 +166,8 @@ export function ArticleView({ id, onBack }: Props) {
   const [editMode, setEditMode] = useState<"rich" | "source">(() => readPref("lens.reader.editMode", "rich", (v) => v === "rich" || v === "source"));
   const richApi = useRef<WysiwygApi | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [aaOpen, setAaOpen] = useState(false);
+  const closeAa = useCallback(() => setAaOpen(false), []);
   const [studying, setStudying] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const index = useRef<WordIndex | null>(null);
@@ -368,7 +370,7 @@ export function ArticleView({ id, onBack }: Props) {
   useEffect(() => setTranslating(null), [articleId, at?.idx]);
   const showSentence = () => {
     setTab("sentence");
-    if (!useReader.getState().sideHost) useSettings.getState().updateLayout({ showContext: true });
+    if (!useReader.getState().sideHost) setSide("context", true);
   };
 
   const onPdfPage = (page: number, total: number) => {
@@ -422,34 +424,6 @@ export function ArticleView({ id, onBack }: Props) {
       }
     }
   }, [scan]);
-
-  // 往下读时收起工具栏，让出版面；往上滑、回到顶部或鼠标移到最上面时再出来（编辑时一直显示）
-  const [barHidden, setBarHidden] = useState(false);
-  useEffect(() => {
-    if (!article || draft !== null) {
-      setBarHidden(false);
-      return;
-    }
-    const root = scrollRoot();
-    let last = root.scrollTop;
-    const onScroll = () => {
-      const top = root.scrollTop;
-      const d = top - last;
-      if (top < 60) setBarHidden(false);
-      else if (d > 6) setBarHidden(true);
-      else if (d < -6) setBarHidden(false);
-      if (Math.abs(d) > 6) last = top;
-    };
-    const onMove = (e: MouseEvent) => {
-      if (e.clientY - root.getBoundingClientRect().top < 48) setBarHidden(false);
-    };
-    root.addEventListener("scroll", onScroll, { passive: true });
-    root.addEventListener("mousemove", onMove, { passive: true });
-    return () => {
-      root.removeEventListener("scroll", onScroll);
-      root.removeEventListener("mousemove", onMove);
-    };
-  }, [article, draft]);
 
   // 阅读计时（周报用）；往前读的位置换算成读过的词数（只算往前，回翻和刚打开时跳到上次的位置不算）
   const readingTimer = useReadingTimer(articleId, !!article && draft === null);
@@ -692,7 +666,7 @@ export function ArticleView({ id, onBack }: Props) {
   };
   const lookupInPanel = (w: string) => {
     setTab("dict");
-    if (!useReader.getState().sideHost) useSettings.getState().updateLayout({ showContext: true });
+    if (!useReader.getState().sideHost) setSide("context", true);
     lookupLoose(w);
   };
 
@@ -704,7 +678,7 @@ export function ArticleView({ id, onBack }: Props) {
     // 钉住以后翻过页的话，词已经不在这一页了，留在现在这页
     if (el && r && r.left >= seen.left && r.right <= seen.right && r.bottom > seen.top && r.top < seen.bottom) view.current?.hold?.(el);
     setTab("dict");
-    useSettings.getState().updateLayout({ showContext: true });
+    setSide("context", true);
     closeCard(true);
   };
 
@@ -733,6 +707,7 @@ export function ArticleView({ id, onBack }: Props) {
     editAt.current = view.current?.pos() ?? 0;
     setConfirmDiscard(false);
     setDraft(article.body);
+    setAaOpen(false);
     closeCard(true);
     requestAnimationFrame(() => scrollRoot().scrollTo({ top: 0 }));
   };
@@ -836,96 +811,46 @@ export function ArticleView({ id, onBack }: Props) {
   return (
     <div className={styles.fit} data-reader-paged={paged || undefined}>
       <div className={styles.wide}>
-        <header className={styles.readerBar} data-hidden={barHidden || undefined} onFocus={() => setBarHidden(false)}>
-          <button type="button" className={styles.ghost} onClick={onBack} disabled={draft !== null}>
-            {tr("← 文章库")}
-          </button>
-          <span className={styles.chapterName}>{tocItem?.title ?? chapterInfo?.title ?? article?.title ?? "…"}</span>
-          <span className={styles.barSpacer} />
-          {draft !== null ? (
-            <>
-              <div role="group" aria-label={tr("编辑方式")} className={styles.segmentedSmall}>
-                <button type="button" aria-pressed={editMode === "rich"} onClick={() => switchEditMode("rich")} title={tr("在排好版的正文上直接改")}>
-                  {tr("所见即所得")}
-                </button>
-                <button type="button" aria-pressed={editMode === "source"} onClick={() => switchEditMode("source")} title={tr("改 Markdown 原文")}>
-                  {tr("源码")}
-                </button>
-              </div>
-              <span className={styles.faint}>{tr("Ctrl+S 保存")}</span>
-              <button type="button" className={confirmDiscard ? styles.danger : styles.ghost} onClick={cancelEdit}>
-                {confirmDiscard ? tr("放弃修改？") : tr("取消")}
-              </button>
-              <button type="button" className={styles.primarySmall} onClick={() => void saveBody()} disabled={savingBody}>
-                {tr("保存")}
-              </button>
-            </>
-          ) : (
-            <>
-              {book?.pdfPages && (
-                <div role="group" aria-label={tr("PDF 显示方式")} className={styles.segmentedSmall}>
-                  <button type="button" aria-pressed={pdfView === "reflow"} onClick={() => switchPdfView("reflow")} title={tr("按 Lens 的排版阅读，标出生词")}>
-                    {tr("重排")}
+        <ReaderBar
+          openKey={articleId}
+          title={tocItem?.title ?? chapterInfo?.title ?? article?.title ?? ""}
+          onBack={onBack}
+          pdf={book?.pdfPages ? { view: pdfView, onChange: switchPdfView } : null}
+          onExport={article && scan ? () => setExporting(true) : null}
+          aaOpen={aaOpen}
+          onAa={setAaOpen}
+          aa={
+            <ReaderAa
+              original={pdfView === "pages"}
+              marks={marks}
+              onMarks={(v) => toggle("lens.reader.marks", v, setMarks)}
+              autoSave={autoSave}
+              onAutoSave={(v) => toggle("lens.reader.autoSave", v, setAutoSave)}
+              onClose={closeAa}
+            />
+          }
+          editing={
+            draft === null ? null : (
+              <>
+                <div role="group" aria-label={tr("编辑方式")} className={styles.segmentedSmall}>
+                  <button type="button" aria-pressed={editMode === "rich"} onClick={() => switchEditMode("rich")} title={tr("在排好版的正文上直接改")}>
+                    {tr("所见即所得")}
                   </button>
-                  <button type="button" aria-pressed={pdfView === "pages"} onClick={() => switchPdfView("pages")} title={tr("照原样一页页显示，图表公式都在")}>
-                    {tr("原版")}
+                  <button type="button" aria-pressed={editMode === "source"} onClick={() => switchEditMode("source")} title={tr("改 Markdown 原文")}>
+                    {tr("源码")}
                   </button>
                 </div>
-              )}
-              <button type="button" className={styles.ghost} onClick={() => setExporting(true)} disabled={!article || !scan} title={tr("导出 PDF / HTML：标注过的原文 + 词汇表")}>
-                {tr("导出")}
-              </button>
-              <label className={styles.inline}>
-                {tr("词汇量")}
-                <select
-                  value={vocab?.follow && vocab.estimate > 0 ? "me" : customOpen ? "custom" : String(level)}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setCustomOpen(v === "custom");
-                    if (v === "me") pickLevel("me");
-                    else if (v !== "custom") pickLevel(Number(v));
-                  }}
-                >
-                  {!!vocab?.estimate && <option value="me">{tr("我的词汇量（{n}）", { n: vocab.estimate.toLocaleString() })}</option>}
-                  {LEVELS.map((l) => (
-                    <option key={l} value={l}>
-                      {tr("最常用的 {n} 词", { n: l })}
-                    </option>
-                  ))}
-                  {!LEVELS.includes(level) && !(vocab?.follow && vocab.estimate > 0) && <option value={level}>{tr("最常用的 {n} 词", { n: level })}</option>}
-                  <option value="custom">{tr("自定义…")}</option>
-                </select>
-                {customOpen && (
-                  <input
-                    type="number"
-                    min={1}
-                    max={40000}
-                    defaultValue={level}
-                    aria-label={tr("自定义词汇量")}
-                    autoFocus
-                    style={{ width: 84 }}
-                    onBlur={(e) => {
-                      if (Number(e.target.value) > 0) pickLevel(Number(e.target.value));
-                      setCustomOpen(false);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                      if (e.key === "Escape") setCustomOpen(false);
-                    }}
-                  />
-                )}
-              </label>
-              <label className={styles.inline}>
-                <input type="checkbox" checked={marks} onChange={(e) => toggle("lens.reader.marks", e.target.checked, setMarks)} />
-                {tr("标出生词")}
-              </label>
-              <label className={styles.inline} title={tr("点词查到后，连同所在句子收进生词本")}>
-                <input type="checkbox" checked={autoSave} onChange={(e) => toggle("lens.reader.autoSave", e.target.checked, setAutoSave)} />
-                {tr("查词自动收藏")}
-              </label>
-            </>
-          )}
-        </header>
+                <span className={styles.faint}>{tr("Ctrl+S 保存")}</span>
+                <button type="button" className={confirmDiscard ? styles.danger : styles.ghost} onClick={cancelEdit}>
+                  {confirmDiscard ? tr("放弃修改？") : tr("取消")}
+                </button>
+                <button type="button" className={styles.primarySmall} onClick={() => void saveBody()} disabled={savingBody}>
+                  {tr("保存")}
+                </button>
+              </>
+            )
+          }
+        />
 
         {error && (
           <p role="alert" className={styles.error}>

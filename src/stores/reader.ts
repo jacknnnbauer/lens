@@ -13,6 +13,9 @@ interface ReaderState {
   /** 打开了书时左侧栏也让给阅读页（目录、批注、书签）；关着时为 null */
   navHost: HTMLElement | null;
   setNavHost: (el: HTMLElement | null) => void;
+  /** 沉浸模式藏着两侧栏时，读书时临时露出来 */
+  peekNav: boolean;
+  peekContext: boolean;
   /** 打开后要找到并闪一下的句子（书库例句跳回书里）；这篇排好版后用掉 */
   flash: { articleId: number; text: string } | null;
   setFlash: (flash: { articleId: number; text: string } | null) => void;
@@ -26,6 +29,8 @@ export const useReader = create<ReaderState>((set) => ({
   setSideHost: (sideHost) => set({ sideHost }),
   navHost: null,
   setNavHost: (navHost) => set({ navHost }),
+  peekNav: false,
+  peekContext: false,
   flash: null,
   setFlash: (flash) => set({ flash }),
 }));

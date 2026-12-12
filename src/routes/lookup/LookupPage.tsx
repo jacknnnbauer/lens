@@ -33,7 +33,7 @@ import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import type { CopyFormat } from "../../copy/convert";
 import { copyCard, copyMerged, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
-import { scrollRoot } from "../../windows/main/scroll";
+import { scrollRoot, scrollToTop } from "../../windows/main/scroll";
 import styles from "./LookupPage.module.css";
 import { tr } from "../../i18n";
 
@@ -71,9 +71,9 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
   const dictCount = useDicts((s) => s.dicts.filter((d) => d.loaded).length);
   const dictsLoaded = useDicts((s) => s.loaded);
   const searchBox = useRef<SearchBoxHandle>(null);
-  // 聚焦搜索框并滚回顶部：往下翻过词典卡片后按 Ctrl+K，搜索框要回到眼前
+  // 聚焦搜索框并滑回顶部：往下翻过词典卡片后按 Ctrl+K，搜索框要回到眼前
   const focusSearchTop = () => {
-    scrollRoot().scrollTo({ top: 0 });
+    scrollToTop();
     searchBox.current?.focus();
   };
   const { saved, save, enabled: canSave } = useSaveWord(handle?.normalized || handle?.query, cards, useLookup((s) => s.contextId));
@@ -275,7 +275,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
     const i = toggles.indexOf(e.currentTarget);
     const next = e.shiftKey ? i - 1 : i + 1;
     e.preventDefault();
-    if (next < 0) searchBox.current?.focus();
+    if (next < 0) focusSearchTop();
     else if (next < toggles.length) {
       toggles[next].focus();
       toggles[next].closest("article")?.scrollIntoView({ block: "nearest", behavior: "smooth" });

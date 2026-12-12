@@ -53,5 +53,12 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
     if (readerSize) root.style.setProperty("--reader-size", `${readerSize}px`);
   }, [glossSize, glossFont, readerSize]);
 
+  // 减少动画（设置 › 外观）：base.css 关掉过渡，脚本里的动画问 motionReduced
+  const reduceMotion = appearance?.reduceMotion ?? false;
+  useEffect(() => {
+    if (reduceMotion) document.documentElement.dataset.motion = "reduce";
+    else delete document.documentElement.dataset.motion;
+  }, [reduceMotion]);
+
   return resolved;
 }

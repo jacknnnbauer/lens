@@ -105,3 +105,14 @@ textarea {
 ::highlight(lens-flash) {
   background-color: color-mix(in srgb, var(--accent) 32%, transparent);
 }
+
+/* 设置 › 外观「减少动画」：过渡和动画直接到位 */
+:root[data-motion="reduce"],
+:root[data-motion="reduce"] *,
+:root[data-motion="reduce"] *::before,
+:root[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

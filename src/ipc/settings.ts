@@ -23,6 +23,8 @@ export interface Appearance {
   language: "zh" | "en";
   /** 运行词典自带的脚本（沙盒里） */
   dictScripts: boolean;
+  /** 减少动画：滚动、展开、弹出都直接到位 */
+  reduceMotion: boolean;
 }
 
 export type LayoutPreset = "compact" | "two-column" | "three-column";

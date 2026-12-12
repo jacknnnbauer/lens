@@ -1804,4 +1804,6 @@ export const en: Record<string, string> = {
   "截图取词快捷键": "Screenshot lookup shortcut",
   "扫描版 PDF、图片、视频字幕这类复制不了文字的地方：按下后框选或直接点词，用 Windows 自带的文字识别，不联网":
     "For text you can’t copy, like scanned PDFs, images and video subtitles: press it, then drag over the text or click a word. Uses the text recognition built into Windows, offline.",
+  "减少动画": "Reduce motion",
+  "滚动、展开、弹出都直接到位。Windows 里关了动画效果时，Lens 也会跟着减少": "Scrolling, expanding and pop-ups jump straight into place. Lens also does this when animation effects are off in Windows",
 };

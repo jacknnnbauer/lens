@@ -46,7 +46,8 @@ export const SearchBox = forwardRef<SearchBoxHandle, Props>(function SearchBox({
 
   useImperativeHandle(ref, () => ({
     focus: () => {
-      input.current?.focus();
+      // 滚动交给调用的一方（要滑回顶部），聚焦本身不跳
+      input.current?.focus({ preventScroll: true });
       input.current?.select();
     },
     setValue: (v) => {

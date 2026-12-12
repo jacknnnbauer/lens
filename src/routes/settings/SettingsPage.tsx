@@ -868,6 +868,12 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
             </label>
           </div>
           <Toggle
+            label="减少动画"
+            hint="滚动、展开、弹出都直接到位。Windows 里关了动画效果时，Lens 也会跟着减少"
+            checked={a.reduceMotion ?? false}
+            onChange={(v) => setA({ reduceMotion: v })}
+          />
+          <Toggle
             label="运行词典自带的脚本"
             hint="有的 mdx 词典靠脚本实现折叠展开、点喇叭发音等交互。脚本在隔离的沙盒里运行，碰不到 Lens 和你的文件"
             checked={a.dictScripts ?? true}

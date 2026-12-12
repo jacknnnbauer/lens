@@ -30,6 +30,8 @@ pub struct Appearance {
     pub language: String,
     /// 运行词典自带的脚本（放在隔离的沙盒里）
     pub dict_scripts: bool,
+    /// 减少动画：滚动、展开、弹出都直接到位
+    pub reduce_motion: bool,
 }
 
 impl Default for Appearance {
@@ -46,6 +48,7 @@ impl Default for Appearance {
             gloss_font: "serif".into(),
             language: "zh".into(),
             dict_scripts: true,
+            reduce_motion: false,
         }
     }
 }
@@ -760,6 +763,8 @@ mod tests {
         assert!(l.show_jump_bar && !l.show_nav, "未写的字段取默认值");
         let a = store.get()?.appearance;
         assert_eq!((a.reader_font_size, a.ui_zoom), (17, 100), "正文字号、界面缩放的默认值");
+        assert!(!a.reduce_motion, "动画默认开着");
+        assert!(store.patch(json!({ "appearance": { "reduceMotion": true } }))?.appearance.reduce_motion);
         let l = store.patch(json!({ "layout": { "showNav": true } }))?.layout;
         assert_eq!((l.preset.as_str(), l.show_nav), ("three-column", true));
         Ok(())

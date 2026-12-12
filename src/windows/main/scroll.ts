@@ -1,11 +1,51 @@
 // 主窗口的滚动容器在自绘标题栏下方（不是 document），需要滚动的地方都通过这里拿。
 
 import { useEffect, useState } from "react";
+import { motionReduced } from "../../theme/motion";
 
 export const SCROLL_ID = "lens-scroll";
 
 export function scrollRoot(): HTMLElement {
   return document.getElementById(SCROLL_ID) ?? (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
+}
+
+const GLIDE_MS = 280;
+
+/** 滑回顶部途中的位置：k 从 0 到 1，先快后慢 */
+export function glideTop(from: number, k: number): number {
+  return from * (1 - k) ** 3;
+}
+
+let glide = 0;
+
+/** 滑回页面顶部。页面很长时先跳到离顶部一屏半的地方，只滑最后这段；途中滚轮或按下鼠标就停手 */
+export function scrollToTop(): void {
+  const root = scrollRoot();
+  const id = ++glide;
+  if (motionReduced() || root.scrollTop <= 0) {
+    root.scrollTop = 0;
+    return;
+  }
+  const from = Math.min(root.scrollTop, root.clientHeight * 1.5);
+  const stop = () => {
+    if (id === glide) glide++;
+  };
+  const opts = { once: true, passive: true };
+  root.addEventListener("wheel", stop, opts);
+  root.addEventListener("pointerdown", stop, opts);
+  let start: number | null = null;
+  const step = (now: number) => {
+    start ??= now;
+    const k = Math.min(1, (now - start) / GLIDE_MS);
+    if (id === glide) root.scrollTop = glideTop(from, k);
+    if (id === glide && k < 1) {
+      requestAnimationFrame(step);
+      return;
+    }
+    root.removeEventListener("wheel", stop);
+    root.removeEventListener("pointerdown", stop);
+  };
+  requestAnimationFrame(step);
 }
 
 /** 主滚动区竖向滚动条占的宽度（没有滚动条或浮动滚动条时为 0）；内容高度或窗口大小变了跟着变 */

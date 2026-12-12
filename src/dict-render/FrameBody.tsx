@@ -5,6 +5,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSettings } from "../stores/settings";
+import { motionReduced } from "../theme/motion";
 import { useAppliedTheme } from "../theme/useApplyTheme";
 import { contrastKit, parseColor, type RGB } from "./contrast";
 import { frameRuntime, type FrameMessage, type FrameOpts } from "./frameRuntime";
@@ -146,7 +147,7 @@ export function FrameBody({ html, baseCss, onEntry, dictId }: Props) {
       else if (m.type === "scroll") {
         const f = frame.current;
         const sp = scrollParent(f);
-        if (sp) sp.scrollTo({ top: sp.scrollTop + f.getBoundingClientRect().top - sp.getBoundingClientRect().top + m.top, behavior: "smooth" });
+        if (sp) sp.scrollTo({ top: sp.scrollTop + f.getBoundingClientRect().top - sp.getBoundingClientRect().top + m.top, behavior: motionReduced() ? "auto" : "smooth" });
       } else if (m.type === "lookup") {
         const detail: FrameLookupDetail = { text: m.text, phrase: m.phrase, paragraph: m.paragraph, sel16: m.sel16 };
         window.dispatchEvent(new CustomEvent(FRAME_LOOKUP_EVENT, { detail }));

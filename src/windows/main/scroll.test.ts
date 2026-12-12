@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import { isDragGap } from "./scroll";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { glideTop, isDragGap, scrollToTop } from "./scroll";
 
 function build(html: string): HTMLElement {
   document.body.innerHTML = `<div id="lens-scroll"><main id="m">${html}</main></div>`;
@@ -43,5 +43,60 @@ describe("isDragGap", () => {
 
   it("returns false for nothing", () => {
     expect(isDragGap(null)).toBe(false);
+  });
+});
+
+describe("glideTop", () => {
+  it("starts where the page is, ends at the top, and never moves back down", () => {
+    const at = Array.from({ length: 11 }, (_, i) => glideTop(500, i / 10));
+    expect(at[0]).toBe(500);
+    expect(at[10]).toBe(0);
+    for (let i = 1; i < at.length; i++) expect(at[i]).toBeLessThan(at[i - 1]);
+  });
+});
+
+describe("scrollToTop", () => {
+  let frames: FrameRequestCallback[] = [];
+  let root: HTMLElement;
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    document.body.innerHTML = `<div id="lens-scroll"></div>`;
+    root = document.getElementById("lens-scroll")!;
+    Object.defineProperty(root, "clientHeight", { value: 600 });
+    root.scrollTop = 4000;
+  });
+  afterEach(() => {
+    delete document.documentElement.dataset.motion;
+    vi.unstubAllGlobals();
+  });
+  const run = (t: number) => frames.splice(0).forEach((f) => f(t));
+
+  it("glides to the top over several frames", () => {
+    scrollToTop();
+    run(0);
+    run(100);
+    expect(root.scrollTop).toBeGreaterThan(0);
+    run(1000);
+    expect(root.scrollTop).toBe(0);
+    expect(frames).toHaveLength(0);
+  });
+
+  it("jumps straight to the top when motion is reduced in settings", () => {
+    document.documentElement.dataset.motion = "reduce";
+    scrollToTop();
+    expect(root.scrollTop).toBe(0);
+    expect(frames).toHaveLength(0);
+  });
+
+  it("lets go as soon as the reader scrolls with the wheel", () => {
+    scrollToTop();
+    run(0);
+    run(100);
+    root.dispatchEvent(new Event("wheel"));
+    root.scrollTop = 300;
+    run(1000);
+    expect(root.scrollTop).toBe(300);
   });
 });

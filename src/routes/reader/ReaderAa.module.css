@@ -13,7 +13,7 @@
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--panel);
-  box-shadow: 0 14px 40px -14px color-mix(in srgb, var(--text) 35%, transparent);
+  box-shadow: var(--float-shadow);
   font-size: 13px;
   color: var(--text);
 }

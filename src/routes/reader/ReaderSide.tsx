@@ -7,6 +7,7 @@ import type { Article, BookInfo } from "../../ipc/articles";
 import { useKeyLabel } from "../../keys";
 import { useAnnotations } from "../../stores/annotations";
 import { AnnotationList } from "./Annotations";
+import { BookCover } from "./BookCover";
 import { readPref, writePref } from "./prefs";
 import type { ReaderBookmarks } from "./readerBookmarks";
 import styles from "./ReaderSide.module.css";
@@ -61,9 +62,11 @@ export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, miss
   return (
     <div className={styles.side}>
       <header className={styles.head}>
-        <span className={styles.cover} aria-hidden="true">
-          {[...article.title.trim()][0] ?? ""}
-        </span>
+        {book && (
+          <span className={styles.cover}>
+            <BookCover book={article} />
+          </span>
+        )}
         <div className={styles.names}>
           {editing ? (
             <textarea

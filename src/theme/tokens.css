@@ -15,6 +15,22 @@
   --font-mono: "JetBrains Mono", Consolas, monospace;
   /* 窗口边缘的细线（系统边框关掉了，自己画）：默认是很淡的正文色，主题可以改 */
   --window-edge: color-mix(in srgb, var(--text) 14%, transparent);
+  /* 封面、浮层的影子：深色主题下也是黑的 */
+  --cover-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.45);
+  --float-shadow: 0 14px 40px -14px rgb(0 0 0 / 0.4);
+  /* 没有自带封面的书：六组底色和字色（封面是书自己的样子，不跟主题变） */
+  --cover-1-bg: #1F3B4D;
+  --cover-1-ink: #EADCC0;
+  --cover-2-bg: #7C3A2D;
+  --cover-2-ink: #F3DFC1;
+  --cover-3-bg: #E4D6BA;
+  --cover-3-ink: #43311F;
+  --cover-4-bg: #3C4D3A;
+  --cover-4-ink: #E6E1C6;
+  --cover-5-bg: #C79A45;
+  --cover-5-ink: #2A2113;
+  --cover-6-bg: #47395A;
+  --cover-6-ink: #EADCE8;
 }
 
 /* 纸本（默认） */
@@ -91,6 +107,21 @@
   --accent: #000000;
   --accent-ink: #FFFFFF;
   --warn: #000000;
+}
+
+[data-theme="eink"] {
+  --cover-1-bg: #FFFFFF;
+  --cover-1-ink: #000000;
+  --cover-2-bg: #000000;
+  --cover-2-ink: #FFFFFF;
+  --cover-3-bg: #FFFFFF;
+  --cover-3-ink: #000000;
+  --cover-4-bg: #000000;
+  --cover-4-ink: #FFFFFF;
+  --cover-5-bg: #FFFFFF;
+  --cover-5-ink: #000000;
+  --cover-6-bg: #000000;
+  --cover-6-ink: #FFFFFF;
 }
 
 /* 宣纸（自带强调色） */

@@ -1,0 +1,420 @@
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.title {
+  flex: 1 1 auto;
+  margin: 0;
+  font-family: var(--font-gloss);
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 220px;
+  min-width: 140px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--faint);
+}
+
+.search:focus-within {
+  border-color: var(--accent);
+}
+
+.search input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.views {
+  display: flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--raised);
+}
+
+.views button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.views button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.add {
+  position: relative;
+}
+
+.addBtn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  font-size: 13px;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+
+.menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--float-shadow);
+}
+
+.menu button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover {
+  background: var(--raised);
+}
+
+.empty {
+  max-width: 60ch;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--sub);
+}
+
+.none {
+  margin: 0;
+  font-size: 14px;
+  color: var(--sub);
+}
+
+.group {
+  margin: 8px 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sub);
+}
+
+/* ── 继续读 ── */
+.current {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.current:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.currentCover {
+  flex: none;
+  width: 104px;
+}
+
+.currentText {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.eyebrow {
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.currentTitle {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.currentMeta {
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.quote {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  margin-top: 5px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+
+/* ── 封面 ── */
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  gap: 26px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  min-width: 0;
+}
+
+.tileMain {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tileMain > :first-child {
+  margin-bottom: 8px;
+  transition: transform 0.16s ease;
+}
+
+.tileMain:hover > :first-child {
+  transform: translateY(-3px);
+}
+
+.tileTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.tileAuthor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.tileMeta {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+/* ── 列表 ── */
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--raised);
+}
+
+.rowMain {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.thumb {
+  flex: none;
+  width: 34px;
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.rowTitle,
+.rowSub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rowTitle {
+  font-size: 14px;
+}
+
+.rowSub,
+.rowMeta {
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.rowMeta {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 删除 ── */
+.remove {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 17px;
+  line-height: 1;
+  color: var(--sub);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.row .remove {
+  flex: none;
+  margin-right: 8px;
+}
+
+.tile .remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.tile:hover .remove,
+.row:hover .remove,
+.remove:focus-visible {
+  opacity: 1;
+}
+
+.remove:hover {
+  color: var(--warn);
+}
+
+.confirm {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  padding-right: 8px;
+}
+
+.tile .confirm {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  left: 6px;
+  justify-content: center;
+  padding: 5px;
+  border-radius: 9px;
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.confirm button {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.confirm .danger {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+@media (max-width: 620px) {
+  .shelf {
+    padding: 18px 16px 40px;
+  }
+
+  .current {
+    gap: 16px;
+    padding: 14px;
+  }
+
+  .currentCover {
+    width: 76px;
+  }
+}

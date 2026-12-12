@@ -40,6 +40,7 @@ import { ReaderSide } from "./ReaderSide";
 import { ReaderBar } from "./ReaderBar";
 import { ReaderAa } from "./ReaderAa";
 import { setSide } from "./sides";
+import { QUOTE_CHARS } from "./shelve";
 import { bookmarksHere, useBookmarks } from "./readerBookmarks";
 import { readPref, writePref } from "./prefs";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
@@ -82,9 +83,6 @@ function tocIndexAt(toc: TocItem[], chapter: number, el: HTMLElement, view: Read
   };
   return currentTocIndex(toc, chapter, top, 0, 0);
 }
-
-/** 存进度时带上这么长的一段原文，书架上显示「上次读到」 */
-const LAST_CHARS = 200;
 
 /** 正文换好后再定位：翻页视图当场重新分页（免得先闪一下第一页），滚动视图等下一帧排好 */
 function settle(v: ReadView, go: () => void) {
@@ -464,7 +462,7 @@ export function ArticleView({ id, onBack }: Props) {
       const el = bodyRef.current;
       if (book && chapterIdx !== undefined && el) setTocAt(tocIndexAt(book.toc, chapterIdx, el, v));
       // 现在就取：离开时才存的话，那时正文已经不在了
-      const text = v.visibleText().slice(0, LAST_CHARS);
+      const text = v.visibleText().slice(0, QUOTE_CHARS);
       const save = () => {
         unsaved.current = null;
         void (chapterIdx === undefined ? setArticleProgress(article.id, pos, text) : setBookProgress(article.id, chapterIdx, pos, text)).catch(() => undefined);

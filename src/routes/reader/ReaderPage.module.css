@@ -499,13 +499,42 @@
   min-height: calc(100vh - 160px);
 }
 
+/* 翻页：不要纸面边框，书页直接铺在中栏上。绝对定位把正文和两侧栏隔开：右栏内容变长时，整章不用跟着重新排版 */
+.fit {
+  display: contents;
+}
+
+.fit[data-reader-paged] {
+  position: relative;
+  display: block;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.fit[data-reader-paged] > .wide {
+  position: absolute;
+  inset: 0;
+  max-width: none;
+  padding-bottom: 0;
+  gap: 0;
+}
+
+.paper[data-paged] {
+  flex: 1 1 0;
+  gap: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
 .prose {
   max-width: 720px;
   margin: 0 auto;
   width: 100%;
-  font-family: var(--font-gloss);
+  font-family: var(--reader-font, var(--font-serif));
   font-size: var(--reader-size, 17px);
-  line-height: 1.8;
+  line-height: var(--reader-lh, 1.75);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -1028,7 +1057,7 @@
 }
 
 /* 长章节（data-long，见 LONG_CHAPTER_WORDS）：屏幕外的段落跳过排版，点词、选词、标注时不用整章重排 */
-.prose[data-long] :is(p, h1, h2, h3, h4, h5, h6, blockquote, li, pre, table, figure) {
+.prose[data-long]:not([data-paged]) :is(p, h1, h2, h3, h4, h5, h6, blockquote, li, pre, table, figure) {
   content-visibility: auto;
   contain-intrinsic-size: auto 4em;
 }

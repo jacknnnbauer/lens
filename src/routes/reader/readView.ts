@@ -30,6 +30,15 @@ export interface ReadView {
   /** 位置变了就通知：read = 自己读过去的，jump = 跳过去的 */
   subscribe(cb: (why: "read" | "jump") => void): () => void;
   destroy(): void;
+  // 下面几个只有翻页视图有
+  /** 正文、窗口大小或字号变了：重新分页，留在原来的地方 */
+  relayout?(): void;
+  /** 重排时以这个元素为准，直到自己翻页 */
+  hold?(el: Element): void;
+  /** 已经翻到本章最后一屏 */
+  atEnd?(): boolean;
+  /** 自己重新分了页（页数可能变了） */
+  onLayout?(cb: () => void): () => void;
 }
 
 /** 停下来这么久才算读到新位置 */

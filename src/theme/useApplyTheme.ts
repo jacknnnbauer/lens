@@ -46,12 +46,16 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   const glossSize = appearance?.glossFontSize;
   const glossFont = appearance?.glossFont;
   const readerSize = appearance?.readerFontSize;
+  const readerLine = appearance?.readerLineHeight;
+  const readerFont = appearance?.readerFont;
   useEffect(() => {
     const root = document.documentElement;
     if (glossSize) root.style.setProperty("--gloss-size", `${glossSize}px`);
     if (glossFont) root.dataset.glossFont = glossFont;
     if (readerSize) root.style.setProperty("--reader-size", `${readerSize}px`);
-  }, [glossSize, glossFont, readerSize]);
+    if (readerLine) root.style.setProperty("--reader-lh", String(readerLine));
+    if (readerFont) root.style.setProperty("--reader-font", readerFont === "sans" ? "var(--font-ui)" : "var(--font-serif)");
+  }, [glossSize, glossFont, readerSize, readerLine, readerFont]);
 
   // 减少动画（设置 › 外观）：base.css 关掉过渡，脚本里的动画问 motionReduced
   const reduceMotion = appearance?.reduceMotion ?? false;

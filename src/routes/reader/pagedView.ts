@@ -1,0 +1,235 @@
+// 翻页视图：正文排成一栏接一栏（CSS 分栏），翻页就是整条往左移一屏；看得见的只有外框里的那一屏。
+// 停在哪由一个「锚点」定：重新排版（窗口、字号变了，图片载入了）后翻到锚点所在的那一屏，
+// 只有自己翻页或跳转才换锚点，所以反复调整大小也不会越漂越远。
+
+import { motionReduced } from "../../theme/motion";
+import type { WordIndex } from "./markdown";
+import { columnAt, pageBox, spreadAt, spreadCount, type PageBox } from "./pageMath";
+import { spanAt } from "./position";
+import type { GoOptions, ReadView } from "./readView";
+
+export interface PagedView extends ReadView {
+  relayout(): void;
+  hold(el: Element): void;
+  atEnd(): boolean;
+  onLayout(cb: () => void): () => void;
+}
+
+type Anchor = "start" | "end" | Element;
+
+const TURN_MS = 220;
+const SLOW_MS = 30;
+const SETTLE_MS = 120;
+const LABEL_CHARS = 200;
+
+export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => WordIndex | null): PagedView {
+  // 页脚也要知道书页多宽，所以写在外面一层
+  const host = stage.parentElement ?? stage;
+  const subs = new Set<(why: "read" | "jump") => void>();
+  let box: PageBox | null = null;
+  let spread = 0;
+  let spreads = 1;
+  let columns = 1;
+  let anchor: Anchor = "start";
+  let size = { w: 0, h: 0 };
+  /** 上次重新分页花了多久（毫秒）：很长的章节排一次要几百毫秒 */
+  let cost = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let queued = false;
+
+  const spans = () => index()?.spans ?? [];
+  // 不用 offsetLeft：表格里的词是相对单元格算的
+  const origin = () => flow.getBoundingClientRect().left;
+  const leftOf = (el: Element) => (el.getClientRects()[0] ?? el.getBoundingClientRect()).left;
+
+  /** 最后一段内容的右边。不用 scrollWidth：过宽的内容会把它撑大 */
+  function lastRight(): number {
+    const left = origin();
+    for (let el = flow.lastElementChild; el; el = el.previousElementSibling) {
+      const rects = Array.from(el.getClientRects());
+      if (rects.length) return Math.max(...rects.map((r) => r.right)) - left;
+    }
+    return 0;
+  }
+
+  /** 这一屏的第一个词；没有时（后面全是图片）为 null */
+  function firstSpan(): HTMLElement | null {
+    const list = spans();
+    if (!box) return null;
+    const left = origin();
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spreadAt(leftOf(list[mid]) - left, box) >= spread) hi = mid;
+      else lo = mid + 1;
+    }
+    return list[lo] ?? null;
+  }
+
+  /** 以现在这一屏为准 */
+  function anchorHere(): Anchor {
+    if (spread === 0) return "start";
+    const first = firstSpan();
+    if (box) {
+      const b = box;
+      const left = origin();
+      const here = (el: Element) => el.getClientRects().length > 0 && spreadAt(leftOf(el) - left, b) === spread;
+      if (first && here(first)) return first;
+      const img = Array.from(flow.querySelectorAll("img, svg")).find(here);
+      if (img) return img;
+    }
+    return first ?? "end";
+  }
+
+  function show(animate: boolean) {
+    if (!box) return;
+    flow.style.transition = animate && !motionReduced() ? `transform ${TURN_MS}ms ease` : "none";
+    flow.style.transform = `translateX(${-spread * box.step}px)`;
+  }
+
+  function toAnchor(animate = false) {
+    if (!box) return;
+    if (anchor === "start") spread = 0;
+    else if (anchor === "end") spread = spreads - 1;
+    else spread = Math.min(spreads - 1, spreadAt(leftOf(anchor) - origin(), box));
+    show(animate);
+  }
+
+  const measure = () => ({ w: stage.clientWidth, h: stage.clientHeight });
+
+  function relayout(to = measure()) {
+    const { w, h } = to;
+    size = to;
+    if (!w || !h) return; // 藏着（正在编辑、看 PDF 原版）
+    const began = performance.now();
+    // 每次重排时图片都已经在位：等翻到了才载入的话，后面的页会一直变
+    for (const img of Array.from(flow.querySelectorAll<HTMLImageElement>('img[loading="lazy"]'))) img.loading = "eager";
+    // 从 <html> 上读字号：问正文自己要的话，浏览器会先按旧的栏宽整章排一遍
+    box = pageBox(w, parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--reader-size")) || 17);
+    host.style.setProperty("--page-w", `${box.width}px`);
+    flow.style.columnWidth = `${box.column}px`;
+    flow.style.columnGap = `${box.gap}px`;
+    host.style.setProperty("--page-h", `${h}px`);
+    const right = lastRight();
+    spreads = spreadCount(right, box);
+    columns = right > 0 ? columnAt(right - 2, box) + 1 : 1;
+    if (anchor instanceof Element && !flow.contains(anchor)) anchor = "start";
+    toAnchor();
+    cost = performance.now() - began;
+  }
+
+  const layoutSubs = new Set<() => void>();
+  const relayoutNow = (to?: { w: number; h: number }) => {
+    relayout(to);
+    for (const cb of layoutSubs) cb();
+  };
+  /** 几张图片接连载入时合成一次 */
+  const relayoutSoon = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      relayoutNow();
+    });
+  };
+
+  /** 刚露出来、还没按现在的大小排过时先排一次 */
+  const ready = () => {
+    const now = measure();
+    if (now.w !== size.w || now.h !== size.h) relayout(now);
+  };
+  const tell = (why: "read" | "jump") => {
+    for (const cb of subs) cb(why);
+  };
+  const jump = (to: Anchor, animate = false) => {
+    ready();
+    anchor = to;
+    toAnchor(animate);
+    tell("jump");
+  };
+
+  const onMedia = (e: Event) => {
+    if (e.target instanceof HTMLImageElement) relayoutSoon();
+  };
+  flow.addEventListener("load", onMedia, true);
+  flow.addEventListener("error", onMedia, true);
+  const resized = () => {
+    const now = measure();
+    if (now.w === size.w && now.h === size.h) return;
+    clearTimeout(timer);
+    // 拖着窗口边时每一帧都会来：排得慢的长章节等手停下来再排
+    if (cost > SLOW_MS) timer = setTimeout(() => relayoutNow(), SETTLE_MS);
+    else relayoutNow(now);
+  };
+  const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized);
+  ro?.observe(stage);
+  // 这两个都在画下一帧之前就排好，不会闪一下别的页。字号、行距、字体写在 <html> 上；字体文件载入后字宽也会变
+  const mo = new MutationObserver(() => relayoutNow(size)); // 这时外框没变；去量它会多排一次版
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-gloss-font"] });
+  document.fonts?.addEventListener("loadingdone", relayoutSoon);
+
+  return {
+    relayout: () => relayout(),
+    hold(el) {
+      if (flow.contains(el)) anchor = el;
+    },
+    atEnd: () => spread >= spreads - 1,
+    pos() {
+      const ix = index();
+      const list = spans();
+      if (!ix || list.length === 0 || anchor === "start") return 0;
+      const span = anchor instanceof HTMLElement && anchor.dataset.start !== undefined ? anchor : firstSpan();
+      return span ? Math.min(1, Number(span.dataset.start) / Math.max(1, ix.plain.length)) : 1;
+    },
+    goPos(pos) {
+      const ix = index();
+      jump((pos > 0 && ix ? spanAt(ix.spans, pos, ix.plain.length) : null) ?? "start");
+    },
+    goEl(el: Element, { animate = false }: GoOptions = {}) {
+      jump(el, animate);
+    },
+    goEdge: (edge) => jump(edge),
+    turn(dir) {
+      ready();
+      const next = spread + dir;
+      if (next < 0 || next >= spreads) return "edge";
+      spread = next;
+      show(true);
+      anchor = anchorHere();
+      tell("read");
+      return "moved";
+    },
+    passed: (el) => !!box && spreadAt(leftOf(el) - origin(), box) <= spread,
+    visibleText() {
+      const ix = index();
+      const first = firstSpan();
+      if (!ix || !first) return "";
+      const at = Number(first.dataset.start);
+      return ix.plain.slice(at, at + LABEL_CHARS).replace(/\s+/g, " ").trim();
+    },
+    pages: () => ({ shown: Math.min(columns, (spread + 1) * (box?.per ?? 1)), total: columns }),
+    subscribe(cb) {
+      subs.add(cb);
+      return () => void subs.delete(cb);
+    },
+    onLayout(cb) {
+      layoutSubs.add(cb);
+      return () => void layoutSubs.delete(cb);
+    },
+    destroy() {
+      clearTimeout(timer);
+      ro?.disconnect();
+      mo.disconnect();
+      document.fonts?.removeEventListener("loadingdone", relayoutSoon);
+      flow.removeEventListener("load", onMedia, true);
+      flow.removeEventListener("error", onMedia, true);
+      flow.style.columnWidth = "";
+      flow.style.columnGap = "";
+      flow.style.transform = "";
+      flow.style.transition = "";
+      subs.clear();
+      layoutSubs.clear();
+    },
+  };
+}

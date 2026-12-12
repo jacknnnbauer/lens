@@ -44,6 +44,11 @@ import { Bookmarks } from "./Bookmarks";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
+import { ChapterCache } from "./chapterCache";
+import { pageKey } from "./pageInput";
+import { bookAt, bookFraction } from "./pageMath";
+import { PageStage } from "./PageStage";
+import { pagedView } from "./pagedView";
 import { currentTocIndex } from "./position";
 import { scrollView, type ReadView } from "./readView";
 import { ReadWords } from "./readWords";
@@ -77,6 +82,14 @@ function tocIndexAt(toc: TocItem[], chapter: number, el: HTMLElement, view: Read
     return target ? (view.passed(target) ? 0 : Infinity) : null;
   };
   return currentTocIndex(toc, chapter, top, 0, 0);
+}
+
+/** 正文换好后再定位：翻页视图当场重新分页（免得先闪一下第一页），滚动视图等下一帧排好 */
+function settle(v: ReadView, go: () => void) {
+  if (v.relayout) {
+    v.relayout();
+    go();
+  } else requestAnimationFrame(go);
 }
 
 function readPref<T>(key: string, fallback: T, valid: (v: unknown) => boolean): T {
@@ -180,16 +193,30 @@ export function ArticleView({ id, onBack }: Props) {
   const index = useRef<WordIndex | null>(null);
   // 读到哪、跳到哪都走它（要在排版的 effect 之前建好）
   const view = useRef<ReadView | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  // 读法：翻页 / 滚动。换读法前先记下读到哪，换好后回到那里
+  const wantMode = useSettings((s) => s.settings?.appearance.readerMode) ?? "page";
+  const [mode, setMode] = useState(wantMode);
+  const keepPos = useRef<number | null>(null);
+  useEffect(() => {
+    if (wantMode === mode) return;
+    keepPos.current = view.current?.pos() ?? null;
+    setMode(wantMode);
+  }, [wantMode, mode]);
   useLayoutEffect(() => {
     const el = bodyRef.current;
-    if (!el) return;
-    const v = scrollView(el, () => index.current);
+    const stage = stageRef.current;
+    if (!el || !stage) return;
+    const v = mode === "page" ? pagedView(stage, el, () => index.current) : scrollView(el, () => index.current);
     view.current = v;
+    const pos = keepPos.current;
+    keepPos.current = null;
+    if (pos !== null) settle(v, () => v.goPos(pos));
     return () => v.destroy();
-  }, []);
+  }, [mode]);
   // 电子书：章节和目录，以及正在读的章节（anchor 是从目录或脚注跳过来要到的位置，否则回到 pos）
   const [book, setBook] = useState<BookInfo | null>(null);
-  const [at, setAt] = useState<{ idx: number; pos: number; anchor?: string | null } | null>(null);
+  const [at, setAt] = useState<{ idx: number; pos: number; anchor?: string | null; edge?: "start" | "end" } | null>(null);
   // PDF 书：重排（默认）还是原版页面；原版打开时停在哪；原版看到第几页（共几页）
   const [pdfView, setPdfView] = useState<"reflow" | "pages">("reflow");
   const [pdfStart, setPdfStart] = useState<PdfStart | null>(null);
@@ -262,43 +289,74 @@ export function ArticleView({ id, onBack }: Props) {
     el.innerHTML = renderMarkdown(article.body, imageLabel);
     index.current = wrapWords(el);
     setRendered((n) => n + 1);
-    requestAnimationFrame(() => view.current?.goPos(article.progress));
+    const v = view.current;
+    if (v) settle(v, () => v.goPos(article.progress));
   }, [article]);
+
+  const chapters = useMemo(() => (articleId !== undefined && book ? new ChapterCache((i) => bookChapter(articleId, i), book.chapters.length) : null), [articleId, book]);
+  // 正在换章：新的一章排好之前不再翻
+  const turning = useRef(false);
 
   // 电子书：换章时读这一章、排版，到目录指的位置或上次读到的位置
   useEffect(() => {
     const el = bodyRef.current;
-    if (articleId === undefined || !el || !book || !at) return;
+    if (articleId === undefined || !el || !book || !at || !chapters) return;
     let alive = true;
     setScan(null);
     const href = book.chapters[at.idx].href;
-    bookChapter(articleId, at.idx).then(
+    chapters.get(at.idx).then(
       (raw) => {
         if (!alive) return;
         el.innerHTML = renderBookChapter(raw, href, articleId, imageLabel);
         index.current = wrapWords(el);
         setRendered((n) => n + 1);
-        requestAnimationFrame(() => {
-          const v = view.current;
-          if (!v) return;
-          if (!goAnchor(v, el, at.anchor)) v.goPos(at.pos);
+        turning.current = false;
+        chapters.warm(at.idx + 1);
+        chapters.warm(at.idx - 1);
+        const v = view.current;
+        if (!v) return;
+        settle(v, () => {
+          if (at.edge) v.goEdge(at.edge);
+          else if (!goAnchor(v, el, at.anchor)) v.goPos(at.pos);
           setTocAt(tocIndexAt(book.toc, at.idx, el, v));
         });
       },
-      (e) => alive && setError(String(e)),
+      (e) => {
+        turning.current = false;
+        if (alive) setError(String(e));
+      },
     );
     return () => {
       alive = false;
     };
-  }, [articleId, book, at]);
+  }, [articleId, book, at, chapters]);
+
+  // 翻页时停下来才存位置；刚翻完就离开的话，离开时补上
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const unsaved = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      clearTimeout(saveTimer.current);
+      unsaved.current?.();
+    },
+    [],
+  );
+
+  // 换章：先把新的位置存下来，上一章没来得及存的就不要了
+  const toChapter = (next: { idx: number; pos: number; anchor?: string | null; edge?: "start" | "end" }) => {
+    if (articleId === undefined) return;
+    clearTimeout(saveTimer.current);
+    unsaved.current = null;
+    void setBookProgress(articleId, next.idx, next.pos).catch(() => undefined);
+    setAt(next);
+  };
 
   // 跳到书签：同一章直接滚过去，别的章先换章再滚到位置
   const jumpTo = (chapter: number, pos: number) => {
     if (book && articleId !== undefined) {
       const idx = Math.min(Math.max(0, chapter), book.chapters.length - 1);
       if (idx !== at?.idx) {
-        void setBookProgress(articleId, idx, pos).catch(() => undefined);
-        setAt({ idx, pos });
+        toChapter({ idx, pos });
         return;
       }
     }
@@ -316,8 +374,7 @@ export function ArticleView({ id, onBack }: Props) {
       const here = pdfAt.current;
       if (here) {
         const { chapter, pos } = chapterFor(book.pdfPages, here.page, here.total);
-        void setBookProgress(articleId, chapter, pos).catch(() => undefined);
-        setAt({ idx: chapter, pos });
+        toChapter({ idx: chapter, pos });
       }
       void setBookPdfState(articleId, "reflow", here?.page ?? 0).catch(() => undefined);
     }
@@ -352,8 +409,7 @@ export function ArticleView({ id, onBack }: Props) {
       if (!goAnchor(view.current, bodyRef.current, anchor)) view.current?.goEdge("start");
       return;
     }
-    void setBookProgress(articleId, idx, 0).catch(() => undefined);
-    setAt({ idx, pos: 0, anchor });
+    toChapter({ idx, pos: 0, anchor });
   };
 
   useEffect(() => {
@@ -441,19 +497,96 @@ export function ArticleView({ id, onBack }: Props) {
   const readWords = useRef(new ReadWords());
 
   // 记下读到哪里
+  const [pages, setPages] = useState<{ left: number; percent: number } | null>(null);
   const chapterIdx = at?.idx;
   useEffect(() => {
     if (!article) return;
     const v = view.current;
-    return v?.subscribe((why) => {
-      const pos = v.pos();
+    if (!v) return;
+    const words = book ? book.chapters.map((c) => c.words) : [1];
+    const last = !book || chapterIdx === words.length - 1;
+    // 翻到全书最后一页就算读完
+    const here = () => (last && v.atEnd?.() ? 1 : v.pos());
+    const showPages = () => {
+      const p = v.pages();
+      const at = here();
+      setPages(p && index.current ? { left: p.total - p.shown, percent: at === 1 && last ? 100 : Math.min(99, Math.round(bookFraction(words, chapterIdx ?? 0, at) * 100)) } : null);
+    };
+    showPages();
+    const offLayout = v.onLayout?.(showPages);
+    const off = v.subscribe((why) => {
+      showPages();
+      const pos = here();
       const n = readWords.current.at(`${article.id}:${chapterIdx ?? 0}`, pos, index.current?.spans.length ?? 0, why);
       if (n > 0) readingTimer.current?.addWords(n);
       const el = bodyRef.current;
       if (book && chapterIdx !== undefined && el) setTocAt(tocIndexAt(book.toc, chapterIdx, el, v));
-      void (chapterIdx === undefined ? setArticleProgress(article.id, pos) : setBookProgress(article.id, chapterIdx, pos)).catch(() => undefined);
+      const save = () => {
+        unsaved.current = null;
+        void (chapterIdx === undefined ? setArticleProgress(article.id, pos) : setBookProgress(article.id, chapterIdx, pos)).catch(() => undefined);
+      };
+      clearTimeout(saveTimer.current);
+      // 滚动视图停下来才通知，当场存；翻页每翻一下都通知，等停下来再存
+      if (!v.relayout) return save();
+      unsaved.current = save;
+      saveTimer.current = setTimeout(save, 600);
     });
-  }, [article, book, chapterIdx]);
+    return () => {
+      off();
+      offLayout?.();
+    };
+  }, [article, book, chapterIdx, mode]);
+
+  // ── 翻页 ──
+  const paged = mode === "page" && draft === null && pdfView === "reflow";
+  const closeFloats = () => {
+    ann.setBar(null);
+    ann.setCard(null);
+    setTranslating(null);
+  };
+  const turn = (dir: 1 | -1) => {
+    const v = view.current;
+    if (!article || !v || turning.current) return;
+    closeFloats();
+    if (v.turn(dir) === "moved") return;
+    // 往后翻过本章最后一页：剩下的也算读过了
+    if (dir > 0) readingTimer.current?.addWords(readWords.current.finish(index.current?.spans.length ?? 0));
+    const idx = (at?.idx ?? 0) + dir;
+    if (!book || !at || idx < 0 || idx >= book.chapters.length) return;
+    turning.current = true;
+    toChapter({ idx, pos: dir > 0 ? 0 : 1, edge: dir > 0 ? "start" : "end" });
+  };
+  const seek = (fraction: number) => {
+    closeFloats();
+    if (!book) return view.current?.goPos(fraction);
+    const to = bookAt(
+      book.chapters.map((c) => c.words),
+      fraction,
+    );
+    jumpTo(to.chapter, to.pos);
+  };
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  onKey.current = (e) => {
+    if (!paged || e.defaultPrevented) return;
+    const action = pageKey(e);
+    if (!action) return;
+    e.preventDefault();
+    if (action === "next") turn(1);
+    else if (action === "prev") turn(-1);
+    else {
+      closeFloats();
+      view.current?.goEdge(action);
+    }
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => onKey.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+  // 从滚动换到翻页、编辑完回来：外面的滚动区回到顶上
+  useLayoutEffect(() => {
+    if (paged) scrollRoot().scrollTop = 0;
+  }, [paged]);
 
   // ── 点词查词 ──
   const lastPick = useRef<{ word: string; at: number } | null>(null);
@@ -669,340 +802,356 @@ export function ArticleView({ id, onBack }: Props) {
   };
 
   return (
-    <div className={styles.wide}>
-      <header className={styles.readerBar} data-hidden={(barHidden && !tocOpen) || undefined} onFocus={() => setBarHidden(false)}>
-        <button type="button" className={styles.ghost} onClick={onBack} disabled={draft !== null}>
-          {tr("← 文章库")}
-        </button>
-        {editingTitle && article ? (
-          <input
-            className={styles.titleInput}
-            defaultValue={article.title}
-            autoFocus
-            aria-label={tr("文章标题")}
-            onBlur={(e) => void saveTitle(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void saveTitle(e.currentTarget.value);
-              if (e.key === "Escape") setEditingTitle(false);
-            }}
-          />
-        ) : (
-          <button type="button" className={styles.titleBtn} data-book={book ? "" : undefined} title={tr("改标题")} onClick={() => setEditingTitle(true)} disabled={!article}>
-            {article?.title ?? "…"}
+    <div className={styles.fit} data-reader-paged={paged || undefined}>
+      <div className={styles.wide}>
+        <header className={styles.readerBar} data-hidden={(barHidden && !tocOpen) || undefined} onFocus={() => setBarHidden(false)}>
+          <button type="button" className={styles.ghost} onClick={onBack} disabled={draft !== null}>
+            {tr("← 文章库")}
           </button>
-        )}
-        {chapterInfo && book && at && (
-          <span className={styles.tocWrap} data-toc="">
-            <button
-              type="button"
-              className={styles.chapterBtn}
-              data-hint="toc"
-              aria-expanded={tocOpen}
-              title={tr("目录")}
-              onClick={() => {
-                markHint("toc");
-                setTocOpen((o) => !o);
+          {editingTitle && article ? (
+            <input
+              className={styles.titleInput}
+              defaultValue={article.title}
+              autoFocus
+              aria-label={tr("文章标题")}
+              onBlur={(e) => void saveTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void saveTitle(e.currentTarget.value);
+                if (e.key === "Escape") setEditingTitle(false);
               }}
-            >
-              {tocItem?.title ?? chapterInfo.title}
+            />
+          ) : (
+            <button type="button" className={styles.titleBtn} data-book={book ? "" : undefined} title={tr("改标题")} onClick={() => setEditingTitle(true)} disabled={!article}>
+              {article?.title ?? "…"}
             </button>
-            <Hint id="toc" anchor="toc" show={!tocOpen && book.toc.length > 1}>
-              {tr("点章节名打开目录，可以跳到任意一章。")}
-            </Hint>
-            {tocOpen && (
-              <nav ref={tocRef} className={styles.toc} aria-label={tr("目录")}>
-                {book.toc.map((t, i) => (
-                  <button
-                    key={`${i}-${t.chapter}`}
-                    type="button"
-                    className={styles.tocItem}
-                    style={{ paddingLeft: 10 + t.level * 16 }}
-                    aria-current={i === tocAt || undefined}
-                    onClick={() => goChapter(t.chapter, t.anchor)}
-                  >
-                    {t.title}
-                  </button>
-                ))}
-              </nav>
-            )}
-          </span>
-        )}
-        <span className={styles.barSpacer} />
-        {draft !== null ? (
-          <>
-            <div role="group" aria-label={tr("编辑方式")} className={styles.segmentedSmall}>
-              <button type="button" aria-pressed={editMode === "rich"} onClick={() => switchEditMode("rich")} title={tr("在排好版的正文上直接改")}>
-                {tr("所见即所得")}
-              </button>
-              <button type="button" aria-pressed={editMode === "source"} onClick={() => switchEditMode("source")} title={tr("改 Markdown 原文")}>
-                {tr("源码")}
-              </button>
-            </div>
-            <span className={styles.faint}>{tr("Ctrl+S 保存")}</span>
-            <button type="button" className={confirmDiscard ? styles.danger : styles.ghost} onClick={cancelEdit}>
-              {confirmDiscard ? tr("放弃修改？") : tr("取消")}
-            </button>
-            <button type="button" className={styles.primarySmall} onClick={() => void saveBody()} disabled={savingBody}>
-              {tr("保存")}
-            </button>
-          </>
-        ) : (
-          <>
-            {/* 书签记的是重排正文里的位置：原版视图时不显示 */}
-            {article && pdfView === "reflow" && (
-              <Bookmarks
-                view={view}
-                articleId={article.id}
-                chapter={at?.idx ?? 0}
-                chapterTitles={book ? book.chapters.map((c) => c.title) : null}
-                onJump={jumpTo}
-              />
-            )}
-            {book?.pdfPages && (
-              <div role="group" aria-label={tr("PDF 显示方式")} className={styles.segmentedSmall}>
-                <button type="button" aria-pressed={pdfView === "reflow"} onClick={() => switchPdfView("reflow")} title={tr("按 Lens 的排版阅读，标出生词")}>
-                  {tr("重排")}
-                </button>
-                <button type="button" aria-pressed={pdfView === "pages"} onClick={() => switchPdfView("pages")} title={tr("照原样一页页显示，图表公式都在")}>
-                  {tr("原版")}
-                </button>
-              </div>
-            )}
-            <button type="button" className={styles.ghost} onClick={() => setExporting(true)} disabled={!article || !scan} title={tr("导出 PDF / HTML：标注过的原文 + 词汇表")}>
-              {tr("导出")}
-            </button>
-            <label className={styles.inline}>
-              {tr("词汇量")}
-              <select
-                value={vocab?.follow && vocab.estimate > 0 ? "me" : customOpen ? "custom" : String(level)}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setCustomOpen(v === "custom");
-                  if (v === "me") pickLevel("me");
-                  else if (v !== "custom") pickLevel(Number(v));
+          )}
+          {chapterInfo && book && at && (
+            <span className={styles.tocWrap} data-toc="">
+              <button
+                type="button"
+                className={styles.chapterBtn}
+                data-hint="toc"
+                aria-expanded={tocOpen}
+                title={tr("目录")}
+                onClick={() => {
+                  markHint("toc");
+                  setTocOpen((o) => !o);
                 }}
               >
-                {!!vocab?.estimate && <option value="me">{tr("我的词汇量（{n}）", { n: vocab.estimate.toLocaleString() })}</option>}
-                {LEVELS.map((l) => (
-                  <option key={l} value={l}>
-                    {tr("最常用的 {n} 词", { n: l })}
-                  </option>
-                ))}
-                {!LEVELS.includes(level) && !(vocab?.follow && vocab.estimate > 0) && <option value={level}>{tr("最常用的 {n} 词", { n: level })}</option>}
-                <option value="custom">{tr("自定义…")}</option>
-              </select>
-              {customOpen && (
-                <input
-                  type="number"
-                  min={1}
-                  max={40000}
-                  defaultValue={level}
-                  aria-label={tr("自定义词汇量")}
-                  autoFocus
-                  style={{ width: 84 }}
-                  onBlur={(e) => {
-                    if (Number(e.target.value) > 0) pickLevel(Number(e.target.value));
-                    setCustomOpen(false);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") e.currentTarget.blur();
-                    if (e.key === "Escape") setCustomOpen(false);
-                  }}
-                />
+                {tocItem?.title ?? chapterInfo.title}
+              </button>
+              <Hint id="toc" anchor="toc" show={!tocOpen && book.toc.length > 1}>
+                {tr("点章节名打开目录，可以跳到任意一章。")}
+              </Hint>
+              {tocOpen && (
+                <nav ref={tocRef} className={styles.toc} aria-label={tr("目录")}>
+                  {book.toc.map((t, i) => (
+                    <button
+                      key={`${i}-${t.chapter}`}
+                      type="button"
+                      className={styles.tocItem}
+                      style={{ paddingLeft: 10 + t.level * 16 }}
+                      aria-current={i === tocAt || undefined}
+                      onClick={() => goChapter(t.chapter, t.anchor)}
+                    >
+                      {t.title}
+                    </button>
+                  ))}
+                </nav>
               )}
-            </label>
-            <label className={styles.inline}>
-              <input type="checkbox" checked={marks} onChange={(e) => toggle("lens.reader.marks", e.target.checked, setMarks)} />
-              {tr("标出生词")}
-            </label>
-            <label className={styles.inline} title={tr("点词查到后，连同所在句子收进生词本")}>
-              <input type="checkbox" checked={autoSave} onChange={(e) => toggle("lens.reader.autoSave", e.target.checked, setAutoSave)} />
-              {tr("查词自动收藏")}
-            </label>
-          </>
-        )}
-      </header>
-
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-
-      <div className={styles.paper} onDoubleClick={onBlankDoubleClick}>
-        {draft !== null && (
-          <>
-            {article?.sourcePath && <p className={styles.faint}>{tr("只改 Lens 里的这份，不会改动原文件。")}</p>}
-            {editMode === "rich" ? (
-              <WysiwygEditor
-                initial={draft}
-                api={richApi}
-                onChange={(md) => {
-                  setDraft(md);
-                  setConfirmDiscard(false);
-                }}
-                onSave={() => void saveBody()}
-              />
-            ) : (
-              <textarea
-                className={styles.editor}
-                value={draft}
-                autoFocus
-                spellCheck={false}
-                aria-label={tr("Markdown 原文")}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setConfirmDiscard(false);
-                }}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    void saveBody();
-                  }
-                }}
-              />
-            )}
-          </>
-        )}
-        {book?.pdfPages && pdfView === "pages" && pdfStart && article && (
-          <PdfPages articleId={article.id} pdfPages={book.pdfPages} start={pdfStart} onPage={onPdfPage} onPick={(w, r) => void pick(w, r)} />
-        )}
-        <div
-          hidden={draft !== null || pdfView === "pages"}
-          ref={bodyRef}
-          className={styles.prose}
-          data-reader=""
-          data-marks={marks || undefined}
-          onClick={(e) => {
-            // 点在标注上：只打开批注卡片，不查词（开着「查词自动收藏」时不想顺手收进生词本）
-            if (!(e.target as HTMLElement).closest("mark.lens-hl")) onClick(e);
-            ann.onClick(e);
-          }}
-          onMouseUp={(e) => {
-            onMouseUp(e);
-            ann.onMouseUp();
-          }}
-        />
-        {book && at && draft === null && pdfView === "reflow" && (
-          <nav className={styles.chapterNav} aria-label={tr("翻章")}>
-            <button type="button" className={styles.ghost} disabled={at.idx === 0} onClick={() => goChapter(at.idx - 1)}>
-              {tr("← 上一章")}
-            </button>
-            <span className={styles.faint}>{`${at.idx + 1} / ${book.chapters.length}`}</span>
-            <button type="button" className={styles.ghost} disabled={at.idx >= book.chapters.length - 1} onClick={() => goChapter(at.idx + 1)}>
-              {tr("下一章 →")}
-            </button>
-          </nav>
-        )}
-        {article && draft === null && <p className={styles.faint}>{tr("点一个词查词，拖选可以查短语。")}</p>}
-      </div>
-
-      {ann.bar && (
-        <AnnotationBar
-          bar={ann.bar}
-          onCreate={(c, note) => void ann.create(c, note)}
-          onClose={() => ann.setBar(null)}
-          onBreakdown={() => {
-            if (ann.breakdown()) showSentence();
-          }}
-          onTranslate={() => setTranslating(ann.translate())}
-        />
-      )}
-      {translating && <TranslatePop state={translating} onClose={closeTranslate} />}
-      {ann.card && (
-        <AnnotationCard
-          key={ann.card.id}
-          card={ann.card}
-          onClose={() => ann.setCard(null)}
-          onBreakdown={(s, before, after) => {
-            void useSentences.getState().run(s, before, after);
-            showSentence();
-          }}
-        />
-      )}
-
-      <ArticleExportDialog
-        open={exporting}
-        onClose={() => setExporting(false)}
-        title={chapterInfo ? `${article?.title ?? ""} · ${chapterInfo.title}` : (article?.title ?? "")}
-        scan={scan}
-        getHtml={exportHtml}
-        onStudy={
-          book && article
-            ? () => {
-                setExporting(false);
-                setStudying(true);
-              }
-            : undefined
-        }
-      />
-      {book && article && <BookStudyDialog open={studying} onClose={() => setStudying(false)} bookId={article.id} level={level} />}
-
-      {sideHost &&
-        createPortal(
-          draft !== null ? (
-            // 编辑时生词表对不上正文，保存后重新统计
-            <p className={styles.sideEmpty}>{tr("正在编辑正文，保存后重新统计生词。")}</p>
-          ) : (
-            <section className={styles.panel} aria-label={tr("释义与生词")}>
-              <div role="tablist" aria-label={tr("右侧栏")} className={styles.segmented}>
-                <button type="button" role="tab" aria-selected={tab === "dict"} aria-pressed={tab === "dict"} onClick={() => setTab("dict")}>
-                  {tr("释义")}
+            </span>
+          )}
+          <span className={styles.barSpacer} />
+          {draft !== null ? (
+            <>
+              <div role="group" aria-label={tr("编辑方式")} className={styles.segmentedSmall}>
+                <button type="button" aria-pressed={editMode === "rich"} onClick={() => switchEditMode("rich")} title={tr("在排好版的正文上直接改")}>
+                  {tr("所见即所得")}
                 </button>
-                <button type="button" role="tab" aria-selected={tab === "words"} aria-pressed={tab === "words"} onClick={() => setTab("words")}>
-                  {tr("生词")} {scan ? scan.words.filter((w) => w.status === "new").length : ""}
-                </button>
-                <button type="button" role="tab" aria-selected={tab === "notes"} aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>
-                  {tr("批注")} {annCount || ""}
-                </button>
-                <button type="button" role="tab" aria-selected={tab === "sentence"} aria-pressed={tab === "sentence"} onClick={() => setTab("sentence")}>
-                  {tr("拆解")} {sentenceCount || ""}
+                <button type="button" aria-pressed={editMode === "source"} onClick={() => switchEditMode("source")} title={tr("改 Markdown 原文")}>
+                  {tr("源码")}
                 </button>
               </div>
-              {tab === "sentence" ? (
-                <SentencePanel />
-              ) : tab === "notes" ? (
-                <AnnotationList
+              <span className={styles.faint}>{tr("Ctrl+S 保存")}</span>
+              <button type="button" className={confirmDiscard ? styles.danger : styles.ghost} onClick={cancelEdit}>
+                {confirmDiscard ? tr("放弃修改？") : tr("取消")}
+              </button>
+              <button type="button" className={styles.primarySmall} onClick={() => void saveBody()} disabled={savingBody}>
+                {tr("保存")}
+              </button>
+            </>
+          ) : (
+            <>
+              {/* 书签记的是重排正文里的位置：原版视图时不显示 */}
+              {article && pdfView === "reflow" && (
+                <Bookmarks
+                  view={view}
+                  articleId={article.id}
+                  chapter={at?.idx ?? 0}
                   chapterTitles={book ? book.chapters.map((c) => c.title) : null}
-                  missing={ann.missing}
-                  onReveal={(a) => {
-                    if (pdfView === "pages") switchPdfView("reflow");
-                    ann.reveal(a, (idx) => goChapter(idx));
-                  }}
-                  onExport={() =>
-                    void exportNotesPdf({
-                      title: article?.title ?? "",
-                      author: article?.author ?? null,
-                      chapterTitles: book ? book.chapters.map((c) => c.title) : null,
-                      items: useAnnotations.getState().items,
-                      missing: ann.missing,
-                    })
-                  }
-                />
-              ) : tab === "dict" ? (
-                <DictPanel
-                  picked={picked}
-                  autoSave={autoSave}
-                  savedWords={savedWords}
-                  onSave={(p) => void doSave(p, false)}
-                  onLookup={lookupInPanel}
-                  onRequery={requery}
-                />
-              ) : (
-                <WordsPanel
-                  scan={scan}
-                  title={article?.title ?? ""}
-                  onLocate={locate}
-                  onLookup={lookupInPanel}
-                  onChanged={() => void rescan()}
-                  onError={setError}
+                  onJump={jumpTo}
                 />
               )}
-            </section>
-          ),
-          sideHost,
+              {book?.pdfPages && (
+                <div role="group" aria-label={tr("PDF 显示方式")} className={styles.segmentedSmall}>
+                  <button type="button" aria-pressed={pdfView === "reflow"} onClick={() => switchPdfView("reflow")} title={tr("按 Lens 的排版阅读，标出生词")}>
+                    {tr("重排")}
+                  </button>
+                  <button type="button" aria-pressed={pdfView === "pages"} onClick={() => switchPdfView("pages")} title={tr("照原样一页页显示，图表公式都在")}>
+                    {tr("原版")}
+                  </button>
+                </div>
+              )}
+              <button type="button" className={styles.ghost} onClick={() => setExporting(true)} disabled={!article || !scan} title={tr("导出 PDF / HTML：标注过的原文 + 词汇表")}>
+                {tr("导出")}
+              </button>
+              <label className={styles.inline}>
+                {tr("词汇量")}
+                <select
+                  value={vocab?.follow && vocab.estimate > 0 ? "me" : customOpen ? "custom" : String(level)}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setCustomOpen(v === "custom");
+                    if (v === "me") pickLevel("me");
+                    else if (v !== "custom") pickLevel(Number(v));
+                  }}
+                >
+                  {!!vocab?.estimate && <option value="me">{tr("我的词汇量（{n}）", { n: vocab.estimate.toLocaleString() })}</option>}
+                  {LEVELS.map((l) => (
+                    <option key={l} value={l}>
+                      {tr("最常用的 {n} 词", { n: l })}
+                    </option>
+                  ))}
+                  {!LEVELS.includes(level) && !(vocab?.follow && vocab.estimate > 0) && <option value={level}>{tr("最常用的 {n} 词", { n: level })}</option>}
+                  <option value="custom">{tr("自定义…")}</option>
+                </select>
+                {customOpen && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={40000}
+                    defaultValue={level}
+                    aria-label={tr("自定义词汇量")}
+                    autoFocus
+                    style={{ width: 84 }}
+                    onBlur={(e) => {
+                      if (Number(e.target.value) > 0) pickLevel(Number(e.target.value));
+                      setCustomOpen(false);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") setCustomOpen(false);
+                    }}
+                  />
+                )}
+              </label>
+              <label className={styles.inline}>
+                <input type="checkbox" checked={marks} onChange={(e) => toggle("lens.reader.marks", e.target.checked, setMarks)} />
+                {tr("标出生词")}
+              </label>
+              <label className={styles.inline} title={tr("点词查到后，连同所在句子收进生词本")}>
+                <input type="checkbox" checked={autoSave} onChange={(e) => toggle("lens.reader.autoSave", e.target.checked, setAutoSave)} />
+                {tr("查词自动收藏")}
+              </label>
+            </>
+          )}
+        </header>
+
+        {error && (
+          <p role="alert" className={styles.error}>
+            {error}
+          </p>
         )}
+
+        <div className={styles.paper} data-paged={paged || undefined} onDoubleClick={onBlankDoubleClick}>
+          {draft !== null && (
+            <>
+              {article?.sourcePath && <p className={styles.faint}>{tr("只改 Lens 里的这份，不会改动原文件。")}</p>}
+              {editMode === "rich" ? (
+                <WysiwygEditor
+                  initial={draft}
+                  api={richApi}
+                  onChange={(md) => {
+                    setDraft(md);
+                    setConfirmDiscard(false);
+                  }}
+                  onSave={() => void saveBody()}
+                />
+              ) : (
+                <textarea
+                  className={styles.editor}
+                  value={draft}
+                  autoFocus
+                  spellCheck={false}
+                  aria-label={tr("Markdown 原文")}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setConfirmDiscard(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void saveBody();
+                    }
+                  }}
+                />
+              )}
+            </>
+          )}
+          {book?.pdfPages && pdfView === "pages" && pdfStart && article && (
+            <PdfPages articleId={article.id} pdfPages={book.pdfPages} start={pdfStart} onPage={onPdfPage} onPick={(w, r) => void pick(w, r)} />
+          )}
+          <PageStage
+            stage={stageRef}
+            paged={paged}
+            whole={!book}
+            left={pages?.left ?? null}
+            percent={pages?.percent ?? 0}
+            onTurn={turn}
+            onSeek={seek}
+            bookmarked={false}
+            onUnbookmark={() => undefined}
+          >
+            <div
+              lang="en"
+              data-paged={paged || undefined}
+              hidden={draft !== null || pdfView === "pages"}
+              ref={bodyRef}
+              className={styles.prose}
+              data-reader=""
+              data-marks={marks || undefined}
+              onClick={(e) => {
+                // 点在标注上：只打开批注卡片，不查词（开着「查词自动收藏」时不想顺手收进生词本）
+                if (!(e.target as HTMLElement).closest("mark.lens-hl")) onClick(e);
+                ann.onClick(e);
+              }}
+              onMouseUp={(e) => {
+                onMouseUp(e);
+                ann.onMouseUp();
+              }}
+            />
+          </PageStage>
+          {book && at && !paged && draft === null && pdfView === "reflow" && (
+            <nav className={styles.chapterNav} aria-label={tr("翻章")}>
+              <button type="button" className={styles.ghost} disabled={at.idx === 0} onClick={() => goChapter(at.idx - 1)}>
+                {tr("← 上一章")}
+              </button>
+              <span className={styles.faint}>{`${at.idx + 1} / ${book.chapters.length}`}</span>
+              <button type="button" className={styles.ghost} disabled={at.idx >= book.chapters.length - 1} onClick={() => goChapter(at.idx + 1)}>
+                {tr("下一章 →")}
+              </button>
+            </nav>
+          )}
+          {article && !paged && draft === null && <p className={styles.faint}>{tr("点一个词查词，拖选可以查短语。")}</p>}
+        </div>
+
+        {ann.bar && (
+          <AnnotationBar
+            bar={ann.bar}
+            onCreate={(c, note) => void ann.create(c, note)}
+            onClose={() => ann.setBar(null)}
+            onBreakdown={() => {
+              if (ann.breakdown()) showSentence();
+            }}
+            onTranslate={() => setTranslating(ann.translate())}
+          />
+        )}
+        {translating && <TranslatePop state={translating} onClose={closeTranslate} />}
+        {ann.card && (
+          <AnnotationCard
+            key={ann.card.id}
+            card={ann.card}
+            onClose={() => ann.setCard(null)}
+            onBreakdown={(s, before, after) => {
+              void useSentences.getState().run(s, before, after);
+              showSentence();
+            }}
+          />
+        )}
+
+        <ArticleExportDialog
+          open={exporting}
+          onClose={() => setExporting(false)}
+          title={chapterInfo ? `${article?.title ?? ""} · ${chapterInfo.title}` : (article?.title ?? "")}
+          scan={scan}
+          getHtml={exportHtml}
+          onStudy={
+            book && article
+              ? () => {
+                  setExporting(false);
+                  setStudying(true);
+                }
+              : undefined
+          }
+        />
+        {book && article && <BookStudyDialog open={studying} onClose={() => setStudying(false)} bookId={article.id} level={level} />}
+
+        {sideHost &&
+          createPortal(
+            draft !== null ? (
+              // 编辑时生词表对不上正文，保存后重新统计
+              <p className={styles.sideEmpty}>{tr("正在编辑正文，保存后重新统计生词。")}</p>
+            ) : (
+              <section className={styles.panel} aria-label={tr("释义与生词")}>
+                <div role="tablist" aria-label={tr("右侧栏")} className={styles.segmented}>
+                  <button type="button" role="tab" aria-selected={tab === "dict"} aria-pressed={tab === "dict"} onClick={() => setTab("dict")}>
+                    {tr("释义")}
+                  </button>
+                  <button type="button" role="tab" aria-selected={tab === "words"} aria-pressed={tab === "words"} onClick={() => setTab("words")}>
+                    {tr("生词")} {scan ? scan.words.filter((w) => w.status === "new").length : ""}
+                  </button>
+                  <button type="button" role="tab" aria-selected={tab === "notes"} aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>
+                    {tr("批注")} {annCount || ""}
+                  </button>
+                  <button type="button" role="tab" aria-selected={tab === "sentence"} aria-pressed={tab === "sentence"} onClick={() => setTab("sentence")}>
+                    {tr("拆解")} {sentenceCount || ""}
+                  </button>
+                </div>
+                {tab === "sentence" ? (
+                  <SentencePanel />
+                ) : tab === "notes" ? (
+                  <AnnotationList
+                    chapterTitles={book ? book.chapters.map((c) => c.title) : null}
+                    missing={ann.missing}
+                    onReveal={(a) => {
+                      if (pdfView === "pages") switchPdfView("reflow");
+                      ann.reveal(a, (idx) => goChapter(idx));
+                    }}
+                    onExport={() =>
+                      void exportNotesPdf({
+                        title: article?.title ?? "",
+                        author: article?.author ?? null,
+                        chapterTitles: book ? book.chapters.map((c) => c.title) : null,
+                        items: useAnnotations.getState().items,
+                        missing: ann.missing,
+                      })
+                    }
+                  />
+                ) : tab === "dict" ? (
+                  <DictPanel
+                    picked={picked}
+                    autoSave={autoSave}
+                    savedWords={savedWords}
+                    onSave={(p) => void doSave(p, false)}
+                    onLookup={lookupInPanel}
+                    onRequery={requery}
+                  />
+                ) : (
+                  <WordsPanel
+                    scan={scan}
+                    title={article?.title ?? ""}
+                    onLocate={locate}
+                    onLookup={lookupInPanel}
+                    onChanged={() => void rescan()}
+                    onError={setError}
+                  />
+                )}
+              </section>
+            ),
+            sideHost,
+          )}
+      </div>
     </div>
   );
 }

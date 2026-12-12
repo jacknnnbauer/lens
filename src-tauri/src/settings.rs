@@ -24,6 +24,13 @@ pub struct Appearance {
     pub gloss_font: String,
     /// 阅读正文字号（px）
     pub reader_font_size: u32,
+    /// 电脑版阅读方式：page（翻页）| scroll（滚动）
+    pub reader_mode: String,
+    pub reader_line_height: f64,
+    /// 正文字体：serif | sans
+    pub reader_font: String,
+    /// 读书时的底色：空 = 跟随软件，sepia | dark
+    pub reader_theme: String,
     /// 主窗口缩放（百分比，80–150）
     pub ui_zoom: u32,
     /// 界面语言：zh | en
@@ -44,6 +51,10 @@ impl Default for Appearance {
             accent: "blue".into(),
             gloss_font_size: 17,
             reader_font_size: 17,
+            reader_mode: "page".into(),
+            reader_line_height: 1.75,
+            reader_font: "serif".into(),
+            reader_theme: String::new(),
             ui_zoom: 100,
             gloss_font: "serif".into(),
             language: "zh".into(),
@@ -767,6 +778,20 @@ mod tests {
         assert!(store.patch(json!({ "appearance": { "reduceMotion": true } }))?.appearance.reduce_motion);
         let l = store.patch(json!({ "layout": { "showNav": true } }))?.layout;
         assert_eq!((l.preset.as_str(), l.show_nav), ("three-column", true));
+        Ok(())
+    }
+
+    #[test]
+    fn reader_look_defaults_for_old_settings() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.json");
+        fs::write(&path, r#"{"appearance":{"theme":"dark"}}"#)?;
+        let store = SettingsStore::load(path)?;
+        let a = store.get()?.appearance;
+        assert_eq!(a.theme, "dark");
+        assert_eq!((a.reader_mode.as_str(), a.reader_line_height, a.reader_font.as_str(), a.reader_theme.as_str()), ("page", 1.75, "serif", ""));
+        let a = store.patch(json!({ "appearance": { "readerMode": "scroll" } }))?.appearance;
+        assert_eq!((a.reader_mode.as_str(), a.reader_line_height), ("scroll", 1.75));
         Ok(())
     }
 

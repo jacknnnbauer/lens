@@ -111,6 +111,22 @@
   grid-template-columns: var(--nav-w) minmax(0, 1fr) var(--context-w);
 }
 
+/* 翻页阅读：正文正好占满露出来的高度，整页不滚动 */
+.scroller:has([data-reader-paged]) {
+  overflow: hidden;
+}
+
+.scroller:has([data-reader-paged]) .shell {
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100%;
+}
+
+.scroller:has([data-reader-paged]) .main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .side {
   /* sticky 本身是定位上下文：宽度拖动条（absolute）贴在内侧边缘 */
   position: sticky;

@@ -1,0 +1,148 @@
+/* 滚动模式：只是外面多包两层，不影响排版 */
+.wrap {
+  display: contents;
+}
+
+.wrap[data-paged] {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 40px;
+}
+
+/* 书页两边的空白也在里面：点那里翻页 */
+.wrap[data-paged] > .stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 20px;
+  display: flex;
+  justify-content: center;
+}
+
+.wrap[data-paged] .sheet {
+  width: var(--page-w, 100%);
+  height: 100%;
+  contain: strict;
+}
+
+/* ── 正文：一栏接一栏往右排 ── */
+.sheet > [data-paged] {
+  /* 到这里为止：再往里传的话，每个词都要跟着重算一遍样式。栏宽和栏距由 pagedView 直接写在这个元素上 */
+  --page-w: initial;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  margin: 0;
+  column-fill: auto;
+  text-align: justify;
+  hyphens: auto;
+  orphans: 2;
+  widows: 2;
+}
+
+.sheet > [data-paged] :is(h1, h2, h3, h4, h5, h6) {
+  break-after: avoid;
+  break-inside: avoid;
+  text-align: start;
+  hyphens: none;
+}
+
+.sheet > [data-paged] :is(img, svg, figure) {
+  break-inside: avoid;
+}
+
+/* 图片最高一页 */
+.sheet > [data-paged] :is(img, svg) {
+  width: auto;
+  max-height: calc(var(--page-h, 100vh) - 2.5em);
+  object-fit: contain;
+}
+
+/* 一栏放不下的代码折行、表格压窄：横着滚的框跨不了页，长表格会被截掉 */
+.sheet > [data-paged] pre {
+  white-space: pre-wrap;
+  overflow: visible;
+}
+
+.sheet > [data-paged] table {
+  max-width: 100%;
+  text-align: start;
+  hyphens: none;
+}
+
+/* ── 两边点击翻页 ── */
+.edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: max(30px, calc((100% - var(--page-w, 100%)) / 2 - 8px));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.prev {
+  left: 0;
+}
+
+.next {
+  right: 0;
+}
+
+/* ── 页脚 ── */
+/* 绝对定位：和书页排在同一列里的话，每翻一页数字一变，整章都要重新排版 */
+.foot {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(100%, var(--page-w, 100%));
+  height: 40px;
+  margin: 0 auto;
+  font-size: 12px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.seek {
+  position: absolute;
+  inset: 0 5em 0 11em;
+  width: auto;
+  margin: auto;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  accent-color: var(--accent);
+}
+
+.foot:hover .seek,
+.seek:focus-visible {
+  opacity: 1;
+}
+
+/* ── 书签丝带 ── */
+.ribbon {
+  position: absolute;
+  top: -20px;
+  right: calc((100% - var(--page-w, 100%)) / 2 + 6px);
+  z-index: 1;
+  width: 16px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  cursor: pointer;
+}
+
+/* 「减少动画」给所有元素加了极短的过渡：换字号、改宽度时文字会晚几帧才到位，分页就量错了 */
+.wrap[data-paged],
+.wrap[data-paged] > .stage,
+.wrap[data-paged] .sheet,
+.sheet > [data-paged] * {
+  transition-property: none;
+}

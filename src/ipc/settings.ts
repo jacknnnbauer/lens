@@ -17,6 +17,12 @@ export interface Appearance {
   glossFont: "serif" | "sans";
   /** 阅读正文字号（px） */
   readerFontSize: number;
+  /** 阅读方式：翻页 / 滚动 */
+  readerMode: "page" | "scroll";
+  readerLineHeight: number;
+  readerFont: "serif" | "sans";
+  /** 读书时的底色；空 = 跟随软件 */
+  readerTheme: "" | "sepia" | "dark";
   /** 主窗口缩放（百分比，80–150） */
   uiZoom: number;
   /** 界面语言 */

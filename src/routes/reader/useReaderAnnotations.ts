@@ -93,6 +93,7 @@ export function useReaderAnnotations({ body, view, articleId, chapter, rendered,
       else lost.add(a.id);
     }
     paint(el, found);
+    view.current?.relayout?.();
     setMissing((old) => {
       // 别章的「找不到」保留（只有排到那一章才知道）
       const next = new Set([...old].filter((id) => items.some((a) => a.id === id && a.chapter !== chapter)));

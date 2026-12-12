@@ -1806,4 +1806,11 @@ export const en: Record<string, string> = {
     "For text you can’t copy, like scanned PDFs, images and video subtitles: press it, then drag over the text or click a word. Uses the text recognition built into Windows, offline.",
   "减少动画": "Reduce motion",
   "滚动、展开、弹出都直接到位。Windows 里关了动画效果时，Lens 也会跟着减少": "Scrolling, expanding and pop-ups jump straight into place. Lens also does this when animation effects are off in Windows",
+  // ── 阅读页：翻页 ──
+  "本章还剩 {n} 页": "{n} pages left in chapter",
+  "本章最后一页": "Last page in chapter",
+  "全文还剩 {n} 页": "{n} pages left",
+  "全文最后一页": "Last page",
+  "全书进度": "Position in book",
+  "取消书签": "Remove bookmark",
 };

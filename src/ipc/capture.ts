@@ -72,6 +72,11 @@ export function onCaptureStatus(cb: (s: CaptureStatus) => void): Promise<Unliste
   return getCurrentWebviewWindow().listen<CaptureStatus>("capture:status", (e) => cb(e.payload));
 }
 
+/** 段落里选中的词所在的句子，连同前后各几句（不入库） */
+export function contextOf(paragraph: string, sel16: [number, number]): Promise<ContextSentence | null> {
+  return invoke<ContextSentence | null>("context_of", { paragraph, sel16 });
+}
+
 /** 小窗里点了剪贴板整句中的词：把这句存成它的语境（来源记成取词时的程序），返回语境 id */
 export function saveClipContext(
   text: string,

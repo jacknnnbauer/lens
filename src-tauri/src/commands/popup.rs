@@ -77,6 +77,12 @@ pub async fn save_in_app_context(app: AppHandle, text: String, paragraph: String
     Ok(crate::capture::save_in_app_context(&app, &text, &paragraph, sel16, title.as_deref().filter(|t| !t.trim().is_empty())))
 }
 
+/// 段落里选中的词所在的句子，连同前后各几句；不入库（阅读页的词旁卡片用）
+#[tauri::command]
+pub async fn context_of(paragraph: String, sel16: (usize, usize)) -> Result<Option<crate::capture::sentence::ContextSentence>> {
+    Ok(crate::capture::sentence::extract(&paragraph, sel16))
+}
+
 /// 小窗里点了剪贴板整句中的词：存语境句（来源是取词时的程序），返回 id
 #[tauri::command]
 pub async fn save_clip_context(
@@ -88,4 +94,19 @@ pub async fn save_clip_context(
     title: Option<String>,
 ) -> Result<Option<i64>> {
     Ok(crate::capture::save_clip_context(&app, &text, &paragraph, sel16, source_app.as_deref(), title.as_deref().filter(|t| !t.trim().is_empty())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn context_of_returns_neighbours() {
+        let p = "One two. She peeped in. Then left.";
+        let at = p.find("peeped").unwrap();
+        let c = tauri::async_runtime::block_on(context_of(p.into(), (at, at + 6))).unwrap().expect("sentence");
+        assert_eq!(c.sentence, "She peeped in.");
+        assert_eq!(&c.sentence[c.hl_start..c.hl_end], "peeped");
+        assert_eq!((c.before, c.after), (vec!["One two.".to_string()], vec!["Then left.".to_string()]));
+    }
 }

@@ -307,6 +307,10 @@ pub fn sweep_orphans(db: &Db, index_dir: &Path) -> Result<usize> {
     let mut removed = 0;
     for e in std::fs::read_dir(index_dir)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
+        // 书库例句的索引（crate::corpus）也在这里，不是词典残留
+        if name.starts_with("corpus.db") {
+            continue;
+        }
         let id = name.split('.').next().unwrap_or_default();
         if !ids.contains(id) && std::fs::remove_file(e.path()).is_ok() {
             removed += 1;
@@ -907,6 +911,21 @@ mod expand_tests {
                 ("b.ifo".to_string(), false),
             ]
         );
+        Ok(())
+    }
+
+    /// 书库例句的索引也放在这个目录：清理残留时不能碰它，否则每次启动都要重建
+    #[test]
+    fn sweep_keeps_the_corpus_index() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let db = Db::open_in_memory()?;
+        let index = dir.path().join("index");
+        std::fs::create_dir_all(&index)?;
+        for f in ["corpus.db", "corpus.db-journal", "gone.fst"] {
+            std::fs::write(index.join(f), b"x")?;
+        }
+        assert_eq!(sweep_orphans(&db, &index)?, 1);
+        assert!(index.join("corpus.db").exists() && index.join("corpus.db-journal").exists());
         Ok(())
     }
 }

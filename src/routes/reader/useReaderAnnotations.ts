@@ -10,6 +10,7 @@ import { toast } from "../../stores/toast";
 import { breakdownFit, contextAround } from "../../sentence/select";
 import { useSentences } from "../../stores/sentences";
 import { MAX_CHARS as TRANSLATE_MAX } from "../../translate/detect";
+import type { ReadView } from "./readView";
 
 /** 选区上方的颜色条：选中的纯文本起止和条的位置 */
 export interface BarState {
@@ -42,6 +43,7 @@ export interface CardState {
 
 interface Options {
   body: RefObject<HTMLDivElement | null>;
+  view: RefObject<ReadView | null>;
   articleId: number | undefined;
   /** 当前章（普通文章 0） */
   chapter: number;
@@ -64,7 +66,7 @@ export function toastUndo(text: string) {
   });
 }
 
-export function useReaderAnnotations({ body, articleId, chapter, rendered, enabled }: Options) {
+export function useReaderAnnotations({ body, view, articleId, chapter, rendered, enabled }: Options) {
   const items = useAnnotations((s) => s.items);
   const loadedFor = useAnnotations((s) => s.articleId);
   const [missing, setMissing] = useState<Set<number>>(new Set());
@@ -102,13 +104,13 @@ export function useReaderAnnotations({ body, articleId, chapter, rendered, enabl
       const mark = el.querySelector<HTMLElement>(`mark.${MARK_CLASS}[data-hl="${f}"]`);
       if (mark) {
         flash.current = null;
-        mark.scrollIntoView({ block: "center", behavior: "smooth" });
+        view.current?.goEl(mark, { animate: true, middle: true });
         const all = el.querySelectorAll<HTMLElement>(`mark.${MARK_CLASS}[data-hl="${f}"]`);
         all.forEach((m) => m.classList.add("lens-hl-flash"));
         setTimeout(() => all.forEach((m) => m.classList.remove("lens-hl-flash")), 1200);
       }
     }
-  }, [body, items, rendered, chapter, articleId, loadedFor]);
+  }, [body, view, items, rendered, chapter, articleId, loadedFor]);
 
   // 选中文字松手：在选区上方给出颜色条
   const onMouseUp = useCallback(() => {

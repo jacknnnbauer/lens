@@ -1,0 +1,111 @@
+// 阅读视图：读到哪、跳到哪、翻一页。滚动和翻页各有一份实现，进度、书签、批注、目录只认这个接口。
+
+import { motionReduced } from "../../theme/motion";
+import { scrollRoot } from "../../windows/main/scroll";
+import type { WordIndex } from "./markdown";
+import { currentPos, scrollToPos } from "./position";
+
+export interface GoOptions {
+  /** 滑过去（开了「减少动画」时仍直接到位） */
+  animate?: boolean;
+  /** 放在屏幕中间；默认放在顶上。翻页时都是翻到它所在的那一页 */
+  middle?: boolean;
+}
+
+export interface ReadView {
+  /** 现在读到哪（本章纯文本的 0–1） */
+  pos(): number;
+  goPos(pos: number): void;
+  goEl(el: Element, opts?: GoOptions): void;
+  /** 本章开头 / 结尾 */
+  goEdge(edge: "start" | "end"): void;
+  /** 翻一页；"edge" = 已经在本章尽头，由外面换章 */
+  turn(dir: 1 | -1): "moved" | "edge";
+  /** 目录锚点是不是已经读到 */
+  passed(el: Element): boolean;
+  /** 屏幕上第一段看得见的原文 */
+  visibleText(): string;
+  /** 已经显示到第几页、本章一共几页；滚动时为 null */
+  pages(): { shown: number; total: number } | null;
+  /** 位置变了就通知：read = 自己读过去的，jump = 跳过去的 */
+  subscribe(cb: (why: "read" | "jump") => void): () => void;
+  destroy(): void;
+}
+
+/** 停下来这么久才算读到新位置 */
+const SETTLE_MS = 600;
+const BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td";
+
+export const squash = (el: HTMLElement) => (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+
+/** 第一段 seen 的原文；一段都没有时用整章的 */
+export function firstText(body: HTMLElement, seen: (el: HTMLElement) => boolean): string {
+  for (const el of Array.from(body.querySelectorAll<HTMLElement>(BLOCKS))) {
+    const text = seen(el) ? squash(el) : "";
+    if (text) return text;
+  }
+  return squash(body);
+}
+
+export function scrollView(body: HTMLElement, index: () => WordIndex | null): ReadView {
+  const root = scrollRoot();
+  const subs = new Set<(why: "read" | "jump") => void>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let jumped = false;
+  const onScroll = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (root.scrollHeight <= root.clientHeight) return;
+      const why = jumped ? "jump" : "read";
+      jumped = false;
+      for (const cb of subs) cb(why);
+    }, SETTLE_MS);
+  };
+  root.addEventListener("scroll", onScroll, { passive: true });
+  /** 跳过去；本来就在那里、没滚动时不留下记号（否则下一次自己往下读会被当成跳转） */
+  const jump = (go: () => void, smooth = false) => {
+    const top = root.scrollTop;
+    go();
+    if (smooth || root.scrollTop !== top) jumped = true;
+  };
+  return {
+    pos: () => currentPos(index(), root),
+    goPos(pos) {
+      jump(() => scrollToPos(index(), root, pos));
+    },
+    goEl(el, { animate = false, middle = false } = {}) {
+      const smooth = animate && !motionReduced();
+      jump(() => el.scrollIntoView({ block: middle ? "center" : "start", behavior: smooth ? "smooth" : "auto" }), smooth);
+    },
+    goEdge(edge) {
+      jump(() => root.scrollTo({ top: edge === "start" ? 0 : root.scrollHeight }));
+    },
+    turn(dir) {
+      const top = root.scrollTop;
+      root.scrollBy({ top: dir * root.clientHeight * 0.9 });
+      return root.scrollTop === top ? "edge" : "moved";
+    },
+    passed(el) {
+      const view = root.getBoundingClientRect();
+      return el.getBoundingClientRect().top <= view.top + Math.max(80, (root.clientHeight || view.height) / 3);
+    },
+    visibleText() {
+      const top = root.getBoundingClientRect().top + 8;
+      return firstText(body, (el) => el.getBoundingClientRect().bottom > top);
+    },
+    pages: () => null,
+    subscribe(cb) {
+      subs.add(cb);
+      return () => {
+        subs.delete(cb);
+        // 换章、换书时丢掉还没到点的通知：那时正文和位置可能对不上
+        if (subs.size === 0) clearTimeout(timer);
+      };
+    },
+    destroy() {
+      clearTimeout(timer);
+      root.removeEventListener("scroll", onScroll);
+      subs.clear();
+    },
+  };
+}

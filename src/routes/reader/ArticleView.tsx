@@ -7,7 +7,7 @@
 
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { DictCard } from "../../components/DictCard";
 import { Hint, markHint } from "../../components/Hint";
@@ -44,7 +44,9 @@ import { Bookmarks } from "./Bookmarks";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
-import { currentPos, currentTocIndex, scrollToPos } from "./position";
+import { currentTocIndex } from "./position";
+import { scrollView, type ReadView } from "./readView";
+import { ReadWords } from "./readWords";
 import { findText } from "./findText";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
@@ -61,17 +63,20 @@ function anchorTarget(el: HTMLElement, anchor: string): Element | null {
   return el.querySelector(`[id="${quoted}"], [name="${quoted}"]`);
 }
 
-/** 滚到正文里的锚点；没有这个锚点时返回 false */
-function scrollToAnchor(el: HTMLElement | null, anchor: string | null | undefined): boolean {
+/** 到正文里的锚点；没有这个锚点时返回 false */
+function goAnchor(view: ReadView | null, el: HTMLElement | null, anchor: string | null | undefined): boolean {
   const target = el && anchor ? anchorTarget(el, anchor) : null;
-  target?.scrollIntoView({ block: "start" });
+  if (target) view?.goEl(target);
   return !!target;
 }
 
 /** 目录里正在读的那一项（见 currentTocIndex） */
-function tocIndexAt(toc: TocItem[], chapter: number, el: HTMLElement, root: HTMLElement): number {
-  const view = root.getBoundingClientRect();
-  return currentTocIndex(toc, chapter, (a) => anchorTarget(el, a)?.getBoundingClientRect().top ?? null, view.top, root.clientHeight || view.height);
+function tocIndexAt(toc: TocItem[], chapter: number, el: HTMLElement, view: ReadView): number {
+  const top = (a: string) => {
+    const target = anchorTarget(el, a);
+    return target ? (view.passed(target) ? 0 : Infinity) : null;
+  };
+  return currentTocIndex(toc, chapter, top, 0, 0);
 }
 
 function readPref<T>(key: string, fallback: T, valid: (v: unknown) => boolean): T {
@@ -173,6 +178,15 @@ export function ArticleView({ id, onBack }: Props) {
   const [studying, setStudying] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const index = useRef<WordIndex | null>(null);
+  // 读到哪、跳到哪都走它（要在排版的 effect 之前建好）
+  const view = useRef<ReadView | null>(null);
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const v = scrollView(el, () => index.current);
+    view.current = v;
+    return () => v.destroy();
+  }, []);
   // 电子书：章节和目录，以及正在读的章节（anchor 是从目录或脚注跳过来要到的位置，否则回到 pos）
   const [book, setBook] = useState<BookInfo | null>(null);
   const [at, setAt] = useState<{ idx: number; pos: number; anchor?: string | null } | null>(null);
@@ -198,9 +212,8 @@ export function ArticleView({ id, onBack }: Props) {
       const r = findText(el, flash.text);
       if (!r) return;
       useReader.getState().setFlash(null);
-      const root = scrollRoot();
-      const top = r.getBoundingClientRect().top - root.getBoundingClientRect().top;
-      root.scrollTo({ top: root.scrollTop + top - root.clientHeight / 3 });
+      const at = r.startContainer.parentElement;
+      if (at) view.current?.goEl(at, { middle: true });
       if ("highlights" in CSS) {
         CSS.highlights.set("lens-flash", new Highlight(r));
         setTimeout(() => CSS.highlights.delete("lens-flash"), 2600);
@@ -249,10 +262,7 @@ export function ArticleView({ id, onBack }: Props) {
     el.innerHTML = renderMarkdown(article.body, imageLabel);
     index.current = wrapWords(el);
     setRendered((n) => n + 1);
-    requestAnimationFrame(() => {
-      const root = scrollRoot();
-      scrollToPos(index.current, root, article.progress);
-    });
+    requestAnimationFrame(() => view.current?.goPos(article.progress));
   }, [article]);
 
   // 电子书：换章时读这一章、排版，到目录指的位置或上次读到的位置
@@ -269,9 +279,10 @@ export function ArticleView({ id, onBack }: Props) {
         index.current = wrapWords(el);
         setRendered((n) => n + 1);
         requestAnimationFrame(() => {
-          const root = scrollRoot();
-          if (!scrollToAnchor(el, at.anchor)) scrollToPos(index.current, root, at.pos);
-          setTocAt(tocIndexAt(book.toc, at.idx, el, root));
+          const v = view.current;
+          if (!v) return;
+          if (!goAnchor(v, el, at.anchor)) v.goPos(at.pos);
+          setTocAt(tocIndexAt(book.toc, at.idx, el, v));
         });
       },
       (e) => alive && setError(String(e)),
@@ -291,14 +302,14 @@ export function ArticleView({ id, onBack }: Props) {
         return;
       }
     }
-    scrollToPos(index.current, scrollRoot(), pos);
+    view.current?.goPos(pos);
   };
 
   // PDF 书切换视图：位置按页码换算过去，并记住这次用的是哪种
-  const switchPdfView = (view: "reflow" | "pages") => {
-    if (!book?.pdfPages || articleId === undefined || view === pdfView) return;
-    if (view === "pages") {
-      const pos = currentPos(index.current, scrollRoot());
+  const switchPdfView = (to: "reflow" | "pages") => {
+    if (!book?.pdfPages || articleId === undefined || to === pdfView) return;
+    if (to === "pages") {
+      const pos = view.current?.pos() ?? 0;
       setPdfStart({ chapter: at?.idx ?? 0, pos });
       void setBookPdfState(articleId, "pages", pdfAt.current?.page ?? 0).catch(() => undefined);
     } else {
@@ -310,11 +321,11 @@ export function ArticleView({ id, onBack }: Props) {
       }
       void setBookPdfState(articleId, "reflow", here?.page ?? 0).catch(() => undefined);
     }
-    setPdfView(view);
+    setPdfView(to);
   };
 
   // 阅读批注：正文排好后画上本章标注；选中文字给颜色条，点标注给卡片
-  const ann = useReaderAnnotations({ body: bodyRef, articleId, chapter: book ? (at?.idx ?? 0) : 0, rendered, enabled: !!article && draft === null && pdfView === "reflow" });
+  const ann = useReaderAnnotations({ body: bodyRef, view, articleId, chapter: book ? (at?.idx ?? 0) : 0, rendered, enabled: !!article && draft === null && pdfView === "reflow" });
   const annCount = useAnnotations((s) => s.items.length);
   // 长难句拆解：换文章清空；开始拆就打开右栏、切到「拆解」页
   const sentenceCount = useSentences((s) => s.items.length);
@@ -338,7 +349,7 @@ export function ArticleView({ id, onBack }: Props) {
     setTocOpen(false);
     if (!book || articleId === undefined || idx < 0 || idx >= book.chapters.length) return;
     if (idx === at?.idx) {
-      if (!scrollToAnchor(bodyRef.current, anchor)) scrollRoot().scrollTo({ top: 0 });
+      if (!goAnchor(view.current, bodyRef.current, anchor)) view.current?.goEdge("start");
       return;
     }
     void setBookProgress(articleId, idx, 0).catch(() => undefined);
@@ -427,43 +438,21 @@ export function ArticleView({ id, onBack }: Props) {
 
   // 阅读计时（周报用）；往前读的位置换算成读过的词数（只算往前，回翻和刚打开时跳到上次的位置不算）
   const readingTimer = useReadingTimer(articleId, !!article && draft === null);
-  const readMax = useRef<{ key: string; pos: number } | null>(null);
-  const countWords = (key: string, pos: number) => {
-    const ix = index.current;
-    if (!ix) return;
-    const m = readMax.current;
-    if (!m || m.key !== key) {
-      readMax.current = { key, pos };
-      return;
-    }
-    if (pos > m.pos) {
-      readingTimer.current?.addWords((pos - m.pos) * ix.spans.length);
-      m.pos = pos;
-    }
-  };
+  const readWords = useRef(new ReadWords());
 
   // 记下读到哪里
   const chapterIdx = at?.idx;
   useEffect(() => {
     if (!article) return;
-    const root = scrollRoot();
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const onScroll = () => {
-      clearTimeout(t);
-      t = setTimeout(() => {
-        if (root.scrollHeight <= root.clientHeight) return;
-        const pos = currentPos(index.current, root);
-        countWords(`${article.id}:${chapterIdx ?? 0}`, pos);
-        const el = bodyRef.current;
-        if (book && chapterIdx !== undefined && el) setTocAt(tocIndexAt(book.toc, chapterIdx, el, root));
-        void (chapterIdx === undefined ? setArticleProgress(article.id, pos) : setBookProgress(article.id, chapterIdx, pos)).catch(() => undefined);
-      }, 600);
-    };
-    root.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      clearTimeout(t);
-      root.removeEventListener("scroll", onScroll);
-    };
+    const v = view.current;
+    return v?.subscribe((why) => {
+      const pos = v.pos();
+      const n = readWords.current.at(`${article.id}:${chapterIdx ?? 0}`, pos, index.current?.spans.length ?? 0, why);
+      if (n > 0) readingTimer.current?.addWords(n);
+      const el = bodyRef.current;
+      if (book && chapterIdx !== undefined && el) setTocAt(tocIndexAt(book.toc, chapterIdx, el, v));
+      void (chapterIdx === undefined ? setArticleProgress(article.id, pos) : setBookProgress(article.id, chapterIdx, pos)).catch(() => undefined);
+    });
   }, [article, book, chapterIdx]);
 
   // ── 点词查词 ──
@@ -571,7 +560,7 @@ export function ArticleView({ id, onBack }: Props) {
   const locate = (lemma: string) => {
     const el = bodyRef.current?.querySelector<HTMLElement>(`[data-lemma="${CSS.escape(lemma)}"]`);
     if (!el) return;
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    view.current?.goEl(el, { animate: true, middle: true });
     el.dataset.flash = "";
     setTimeout(() => delete el.dataset.flash, 1600);
   };
@@ -591,11 +580,10 @@ export function ArticleView({ id, onBack }: Props) {
   const editAt = useRef(0);
   const startEdit = () => {
     if (!article) return;
-    const root = scrollRoot();
-    editAt.current = currentPos(index.current, root);
+    editAt.current = view.current?.pos() ?? 0;
     setConfirmDiscard(false);
     setDraft(article.body);
-    requestAnimationFrame(() => root.scrollTo({ top: 0 }));
+    requestAnimationFrame(() => scrollRoot().scrollTo({ top: 0 }));
   };
   // 当前编辑的内容：所见即所得模式下直接从编辑器取（它的回传有防抖）
   const currentText = () => (draft === null ? null : editMode === "rich" ? (richApi.current?.markdown() ?? draft) : draft);
@@ -626,9 +614,7 @@ export function ArticleView({ id, onBack }: Props) {
     setDraft(null);
     setConfirmDiscard(false);
     // 正文没变，回到进编辑前的位置
-    requestAnimationFrame(() => {
-      scrollToPos(index.current, scrollRoot(), editAt.current);
-    });
+    requestAnimationFrame(() => view.current?.goPos(editAt.current));
   };
   const saveBody = async () => {
     const text = currentText();
@@ -765,11 +751,10 @@ export function ArticleView({ id, onBack }: Props) {
             {/* 书签记的是重排正文里的位置：原版视图时不显示 */}
             {article && pdfView === "reflow" && (
               <Bookmarks
-                index={index}
+                view={view}
                 articleId={article.id}
                 chapter={at?.idx ?? 0}
                 chapterTitles={book ? book.chapters.map((c) => c.title) : null}
-                body={bodyRef}
                 onJump={jumpTo}
               />
             )}

@@ -5,23 +5,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { addBookmark, deleteBookmark, listBookmarks, type Bookmark } from "../../ipc/articles";
 import { pressed, useKeyLabel } from "../../keys";
 import { toast } from "../../stores/toast";
-import { scrollRoot } from "../../windows/main/scroll";
 import styles from "./ReaderPage.module.css";
-import type { WordIndex } from "./markdown";
-import { currentPos } from "./position";
+import type { ReadView } from "./readView";
 import { tr } from "../../i18n";
-
-/** 屏幕上第一段看得见的原文，当书签的名字 */
-function visibleText(body: HTMLElement | null): string {
-  if (!body) return "";
-  const top = scrollRoot().getBoundingClientRect().top + 8;
-  for (const el of Array.from(body.querySelectorAll<HTMLElement>("p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td"))) {
-    if (el.getBoundingClientRect().bottom <= top) continue;
-    const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
-    if (text) return text;
-  }
-  return (body.innerText || "").replace(/\s+/g, " ").trim();
-}
 
 interface Props {
   articleId: number;
@@ -29,13 +15,11 @@ interface Props {
   chapter: number;
   /** 电子书各章标题；普通文章为 null */
   chapterTitles: string[] | null;
-  body: React.RefObject<HTMLDivElement | null>;
-  /** 本章的词索引（记位置用） */
-  index: React.RefObject<WordIndex | null>;
+  view: React.RefObject<ReadView | null>;
   onJump: (chapter: number, pos: number) => void;
 }
 
-export function Bookmarks({ articleId, chapter, chapterTitles, body, index, onJump }: Props) {
+export function Bookmarks({ articleId, chapter, chapterTitles, view, onJump }: Props) {
   const [list, setList] = useState<Bookmark[]>([]);
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
@@ -48,14 +32,14 @@ export function Bookmarks({ articleId, chapter, chapterTitles, body, index, onJu
 
   const add = useCallback(async () => {
     try {
-      const label = visibleText(body.current) || tr("（无文字）");
-      await addBookmark(articleId, chapter, currentPos(index.current, scrollRoot()), label);
+      const label = view.current?.visibleText() || tr("（无文字）");
+      await addBookmark(articleId, chapter, view.current?.pos() ?? 0, label);
       toast(tr("已加书签：{label}", { label: label.length > 30 ? `${label.slice(0, 30)}…` : label }));
       reload();
     } catch (e) {
       toast(String(e));
     }
-  }, [articleId, chapter, body, index, reload]);
+  }, [articleId, chapter, view, reload]);
 
   const remove = async (id: number) => {
     await deleteBookmark(id).catch(() => undefined);

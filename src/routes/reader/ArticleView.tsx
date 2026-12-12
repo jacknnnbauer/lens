@@ -1,5 +1,5 @@
 // 阅读视图：中间是排好版的文章；「释义 / 生词」放在主窗口的右侧栏里（标题栏右上角开关）。
-// 点一个词（或拖选一个短语）就在右边查；所在句子存为语境句，查到后自动收进生词本（可关）。
+// 点一个词（或拖选一个短语）就在词旁弹出卡片（右栏开着时在右栏里查）；所在句子存为语境句，查到后自动收进生词本（可关）。
 // 生词按词频标在正文上（可关），「生词」页列出全文的生词，可批量收藏、标记认识。
 // 双击正文空白处进入编辑（所见即所得 / 源码，只改 Lens 里的这份），保存后重新排版、重新扫描。
 // 「导出」把标注过的原文和词汇表导出成 PDF / HTML（ArticleExportDialog）。
@@ -24,6 +24,7 @@ import { TranslatePop } from "./TranslatePop";
 import type { TranslateState } from "./useReaderAnnotations";
 import { useSentences } from "../../stores/sentences";
 import { useAnnotations } from "../../stores/annotations";
+import { contextOf, type ContextSentence } from "../../ipc/capture";
 import { contextSense, wordGlosses, type WordGloss } from "../../ipc/lookup";
 import { getContext } from "../../ipc/history";
 import { clearKnownWords, importKnownWords, saveScannedWords, scanText, setKnownWords, type ScanResult, type ScanStatus, type ScanWord } from "../../ipc/scan";
@@ -34,12 +35,13 @@ import { useLookup, type Card } from "../../stores/lookup";
 import { useReader } from "../../stores/reader";
 import { useRoute } from "../../stores/route";
 import { briefOf } from "../../stores/save";
-import { briefFor } from "../../stores/contextSense";
+import { briefFor, useContextSense } from "../../stores/contextSense";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import { scrollRoot } from "../../windows/main/scroll";
 import { ArticleExportDialog } from "./ArticleExportDialog";
 import { BookStudyDialog } from "./BookStudyDialog";
+import { cardPlace, WordCard, wordBox, type CardPlace } from "./WordCard";
 import { Bookmarks } from "./Bookmarks";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
@@ -140,6 +142,14 @@ interface Picked {
   /** 点到的词在扫描里的原形（depleted → deplete）；拖选的短语、手动改过的词没有 */
   lemma?: string | null;
   at: number;
+}
+
+/** 词旁卡片：点了哪里、放在哪、那里的原句 */
+interface WordCardState {
+  el: Element | null;
+  place: CardPlace;
+  context: { id: number | null; sentence: ContextSentence | null };
+  pinned: boolean;
 }
 
 /** 这个点是不是落在某个字上（双击空白处才进入编辑，双击文字不算） */
@@ -539,10 +549,18 @@ export function ArticleView({ id, onBack }: Props) {
 
   // ── 翻页 ──
   const paged = mode === "page" && draft === null && pdfView === "reflow";
+  // 点词时右栏关着就在词旁弹卡片；钉住的卡片留在原处，翻页、换章都不收
+  const [card, setCard] = useState<WordCardState | null>(null);
+  const cardNow = useRef(card);
+  cardNow.current = card;
+  const closeCard = useCallback((force = false) => setCard((c) => (c?.pinned && !force ? c : null)), []);
+  /** 刚因为又点了这个词而收起：接着到的 click 不再弹出 */
+  const closedBy = useRef<Element | null>(null);
   const closeFloats = () => {
     ann.setBar(null);
     ann.setCard(null);
     setTranslating(null);
+    closeCard();
   };
   const turn = (dir: 1 | -1) => {
     const v = view.current;
@@ -598,11 +616,26 @@ export function ArticleView({ id, onBack }: Props) {
       if (lastPick.current && lastPick.current.word === word && now - lastPick.current.at < 800) return;
       lastPick.current = { word, at: now };
       const para = paragraphOf(range);
-      const contextId = para ? await saveReadingContext(word, para.paragraph, para.sel16, article.title).catch(() => null) : null;
-      setPicked({ word, contextId, lemma, at: now });
       setTab("dict");
-      // 右侧栏关着时点词，打开它显示释义
-      if (!useReader.getState().sideHost) useSettings.getState().updateLayout({ showContext: true });
+      const pinned = cardNow.current?.pinned ? cardNow.current : null;
+      const show = !useReader.getState().sideHost || pinned !== null;
+      if (show) {
+        const from = range.startContainer;
+        const el = from instanceof Element ? from : from.parentElement;
+        // 先弹出来，原句随后补上
+        setPicked({ word, contextId: null, lemma, at: 0 });
+        setCard({ el, place: pinned?.place ?? cardPlace(wordBox(range), scrollRoot().getBoundingClientRect()), context: { id: null, sentence: null }, pinned: pinned !== null });
+      }
+      const [contextId, sentence] = para
+        ? await Promise.all([
+            saveReadingContext(word, para.paragraph, para.sel16, article.title).catch(() => null),
+            show ? contextOf(para.paragraph, para.sel16).catch(() => null) : null,
+          ])
+        : [null, null];
+      // 等的时候又点了别的词
+      if (lastPick.current?.at !== now) return;
+      setPicked({ word, contextId, lemma, at: now });
+      if (show) setCard((c) => c && { ...c, context: { id: contextId, sentence } });
       void useLookup.getState().search(word, { commit: true, contextId, scope: "reader" });
     },
     [article],
@@ -610,6 +643,8 @@ export function ArticleView({ id, onBack }: Props) {
 
   const onClick = (e: React.MouseEvent) => {
     const t = e.target as HTMLElement;
+    const again = closedBy.current;
+    closedBy.current = null;
     const a = t.closest("a");
     if (a) {
       e.preventDefault();
@@ -626,7 +661,7 @@ export function ArticleView({ id, onBack }: Props) {
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
     const w = t.closest<HTMLElement>(`.${WORD_CLASS}`);
-    if (!w?.textContent) return;
+    if (!w?.textContent || w === again) return;
     const r = document.createRange();
     r.selectNodeContents(w);
     void pick(w.textContent, r, w.dataset.lemma ?? null);
@@ -647,14 +682,20 @@ export function ArticleView({ id, onBack }: Props) {
   const { handle, cards, done } = useLookup();
   const savedFor = useRef<number | null>(null);
   const [savedWords, setSavedWords] = useState<Set<string>>(new Set());
+  /** 最近一次收藏带的是哪条语境句 */
+  const [linked, setLinked] = useState<number | null>(null);
   const doSave = useCallback(
     async (p: Picked, quiet: boolean) => {
       try {
         // 简释优先用双解词典的中文（和生词扫描一致），没有再用首部词典的摘要
         const zh = await wordGlosses([p.word]).then((g) => g[0]?.gloss ?? null, () => null);
         const cards = useLookup.getState().cards;
-        const sense = p.contextId !== null ? await senseInContext(p.lemma || p.word, p.contextId, cards) : null;
-        await saveWord(p.word, { brief: briefFor(sense, zh ?? briefOf(cards, p.word)), contextId: p.contextId, sense });
+        // 在卡片的「当前语境」里点选过意思（或让 AI 判断过）就用它
+        const chosen = useContextSense.getState();
+        const own = !quiet && chosen.source !== null && chosen.source !== "auto" ? chosen.sense : null;
+        const sense = own ?? (p.contextId !== null ? await senseInContext(p.lemma || p.word, p.contextId, cards) : null);
+        await saveWord(p.word, { brief: briefFor(sense, zh ?? briefOf(cards, p.word)), contextId: p.contextId, sense, sensePicked: own !== null });
+        setLinked(p.contextId);
         setSavedWords((prev) => new Set(prev).add(p.word.toLowerCase()));
         toast(quiet ? tr("已收进生词本：{w}（带原句）", { w: p.word }) : tr("已收藏「{q}」", { q: p.word }));
         void rescan();
@@ -665,7 +706,8 @@ export function ArticleView({ id, onBack }: Props) {
     [rescan],
   );
   useEffect(() => {
-    if (!picked || !autoSave || savedFor.current === picked.at) return;
+    // at 为 0：原句还在取，等它到了再收
+    if (!picked || picked.at === 0 || !autoSave || savedFor.current === picked.at) return;
     if (!done || !handle || handle.query.trim() !== picked.word) return;
     if (!cards.some((c) => c.status === "hit")) return;
     savedFor.current = picked.at;
@@ -682,12 +724,28 @@ export function ArticleView({ id, onBack }: Props) {
     void useLookup.getState().search(word, { commit: true, contextId, scope: "reader" });
   };
 
-  const lookupInPanel = (w: string) => {
+  /** 查一个不在正文里点的词（释义里的词、生词表里的词）：没有原句 */
+  const lookupLoose = (w: string) => {
     setPicked({ word: w, contextId: null, at: Date.now() });
     savedFor.current = null;
+    void useLookup.getState().search(w, { commit: true, scope: "reader" });
+  };
+  const lookupInPanel = (w: string) => {
     setTab("dict");
     if (!useReader.getState().sideHost) useSettings.getState().updateLayout({ showContext: true });
-    void useLookup.getState().search(w, { commit: true, scope: "reader" });
+    lookupLoose(w);
+  };
+
+  // 卡片里按 Enter：展开右栏看完整释义，书页停在这个词上
+  const expandCard = () => {
+    const el = cardNow.current?.el;
+    const r = el?.isConnected ? el.getClientRects()[0] : undefined;
+    const seen = scrollRoot().getBoundingClientRect();
+    // 钉住以后翻过页的话，词已经不在这一页了，留在现在这页
+    if (el && r && r.left >= seen.left && r.right <= seen.right && r.bottom > seen.top && r.top < seen.bottom) view.current?.hold?.(el);
+    setTab("dict");
+    useSettings.getState().updateLayout({ showContext: true });
+    closeCard(true);
   };
 
   const locate = (lemma: string) => {
@@ -716,6 +774,7 @@ export function ArticleView({ id, onBack }: Props) {
     editAt.current = view.current?.pos() ?? 0;
     setConfirmDiscard(false);
     setDraft(article.body);
+    closeCard(true);
     requestAnimationFrame(() => scrollRoot().scrollTo({ top: 0 }));
   };
   // 当前编辑的内容：所见即所得模式下直接从编辑器取（它的回传有防抖）
@@ -776,6 +835,19 @@ export function ArticleView({ id, onBack }: Props) {
   };
 
   const sideHost = useReader((s) => s.sideHost);
+  // 开关右栏、换章：词的位置变了，卡片收起（钉住的留着）
+  useEffect(() => closeCard(), [sideHost, at?.idx, pdfView, closeCard]);
+  const [cardSaved, setCardSaved] = useState(false);
+  const cardWord = card ? (picked?.word ?? null) : null;
+  useEffect(() => {
+    setCardSaved(false);
+    if (!cardWord) return;
+    let alive = true;
+    wordId(cardWord).then((id) => alive && setCardSaved(id !== null), () => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [cardWord, savedWords]);
   const chapterInfo = book && at ? book.chapters[at.idx] : null;
   // 工具栏显示正在读的那一节（一个文件可能分成好几节，切到别的章时 tocAt 还没更新就先用章节名）
   const tocItem = book && at && book.toc[tocAt]?.chapter === at.idx ? book.toc[tocAt] : null;
@@ -1046,9 +1118,33 @@ export function ArticleView({ id, onBack }: Props) {
           {article && !paged && draft === null && <p className={styles.faint}>{tr("点一个词查词，拖选可以查短语。")}</p>}
         </div>
 
+        {card && picked && article && (
+          <WordCard
+            word={picked.word}
+            place={card.place}
+            target={card.el}
+            context={card.context}
+            source={[article.title, tocItem?.title ?? chapterInfo?.title].filter(Boolean).join(" · ")}
+            pinned={card.pinned}
+            onPin={(pinned) => setCard((c) => c && { ...c, pinned })}
+            onRequery={requery}
+            onLookup={lookupLoose}
+            onExpand={expandCard}
+            onClose={(by) => {
+              const el = cardNow.current?.el;
+              closedBy.current = by && el && by.closest(`.${WORD_CLASS}`) === el ? el : null;
+              if (by === undefined) ann.setBar(null);
+              closeCard(true);
+            }}
+            saved={cardSaved}
+            linked={linked !== null && linked === card.context.id}
+            onSave={() => void doSave(picked, false)}
+          />
+        )}
         {ann.bar && (
           <AnnotationBar
             bar={ann.bar}
+            side={card && !card.pinned && card.place.side === "above" ? "below" : "above"}
             onCreate={(c, note) => void ann.create(c, note)}
             onClose={() => ann.setBar(null)}
             onBreakdown={() => {

@@ -436,6 +436,7 @@ export const en: Record<string, string> = {
 
   // ── 弹窗 ──
   "查词弹窗": "Lookup popup",
+  "查词卡片": "Lookup card",
   "输入单词": "Type a word",
   "收藏（{key}）": "Save ({key})",
   "取消钉住（{key}）": "Unpin ({key})",

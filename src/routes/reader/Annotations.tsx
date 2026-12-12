@@ -32,15 +32,17 @@ function Dots({ value, onPick }: { value?: AnnotationColor; onPick: (c: Annotati
   );
 }
 
-/** 选中文字后浮在选区上方 */
+/** 选中文字后浮在选区上方；词旁卡片占了上方时放下方 */
 export function AnnotationBar({
   bar,
+  side,
   onCreate,
   onClose,
   onBreakdown,
   onTranslate,
 }: {
   bar: BarState;
+  side: "above" | "below";
   onCreate: (c: AnnotationColor, note: boolean) => void;
   onClose: () => void;
   onBreakdown: () => void;
@@ -52,7 +54,7 @@ export function AnnotationBar({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className={styles.bar} style={{ left: bar.x, top: bar.y }} role="toolbar" aria-label={tr("标注")} data-annotation-ui="">
+    <div className={styles.bar} style={{ left: bar.x, top: side === "above" ? bar.y : bar.bottom }} data-side={side} role="toolbar" aria-label={tr("标注")} data-annotation-ui="">
       <Dots onPick={(c) => onCreate(c, false)} />
       <span className={styles.sep} />
       <button type="button" className={styles.text} onMouseDown={(e) => e.preventDefault()} onClick={() => onCreate("yellow", true)}>

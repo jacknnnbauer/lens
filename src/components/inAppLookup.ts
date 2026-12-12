@@ -88,15 +88,25 @@ export function acceptable(text: string, phrase: boolean): boolean {
   return t.length <= MAX_WORD && !/\s/.test(t);
 }
 
+/** 阅读页的词旁卡片开着时挂上：在卡片里查的词就在卡片里换，不跳去查词页 */
+let cardLookup: ((word: string) => void) | null = null;
+
+export function setCardLookup(fn: ((word: string) => void) | null) {
+  cardLookup = fn;
+}
+
+const inCard = (e: Event) => e.composedPath().some((t) => t instanceof Element && t.matches("[data-word-card]"));
+
 type OnLookup = ((word: string, contextId: number | null) => void) | null;
 
-async function fire(range: Range, text: string, onLookup: OnLookup) {
-  await fireWith(text, paragraphOf(range), onLookup);
+async function fire(range: Range, text: string, card: boolean, onLookup: OnLookup) {
+  await fireWith(text, paragraphOf(range), card, onLookup);
 }
 
 /** para：词所在段落（沙盒 iframe 里的词典词条由 iframe 自己算好传出来） */
-async function fireWith(text: string, para: { paragraph: string; sel16: [number, number] } | null, onLookup: OnLookup) {
+async function fireWith(text: string, para: { paragraph: string; sel16: [number, number] } | null, card: boolean, onLookup: OnLookup) {
   const word = text.trim();
+  if (card && cardLookup) return cardLookup(word);
   if (onLookup) {
     // 主窗口：先存语境句，再在主窗口查（收藏时带上句子）
     const contextId = para
@@ -122,13 +132,14 @@ export function useInAppLookup(onLookup: OnLookup) {
     const fromSelection = (e: Event, phrase: boolean) => {
       // 事件派发完后 composedPath() 就空了：shadowRoot 要在这里先取出来
       const root = rootOf(e);
+      const card = inCard(e);
       // 等浏览器把双击 / 拖选的选区定下来
       setTimeout(() => {
         const sel = selectionIn(root);
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
         const text = sel.toString();
         if (!acceptable(text, phrase)) return;
-        void fire(sel.getRangeAt(0), text, onLookupRef.current);
+        void fire(sel.getRangeAt(0), text, card, onLookupRef.current);
       }, 0);
     };
     const onDbl = (e: MouseEvent) => {
@@ -147,7 +158,7 @@ export function useInAppLookup(onLookup: OnLookup) {
       const range = wordRangeAt(rootOf(e), e.clientX, e.clientY);
       if (!range) return;
       const text = range.toString();
-      if (acceptable(text, false)) void fire(range, text, onLookupRef.current);
+      if (acceptable(text, false)) void fire(range, text, inCard(e), onLookupRef.current);
     };
     const [type, fn] = trigger === "dblclick" ? (["dblclick", onDbl] as const) : trigger === "drag" ? (["mouseup", onUp] as const) : (["click", onClick] as const);
     document.addEventListener(type, fn);
@@ -156,7 +167,7 @@ export function useInAppLookup(onLookup: OnLookup) {
       const d = (e as CustomEvent<FrameLookupDetail>).detail;
       if (!d || !acceptable(d.text, d.phrase)) return;
       const para = d.paragraph !== null && d.sel16 ? { paragraph: d.paragraph, sel16: d.sel16 } : null;
-      void fireWith(d.text, para, onLookupRef.current);
+      void fireWith(d.text, para, d.inCard, onLookupRef.current);
     };
     window.addEventListener(FRAME_LOOKUP_EVENT, onFrame);
     return () => {

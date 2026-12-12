@@ -21,6 +21,8 @@ export interface FrameLookupDetail {
   phrase: boolean;
   paragraph: string | null;
   sel16: [number, number] | null;
+  /** 这个词条在阅读页的词旁卡片里 */
+  inCard: boolean;
 }
 
 function color(el: Element, name: string): RGB | null {
@@ -149,7 +151,7 @@ export function FrameBody({ html, baseCss, onEntry, dictId }: Props) {
         const sp = scrollParent(f);
         if (sp) sp.scrollTo({ top: sp.scrollTop + f.getBoundingClientRect().top - sp.getBoundingClientRect().top + m.top, behavior: motionReduced() ? "auto" : "smooth" });
       } else if (m.type === "lookup") {
-        const detail: FrameLookupDetail = { text: m.text, phrase: m.phrase, paragraph: m.paragraph, sel16: m.sel16 };
+        const detail: FrameLookupDetail = { text: m.text, phrase: m.phrase, paragraph: m.paragraph, sel16: m.sel16, inCard: !!host.current?.closest("[data-word-card]") };
         window.dispatchEvent(new CustomEvent(FRAME_LOOKUP_EVENT, { detail }));
       }
     };

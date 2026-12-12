@@ -22,6 +22,10 @@
   transform: translate(-50%, calc(-100% - 10px));
 }
 
+.bar[data-side="below"] {
+  transform: translate(-50%, 10px);
+}
+
 .sep {
   width: 1px;
   height: 16px;

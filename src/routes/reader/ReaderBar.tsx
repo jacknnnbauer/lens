@@ -18,6 +18,8 @@ interface Props {
   /** 换一本书就重新亮一下 */
   openKey: number | undefined;
   title: string;
+  /** 正文会从栏的下面滚过去：栏要有底色 */
+  over: boolean;
   onBack: () => void;
   /** PDF 书：正在看哪种；别的书为 null */
   pdf: { view: "reflow" | "pages"; onChange: (v: "reflow" | "pages") => void } | null;
@@ -30,7 +32,7 @@ interface Props {
   editing: ReactNode | null;
 }
 
-export function ReaderBar({ openKey, title, onBack, pdf, onExport, aaOpen, onAa, aa, editing }: Props) {
+export function ReaderBar({ openKey, title, over, onBack, pdf, onExport, aaOpen, onAa, aa, editing }: Props) {
   const bar = useRef<HTMLElement>(null);
   const [near, setNear] = useState(true);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -88,6 +90,7 @@ export function ReaderBar({ openKey, title, onBack, pdf, onExport, aaOpen, onAa,
       ref={bar}
       className={styles.bar}
       data-reader-bar=""
+      data-over={over || undefined}
       data-shown={shown || undefined}
       onFocus={(e) => {
         if (!e.target.matches(":focus-visible")) return;

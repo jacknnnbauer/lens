@@ -249,6 +249,7 @@
   --glass: rgb(255 255 255 / 46%);
   --glass-strong: rgb(255 255 255 / 80%);
   --glass-edge: rgb(255 255 255 / 72%);
+  --sheet: #F6E2D8; /* 浮在正文上的栏和卡片：这里的底是渐变，得另给一个不透明的纯色 */
   --glass-dash: rgb(42 34 48 / 20%);
   --glass-shadow: 0 12px 32px rgb(70 45 60 / 12%), inset 0 1px 0 rgb(255 255 255 / 80%);
   --window-edge: rgb(90 60 80 / 24%);
@@ -271,6 +272,7 @@
   --bloom-pane: rgb(251 245 232 / 84%);
   --bloom-pane-strong: rgb(252 248 238 / 94%);
   --bloom-edge: rgb(176 132 58 / 38%);
+  --sheet: #FAF3E5; /* 浮在正文上的栏和卡片：底是一幅画，得另给一个不透明的纯色 */
   --bloom-shadow: 0 10px 30px rgb(74 48 16 / 22%), inset 0 1px 0 rgb(255 255 255 / 70%);
   --window-edge: rgb(90 60 20 / 34%);
 }

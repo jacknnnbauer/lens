@@ -817,6 +817,7 @@ export function ArticleView({ id, onBack }: Props) {
         <ReaderBar
           openKey={articleId}
           title={tocItem?.title ?? chapterInfo?.title ?? article?.title ?? ""}
+          over={!paged}
           onBack={onBack}
           pdf={book?.pdfPages ? { view: pdfView, onChange: switchPdfView } : null}
           onExport={article && scan ? () => setExporting(true) : null}

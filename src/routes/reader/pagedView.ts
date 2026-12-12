@@ -206,7 +206,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
       const first = firstSpan();
       if (!ix || !first) return "";
       const at = Number(first.dataset.start);
-      return ix.plain.slice(at, at + LABEL_CHARS).replace(/\s+/g, " ").trim();
+      return ix.plain.slice(at, at + LABEL_CHARS * 4).replace(/\s+/g, " ").trim().slice(0, LABEL_CHARS);
     },
     span() {
       const len = Math.max(1, index()?.plain.length ?? 1);

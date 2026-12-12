@@ -68,6 +68,11 @@ const firstWord = () => {
 };
 
 describe("paged view", () => {
+  it("gives a full-length excerpt even when the source has long runs of spaces", () => {
+    build(`<p>${Array.from({ length: 100 }, (_, i) => `word${i}`).join("\n      ")}</p>`);
+    expect(view.visibleText()).toHaveLength(200);
+  });
+
   it("turn_stops_at_chapter_edge", () => {
     build(words(WORDS));
     const { total } = view.pages()!;

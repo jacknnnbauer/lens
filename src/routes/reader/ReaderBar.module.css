@@ -9,7 +9,10 @@
   align-items: center;
   gap: 12px;
   min-height: 40px;
-  background: var(--bg);
+}
+
+.bar[data-over] {
+  background: var(--sheet, var(--bg));
 }
 
 .group {

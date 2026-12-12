@@ -85,7 +85,8 @@ interface Props {
   onSave: () => void;
 }
 
-const EDITABLE = "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+/** 滑块、勾选框里没有字可打，卡片的快捷键照样管用 */
+const EDITABLE = "input:not([type='range'], [type='checkbox']), textarea, select, [contenteditable]:not([contenteditable='false'])";
 
 export function WordCard({ word, place, target, context, source, pinned, onPin, onRequery, onLookup, onExpand, onClose, saved, linked, onSave }: Props) {
   const box = useRef<HTMLDivElement>(null);

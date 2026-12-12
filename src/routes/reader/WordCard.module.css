@@ -9,7 +9,7 @@
   border-radius: 14px;
   background: var(--sheet, var(--bg));
   color: var(--text);
-  box-shadow: 0 18px 50px -18px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--float-shadow);
   font-size: 14px;
   line-height: 1.5;
   overscroll-behavior: contain;

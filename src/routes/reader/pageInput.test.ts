@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { pageKey, wheelTurn } from "./pageInput";
+import { pageKey, releaseButton, wheelTurn } from "./pageInput";
 
 function press(key: string, init: KeyboardEventInit = {}, html = "") {
   document.body.innerHTML = html;
@@ -29,6 +29,27 @@ describe("page keys", () => {
     for (const m of [{ ctrlKey: true }, { altKey: true }, { metaKey: true }]) expect(press("ArrowRight", m)).toBeNull();
     // Shift+方向键是扩选文字
     expect(press("ArrowRight", { shiftKey: true })).toBeNull();
+  });
+
+  it("arrows_still_turn_pages_on_the_progress_slider", () => {
+    expect(press("ArrowRight", {}, '<input type="range" data-seek>')).toBe("next");
+    expect(press(" ", {}, '<input type="range" data-seek>')).toBe("next");
+    expect(press("ArrowRight", {}, '<input type="range">')).toBeNull();
+  });
+
+  it("a_button_clicked_with_the_mouse_gives_the_keyboard_back", () => {
+    document.body.innerHTML = "<button><i></i></button><div data-word-card><button></button></div>";
+    const [plain, inCard] = Array.from(document.querySelectorAll("button"));
+    const click = (b: HTMLElement, detail: number) => {
+      b.focus();
+      (b.firstElementChild ?? b).dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+      return document.activeElement === b;
+    };
+    window.addEventListener("click", releaseButton);
+    expect(click(plain, 1)).toBe(false);
+    expect(click(plain, 0)).toBe(true); // 键盘按的：焦点留着
+    expect(click(inCard, 1)).toBe(true);
+    window.removeEventListener("click", releaseButton);
   });
 
   it("leaves_typing_and_controls_alone", () => {

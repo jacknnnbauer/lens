@@ -18,7 +18,12 @@ export class ReadWords {
   }
 
   /** 翻过本章最后一页：补上还没算的那一段 */
-  finish(words: number): number {
+  finish(key: string, words: number): number {
+    if (key !== this.key) {
+      this.key = key;
+      this.max = 1;
+      return 0;
+    }
     const rest = (1 - this.max) * words;
     this.max = 1;
     return rest;

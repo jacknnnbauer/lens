@@ -3,7 +3,7 @@
 // 只有自己翻页或跳转才换锚点，所以反复调整大小也不会越漂越远。
 
 import { motionReduced } from "../../theme/motion";
-import type { WordIndex } from "./markdown";
+import { WORD_CLASS, type WordIndex } from "./markdown";
 import { columnAt, pageBox, spreadAt, spreadCount, type PageBox } from "./pageMath";
 import { spanAt } from "./position";
 import type { GoOptions, ReadView } from "./readView";
@@ -65,6 +65,14 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
       else lo = mid + 1;
     }
     return list[lo] ?? null;
+  }
+
+  /** 拿来定位的元素换成它里面（或后面）的第一个词：标注的 <mark> 会拆掉重画，词一直在 */
+  function firm(el: Element): Element {
+    const word = el.closest(`.${WORD_CLASS}`) ?? el.querySelector(`.${WORD_CLASS}`);
+    if (word) return word;
+    if (el.matches("img, svg") || el.querySelector("img, svg")) return el;
+    return spans().find((s) => el.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) ?? el;
   }
 
   /** 以现在这一屏为准 */
@@ -142,9 +150,13 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
   const tell = (why: "read" | "jump") => {
     for (const cb of subs) cb(why);
   };
+  /** 露在外面、排过版 */
+  const laidOut = () => box !== null && size.w > 0 && size.h > 0;
   const jump = (to: Anchor, animate = false) => {
     ready();
     anchor = to;
+    // 藏着（在看 PDF 原版）时只记下要去哪，露出来再翻过去；这时的位置不算读到的
+    if (!laidOut()) return;
     toAnchor(animate);
     tell("jump");
   };
@@ -172,9 +184,9 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
   return {
     relayout: () => relayout(),
     hold(el) {
-      if (flow.contains(el)) anchor = el;
+      if (flow.contains(el)) anchor = firm(el);
     },
-    atEnd: () => spread >= spreads - 1,
+    atEnd: () => laidOut() && spread >= spreads - 1,
     pos() {
       const ix = index();
       const list = spans();
@@ -187,7 +199,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
       jump((pos > 0 && ix ? spanAt(ix.spans, pos, ix.plain.length) : null) ?? "start");
     },
     goEl(el: Element, { animate = false }: GoOptions = {}) {
-      jump(el, animate);
+      jump(firm(el), animate);
     },
     goEdge: (edge) => jump(edge),
     turn(dir) {

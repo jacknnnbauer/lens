@@ -39,7 +39,7 @@ import { ReaderPanel, type PanelTab, type Picked } from "./ReaderPanel";
 import { ReaderSide } from "./ReaderSide";
 import { ReaderBar } from "./ReaderBar";
 import { ReaderAa } from "./ReaderAa";
-import { setSide } from "./sides";
+import { floats, setSide } from "./sides";
 import { QUOTE_CHARS } from "./shelve";
 import { bookmarksHere, useBookmarks } from "./readerBookmarks";
 import { readPref, writePref } from "./prefs";
@@ -47,7 +47,7 @@ import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
 import { ChapterCache } from "./chapterCache";
-import { pageKey } from "./pageInput";
+import { pageKey, releaseButton } from "./pageInput";
 import { bookAt, bookFraction } from "./pageMath";
 import { PageStage } from "./PageStage";
 import { pagedView } from "./pagedView";
@@ -204,6 +204,8 @@ export function ArticleView({ id, onBack }: Props) {
   const pdfAt = useRef<{ page: number; total: number } | null>(null);
   const pdfSave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [tocAt, setTocAt] = useState(-1);
+  // 正在换章：新的一章排好之前不再翻
+  const turning = useRef(false);
   // 每排好一次版加一：接着扫描生词
   const [rendered, setRendered] = useState(0);
   const articleId = article?.id;
@@ -231,6 +233,7 @@ export function ArticleView({ id, onBack }: Props) {
   // 读文章、排版、包词，然后恢复上次读到的位置
   useEffect(() => {
     let alive = true;
+    turning.current = false;
     setArticle(null);
     setScan(null);
     setBook(null);
@@ -273,9 +276,6 @@ export function ArticleView({ id, onBack }: Props) {
   }, [article]);
 
   const chapters = useMemo(() => (articleId !== undefined && book ? new ChapterCache((i) => bookChapter(articleId, i), book.chapters.length) : null), [articleId, book]);
-  // 正在换章：新的一章排好之前不再翻
-  const turning = useRef(false);
-
   // 电子书：换章时读这一章、排版，到目录指的位置或上次读到的位置
   useEffect(() => {
     const el = bodyRef.current;
@@ -301,8 +301,13 @@ export function ArticleView({ id, onBack }: Props) {
         });
       },
       (e) => {
+        if (!alive) return;
         turning.current = false;
-        if (alive) setError(String(e));
+        setError(String(e));
+        // 这一章读不出来：上一章的正文也撤掉，免得接着翻时把它的位置记到这一章名下
+        el.innerHTML = "";
+        index.current = null;
+        view.current?.relayout?.();
       },
     );
     return () => {
@@ -326,6 +331,7 @@ export function ArticleView({ id, onBack }: Props) {
     if (articleId === undefined) return;
     clearTimeout(saveTimer.current);
     unsaved.current = null;
+    turning.current = true;
     void setBookProgress(articleId, next.idx, next.pos).catch(() => undefined);
     setAt(next);
   };
@@ -381,6 +387,10 @@ export function ArticleView({ id, onBack }: Props) {
     if (articleId !== undefined) pdfSave.current = setTimeout(() => void setBookPdfState(articleId, "pages", page).catch(() => undefined), 600);
   };
 
+  /** 左栏浮在正文上时，跳过去就收起 */
+  const foldNav = () => {
+    if (floats("nav")) setSide("nav", false);
+  };
   const goChapter = (idx: number, anchor?: string | null) => {
     if (!book || articleId === undefined || idx < 0 || idx >= book.chapters.length) return;
     if (pdfView === "pages") return setPdfStart({ chapter: idx, pos: 0 });
@@ -454,7 +464,7 @@ export function ArticleView({ id, onBack }: Props) {
     };
     showPages();
     const offLayout = v.onLayout?.(showPages);
-    const off = v.subscribe((why) => {
+    const note = (why: "read" | "jump") => {
       showPages();
       const pos = here();
       const n = readWords.current.at(`${article.id}:${chapterIdx ?? 0}`, pos, index.current?.spans.length ?? 0, why);
@@ -472,7 +482,10 @@ export function ArticleView({ id, onBack }: Props) {
       if (!v.relayout) return save();
       unsaved.current = save;
       saveTimer.current = setTimeout(save, 600);
-    });
+    };
+    // 文章在这之前就排好、翻到上次的位置了：从那里起算；一屏就放得下的也从这里记下「读完」
+    if (article.chapters === 0 && v.relayout) note("jump");
+    const off = v.subscribe(note);
     return () => {
       off();
       offLayout?.();
@@ -505,10 +518,9 @@ export function ArticleView({ id, onBack }: Props) {
     closeFloats();
     if (v.turn(dir) === "moved") return;
     // 往后翻过本章最后一页：剩下的也算读过了
-    if (dir > 0) readingTimer.current?.addWords(readWords.current.finish(index.current?.spans.length ?? 0));
+    if (dir > 0) readingTimer.current?.addWords(readWords.current.finish(`${article.id}:${at?.idx ?? 0}`, index.current?.spans.length ?? 0));
     const idx = (at?.idx ?? 0) + dir;
     if (!book || !at || idx < 0 || idx >= book.chapters.length) return;
-    turning.current = true;
     toChapter({ idx, pos: dir > 0 ? 0 : 1, edge: dir > 0 ? "start" : "end" });
   };
   const seek = (fraction: number) => {
@@ -538,6 +550,11 @@ export function ArticleView({ id, onBack }: Props) {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, []);
+  useEffect(() => {
+    if (!paged) return;
+    window.addEventListener("click", releaseButton);
+    return () => window.removeEventListener("click", releaseButton);
+  }, [paged]);
   // 从滚动换到翻页、编辑完回来：外面的滚动区回到顶上
   useLayoutEffect(() => {
     if (paged) scrollRoot().scrollTop = 0;
@@ -1019,9 +1036,13 @@ export function ArticleView({ id, onBack }: Props) {
               chapter={at?.idx ?? 0}
               tocAt={tocAt}
               onRename={(t) => void saveTitle(t)}
-              onGo={goChapter}
+              onGo={(idx, anchor) => {
+                foldNav();
+                goChapter(idx, anchor);
+              }}
               missing={ann.missing}
               onReveal={(a) => {
+                foldNav();
                 // 批注画在重排的正文上：先切过去，换章由 reveal 决定
                 if (pdfView === "pages" && articleId !== undefined) {
                   setPdfView("reflow");
@@ -1040,7 +1061,10 @@ export function ArticleView({ id, onBack }: Props) {
               }
               bookmarks={bookmarks}
               marked={markable ? marked : null}
-              onJump={jumpTo}
+              onJump={(chapter, pos) => {
+                foldNav();
+                jumpTo(chapter, pos);
+              }}
             />,
             navHost,
           )}

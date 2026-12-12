@@ -84,6 +84,7 @@ export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmar
           <input
             ref={slider}
             type="range"
+            data-seek=""
             className={styles.seek}
             min={0}
             max={1000}

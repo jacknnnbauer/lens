@@ -179,6 +179,46 @@ describe("paged view", () => {
     expect(view.pages()).toEqual({ shown: 1, total: 1 });
   });
 
+  it("stays_on_the_annotation_after_marks_are_repainted", () => {
+    build(words(WORDS));
+    const word = ix!.spans[4 * perColumn() + 3];
+    const mark = document.createElement("mark");
+    mark.append(...Array.from(word.childNodes));
+    word.append(mark);
+    view.goEl(mark);
+    const at = view.pos();
+    expect(at).toBeGreaterThan(0);
+    const page = firstWord();
+    word.replaceChildren(...Array.from(mark.childNodes)); // 批注变了：旧的 <mark> 拆掉重画
+    view.relayout();
+    expect(firstWord()).toBe(page);
+    expect(view.pos()).toBe(at);
+  });
+
+  it("a_mark_between_words_anchors_to_the_next_word", () => {
+    build(words(WORDS));
+    const after = ix!.spans[4 * perColumn() + 3];
+    const mark = document.createElement("mark");
+    after.before(mark);
+    view.goEl(mark);
+    mark.remove();
+    view.relayout();
+    expect(view.pos()).toBeCloseTo(Number(after.dataset.start) / ix!.plain.length);
+  });
+
+  it("says_nothing_while_hidden", () => {
+    width = 0;
+    build(words(WORDS));
+    const told = vi.fn();
+    view.subscribe(told);
+    view.goPos(0.6);
+    expect(told).not.toHaveBeenCalled();
+    expect(view.atEnd()).toBe(false);
+    width = 1170; // 露出来以后停在刚才要去的地方
+    view.relayout();
+    expect(view.pos()).toBeGreaterThan(0.55);
+  });
+
   it("tells_reading_from_jumping", () => {
     build(words(WORDS));
     const why: string[] = [];

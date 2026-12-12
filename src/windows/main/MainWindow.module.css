@@ -195,16 +195,38 @@
   .shell[data-nav][data-context] {
     grid-template-columns: var(--nav-w) minmax(0, 1fr);
   }
+  /* 正文写明放哪一格：两侧栏浮起来时和它同一格，不写会被挤到下一行 */
+  .main {
+    grid-column: -2 / -1;
+    grid-row: 1;
+  }
+  /* 阅读时右栏浮在正文上：平时收着，点开才出来 */
+  .context:has(> .readerSide) {
+    display: block;
+    grid-column: -2 / -1;
+    grid-row: 1;
+    justify-self: end;
+    z-index: 6;
+    width: min(var(--context-w), 100%);
+    box-shadow: var(--float-shadow);
+  }
 }
 
 @media (max-width: 719px) {
-  .side,
-  .side:has(> .readerNav) {
+  .side {
     display: none;
   }
   .shell[data-nav],
   .shell[data-nav][data-context] {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .side:has(> .readerNav) {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    z-index: 6;
+    width: min(var(--nav-w), 100%);
+    box-shadow: var(--float-shadow);
   }
 }
 

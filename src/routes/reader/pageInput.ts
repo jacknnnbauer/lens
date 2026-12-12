@@ -17,10 +17,17 @@ export function pageKey(e: KeyboardEvent): PageAction | null {
   const action = e.key === " " ? (e.shiftKey ? "prev" : "next") : e.shiftKey ? null : (KEYS[e.key] ?? null);
   if (!action) return null;
   const el = e.target instanceof Element ? e.target : null;
-  if (el?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return null;
+  // 全书进度条例外：一格还不到一页，按方向键仍是翻页
+  if (!el?.matches("[data-seek]") && el?.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return null;
   if (e.key === " " && el?.closest("button, a, summary")) return null;
   if (document.querySelector("dialog[open]")) return null;
   return action;
+}
+
+/** 用鼠标点过的按钮不留焦点，否则接着按空格又是点它，不是翻页。键盘按的、词旁卡片里的不动 */
+export function releaseButton(e: MouseEvent) {
+  const b = e.detail > 0 && e.target instanceof Element ? e.target.closest("button") : null;
+  if (b && b === document.activeElement && !b.closest("[data-word-card]")) b.blur();
 }
 
 export interface WheelState {

@@ -37,7 +37,8 @@ import { subscribeBatchEvents, useBatch } from "../../stores/batch";
 import { subscribeDictEvents, useDicts } from "../../stores/dicts";
 import { subscribeLookupEvents, useLookup } from "../../stores/lookup";
 import { useReader } from "../../stores/reader";
-import { toggleSide } from "../../routes/reader/sides";
+import { NARROW, setSide, toggleSide } from "../../routes/reader/sides";
+import { useMedia } from "./useMedia";
 import { useRoute } from "../../stores/route";
 import { useSettings } from "../../stores/settings";
 import { hasContent, useWeekly, WeeklyDialog } from "../../weekly/WeeklyDialog";
@@ -311,16 +312,20 @@ export function MainWindow() {
   const setReaderNav = useReader((s) => s.setNavHost);
   // 打开了书：左侧栏放目录、批注、书签，回书库或去别的页面时恢复导航
   const reading = useReader((s) => s.openId !== null) && page === "reader";
-  // 沉浸模式藏着两侧栏时，读书时可以临时露出来；退出沉浸、离开阅读页就收回
-  const peek = reading && hideSides;
-  const peekNav = useReader((s) => s.peekNav) && peek;
-  const peekContext = useReader((s) => s.peekContext) && peek;
+  // 沉浸模式藏着两侧栏、窗口窄得放不下时，读书时可以临时露出来；退出沉浸、窗口变宽、离开阅读页就收回
+  const floatNav = useMedia(NARROW.nav) && reading;
+  const floatContext = useMedia(NARROW.context) && reading;
+  const hideNav = hideSides || floatNav;
+  const hideContext = hideSides || floatContext;
+  const peekNav = useReader((s) => s.peekNav) && reading && hideNav;
+  const peekContext = useReader((s) => s.peekContext) && reading && hideContext;
   useEffect(() => {
-    if (!peek) useReader.setState({ peekNav: false, peekContext: false });
-  }, [peek]);
-  const showNav = ((layout?.showNav ?? false) && !hideSides) || peekNav;
+    if (!reading || !hideNav) useReader.setState({ peekNav: false });
+    if (!reading || !hideContext) useReader.setState({ peekContext: false });
+  }, [reading, hideNav, hideContext]);
+  const showNav = ((layout?.showNav ?? false) && !hideNav) || peekNav;
   // 右侧栏：阅读页放释义 / 生词，其他页放「当前语境」，开关是同一个（标题栏右上角）
-  const showContext = ((layout?.showContext ?? false) && !hideSides) || peekContext;
+  const showContext = ((layout?.showContext ?? false) && !hideContext) || peekContext;
   const setReaderSide = useReader((s) => s.setSideHost);
   const showStatus = (layout?.showStatusBar ?? false) && !(immersive && (immersivePrefs?.hideStatusBar ?? true));
   const showTitleBar = !(immersive && (immersivePrefs?.hideTitleBar ?? true));
@@ -330,7 +335,7 @@ export function MainWindow() {
   const sbw = useScrollbarWidth();
   // 「分栏」主题把三栏分成卡片、留缝：滚动条落在右边那道缝里，右段不用再多算它
   const gap = paneGapOf(useAppliedTheme());
-  const band = { navWidth: showNav ? navWidth : 0, contextWidth: showContext ? contextWidth + (gap ? 0 : sbw) : 0 };
+  const band = { navWidth: showNav && !floatNav ? navWidth : 0, contextWidth: showContext && !floatContext ? contextWidth + (gap ? 0 : sbw) : 0 };
   // 沉浸时开着侧栏：中栏填满，不按「正文宽度」限宽
   const immersiveFill = immersive && (showNav || showContext);
   // 融进侧栏时标题栏（和沉浸悬停区）浮在内容上：中栏上下铺满窗口，往下滚时卡片从标题栏底下穿过
@@ -459,7 +464,12 @@ export function MainWindow() {
         </div>
       )}
 
-      <main className={styles.main} data-page={page}>
+      <main
+        className={styles.main}
+        data-page={page}
+        // 左栏浮在正文上时，点正文就收起。栏里的内容是阅读页挂过去的，事件也会冒到这里，要按实际位置分
+        onPointerDown={(e) => floatNav && peekNav && e.currentTarget.contains(e.target as Node) && setSide("nav", false)}
+      >
         {!immersive && <HotkeyNotice status={capture} />}
         {!immersive && <BatchResumeNotice />}
         {settingsError && (

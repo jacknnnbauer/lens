@@ -5,14 +5,13 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ContextSenseCard, type SentenceCtx } from "../../components/ContextSenseCard";
+import type { SentenceCtx } from "../../components/ContextSenseCard";
 import { useInAppLookup } from "../../components/inAppLookup";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { ContextSentence, extend } from "../../components/ContextSentence";
+import { extend } from "../../components/ContextSentence";
+import { cardKey } from "../../components/lookupCard/cardKeys";
+import { ContextBox, cycleDict, LookupCard, moreSentence, sourceClass } from "../../components/lookupCard/LookupCard";
 import { copyCard, DEFAULT_COPY } from "../../copy/copy";
-import { SearchIcon } from "../../components/icons";
-import { DictBody } from "../../dict-render/DictBody";
-import { TranslateCard } from "../../components/TranslateCard";
 import { translatable } from "../../translate/detect";
 import { hidePopup, onCapture, onCaptureUrl, openInMain, saveClipContext, type CaptureEvent } from "../../ipc/capture";
 import { splitWords } from "../../components/sentence";
@@ -22,13 +21,13 @@ import { SourceLink } from "../../components/SourceLink";
 import { extendContext } from "../../ipc/history";
 import { subscribeLookupEvents, useLookup } from "../../stores/lookup";
 import { useSaveWord } from "../../stores/save";
-import { pressed, useKeyLabel } from "../../keys";
 import { useSettings } from "../../stores/settings";
 import { useApplyTheme } from "../../theme/useApplyTheme";
 import styles from "./PopupWindow.module.css";
 import { tr } from "../../i18n";
 
 const BLUR_HIDE_MS = 300;
+const DRAG = { "data-tauri-drag-region": true } as React.HTMLAttributes<HTMLElement>;
 
 /** 扩展后的语境句（多带了前后句）→ 「当前语境」要的格式 */
 function sentenceOf(e: { text: string; hlStart: number; hlEnd: number }): SentenceCtx {
@@ -60,8 +59,6 @@ export function PopupWindow() {
   const [picked, setPicked] = useState<{ start: number; end: number; word: string; contextId: number | null } | null>(null);
   const pickedMatches = clip != null && picked != null && handle != null && handle.query === picked.word;
   const copyCfg = useSettings((s) => s.settings?.copy) ?? DEFAULT_COPY;
-  const saveKey = useKeyLabel("save");
-  const pinKey = useKeyLabel("popupPin");
   const { saved, save, enabled: canSave } = useSaveWord(
     handle?.normalized || handle?.query,
     cards,
@@ -117,7 +114,6 @@ export function PopupWindow() {
   }, [loadSettings]);
 
   const hits = cards.filter((c) => c.status === "hit");
-  const pending = cards.some((c) => c.status === "pending");
 
   // 设置为「自动加入生词本」：这次划词能收藏（有命中；或开了「查不到也收藏」且已查完）就收藏一次（连同语境句）。
   // 剪贴板整句本身不收，收的是在句中点的词（语境句存好之后）
@@ -172,34 +168,22 @@ export function PopupWindow() {
     if (!translatable(ext.text)) return null;
     return { top: false, sentence: ext.text, before: ctx.before[ctx.before.length - 1 - extra.before] ?? null, after: ctx.after[extra.after] ?? null };
   })();
-  const translateCard = translation && <TranslateCard sentence={translation.sentence} before={translation.before} after={translation.after} inPopup />;
-
-  // Tab / Shift+Tab：滚到下一本 / 上一本词典的卡片（复制等操作针对这本）
-  const cycleTab = (dir: 1 | -1) => {
-    if (hits.length === 0) return;
-    const i = Math.max(0, hits.findIndex((c) => c.id === active?.id));
-    const next = hits[(i + dir + hits.length) % hits.length].id;
-    setTab(next);
-    document.getElementById(`pcard-${next}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
-  };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.nativeEvent.isComposing) return;
-    if (e.key === "Escape") {
-      e.preventDefault();
-      void hidePopup();
-    } else if (e.key === "Tab") {
-      e.preventDefault();
-      cycleTab(e.shiftKey ? -1 : 1);
-    } else if (pressed(e, "popupPin")) {
-      e.preventDefault();
-      setPinned((p) => !p);
-    } else if (pressed(e, "save")) {
-      e.preventDefault();
-      void save();
-    } else if (pressed(e, "copyCurrent") && active) {
+    const k = cardKey(e);
+    if (!k) return;
+    if (k === "copy" && !active) return;
+    if ((k === "moreBefore" || k === "moreAfter") && !ctx) return;
+    e.preventDefault();
+    if (k === "close") void hidePopup();
+    else if (k === "nextDict" || k === "prevDict") {
+      // 滚到下一本 / 上一本词典的卡片（复制等操作针对这本）
+      const next = cycleDict(cards, active?.id ?? null, k === "nextDict" ? 1 : -1, "pcard");
+      if (next) setTab(next);
+    } else if (k === "pin") setPinned((p) => !p);
+    else if (k === "save") void save();
+    else if (k === "copy") {
       // 复制当前词典；Markdown 末尾附上语境句
-      e.preventDefault();
       const ext = ctx && captureMatches ? extend(ctx, extra.before, extra.after) : null;
       void copyCard(
         active,
@@ -217,19 +201,10 @@ export function PopupWindow() {
             }
           : null,
       );
-    } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight") && ctx) {
-      e.preventDefault();
-      setExtra((x) =>
-        e.key === "ArrowLeft"
-          ? { ...x, before: Math.min(x.before + 1, ctx.before.length) }
-          : { ...x, after: Math.min(x.after + 1, ctx.after.length) },
-      );
-    }
+    } else if (ctx) setExtra((x) => moreSentence(ctx, x, k === "moreBefore" ? "before" : "after"));
   };
 
-  const onInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-    e.preventDefault();
+  const submit = () => {
     const q = value.trim();
     if (!q) return;
     // 改过词就在弹窗里查；没改就展开到主窗口
@@ -239,166 +214,61 @@ export function PopupWindow() {
 
   const source = capture?.source;
 
+  const usePasted = pasted && pasted.query === handle?.query ? pasted : null;
+  const senseCtx = usePasted ?? (pickedMatches ? { sentence: clip, hlStart: picked.start, hlEnd: picked.end } : ctx && captureMatches ? sentenceOf(extend(ctx, extra.before, extra.after)) : null);
+  const sourceLine = source && <SourceLink src={source} className={sourceClass} />;
+
   return (
     <div className={styles.popup} role="dialog" aria-label={tr("查词弹窗")} onKeyDown={onKeyDown}>
-      <label className={styles.searchRow} data-tauri-drag-region>
-        <span className={styles.icon}>
-          <SearchIcon size={16} />
-        </span>
-        <span className="sr-only">{tr("查词")}</span>
-        <input
-          ref={input}
-          className={styles.input}
-          value={value}
-          placeholder={tr("输入单词")}
-          spellCheck={false}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={onInputKeyDown}
-        />
-        <button
-          type="button"
-          className={styles.pin}
-          aria-pressed={saved}
-          aria-label={tr(saved ? "已收藏（{key} 追加语境）" : "收藏（{key}）", { key: saveKey })}
-          title={tr(saved ? "已收藏（{key} 追加语境）" : "收藏（{key}）", { key: saveKey })}
-          disabled={!canSave}
-          onClick={() => void save()}
-        >
-          {tr(saved ? "已收藏" : "收藏")}
-        </button>
-        <button
-          type="button"
-          className={styles.pin}
-          aria-pressed={pinned}
-          aria-label={tr(pinned ? "取消钉住（{key}）" : "钉住（{key}）", { key: pinKey })}
-          title={tr("钉住后失焦不自动关闭")}
-          onClick={() => setPinned((p) => !p)}
-        >
-          {tr(pinned ? "已钉住" : "钉住")}
-        </button>
-      </label>
-
-      {/* 与简洁单栏一样：每本词典一张卡片，依次排列，不折叠 */}
-      <div className={styles.body}>
-        {translation?.top && translateCard}
-        {/* 当前语境：划词时带着句子，直接说明这个词在句中是哪个意思 */}
-        {showContextSense && hits.length > 0 && handle && (
-          <ContextSenseCard
-            word={hits[0]?.entries[0]?.headword || handle.normalized || handle.query}
-            cards={cards}
-            ctx={
-              pasted && pasted.query === handle.query
-                ? pasted
-                : pickedMatches
-                  ? { sentence: clip, hlStart: picked.start, hlEnd: picked.end }
-                  : ctx && captureMatches
-                    ? sentenceOf(extend(ctx, extra.before, extra.after))
-                    : null
-            }
-            onPick={(w, c) => {
-              setPasted({ ...c, query: w });
-              lookupWord(w);
-            }}
-            hideSentence={!(pasted && pasted.query === handle.query)}
-            inPopup
-          />
-        )}
-        {hits.length > 0 ? (
-          hits.map((c) => (
-            <article key={c.id} id={`pcard-${c.id}`} className={styles.card} data-active={(c.id === active?.id && hits.length > 1) || undefined}>
-              <h2 className={styles.cardHead}>
-                {c.name}
-                {c.source !== "local" && <span className={styles.cardTag}>{tr(c.source === "api" ? "在线" : "网页")}</span>}
-              </h2>
-              {c.entries.map((e, i) => (
-                <div key={`${c.id}-${i}`} className={styles.entry}>
-                  <DictBody html={e.html} frame={e.frame} onEntry={lookupWord} dictId={c.id} />
-                </div>
-              ))}
-            </article>
-          ))
-        ) : !handle ? (
-          <p className={styles.note}>{tr("输入单词后按 Enter 查询。")}</p>
-        ) : translation?.top ? null : pending || !done ? (
-          <p className={styles.note}>{tr("查询中…")}</p>
-        ) : clip && captureMatches ? (
-          <p className={styles.note}>{tr("复制来的是一整句，点下面句子里的词查。")}</p>
-        ) : (
-          <div className={styles.note}>
-            <p>{tr("没有找到「{q}」", { q: handle.normalized || handle.query })}</p>
-            {suggestions.length > 0 && (
-              <p className={styles.suggest}>
-                {tr("你是不是要找：")}
-                {suggestions.map((s) => (
-                  <button key={s} type="button" className={styles.suggestBtn} onClick={() => lookupWord(s)}>
-                    {s}
-                  </button>
+      <LookupCard
+        input={{ value, onChange: setValue, onSubmit: submit, ref: input }}
+        save={{ saved, enabled: canSave, run: () => void save() }}
+        pin={{ on: pinned, toggle: () => setPinned((p) => !p) }}
+        result={{ query: handle ? handle.normalized || handle.query : null, cards, done, suggestions, activeId: active?.id ?? null }}
+        onLookup={lookupWord}
+        sense={
+          showContextSense
+            ? {
+                ctx: senseCtx,
+                hideSentence: !usePasted,
+                onPick: (w, c) => {
+                  setPasted({ ...c, query: w });
+                  lookupWord(w);
+                },
+              }
+            : null
+        }
+        translation={translation}
+        sentence={ctx && { ctx, extra, setExtra }}
+        source={sourceLine}
+        emptyNote={clip && captureMatches ? tr("复制来的是一整句，点下面句子里的词查。") : null}
+        idPrefix="pcard"
+        dragProps={DRAG}
+        clip={
+          clip &&
+          !ctx && (
+            <ContextBox title={tr("复制来的整句 · 点词查")} dragProps={DRAG}>
+              <p className={styles.clipSentence}>
+                {splitWords(clip).map((w, i, all) => (
+                  <Fragment key={w.start}>
+                    {clip.slice(i === 0 ? 0 : all[i - 1].end, w.start)}
+                    <button
+                      type="button"
+                      className={styles.clipWord}
+                      data-on={(pickedMatches && picked.start === w.start) || undefined}
+                      onClick={() => void pickWord(w.start, w.end)}
+                    >
+                      {w.text}
+                    </button>
+                  </Fragment>
                 ))}
+                {clip.slice(splitWords(clip).slice(-1)[0]?.end ?? 0)}
               </p>
-            )}
-          </div>
-        )}
-        {translation && !translation.top && translateCard}
-      </div>
-
-      {ctx && (
-        <section className={styles.context} aria-label={tr("语境句")}>
-          <div className={styles.contextHead} data-tauri-drag-region>
-            <span className={styles.captured} data-tauri-drag-region>
-              <span className={styles.dot} aria-hidden="true" />
-              {tr("已捕获语境句")}
-            </span>
-            <button
-              type="button"
-              className={styles.small}
-              disabled={extra.before >= ctx.before.length}
-              aria-label={tr("向前多带一句（Alt+←）")}
-              onClick={() => setExtra((x) => ({ ...x, before: x.before + 1 }))}
-            >
-              {tr("+ 前句")}
-            </button>
-            <button
-              type="button"
-              className={styles.small}
-              disabled={extra.after >= ctx.after.length}
-              aria-label={tr("向后多带一句（Alt+→）")}
-              onClick={() => setExtra((x) => ({ ...x, after: x.after + 1 }))}
-            >
-              {tr("后句 +")}
-            </button>
-          </div>
-          <ContextSentence ctx={ctx} extraBefore={extra.before} extraAfter={extra.after} />
-          {source && <SourceLink src={source} className={styles.source} />}
-        </section>
-      )}
-
-      {clip && !ctx && (
-        <section className={styles.context} aria-label={tr("语境句")}>
-          <div className={styles.contextHead} data-tauri-drag-region>
-            <span className={styles.captured} data-tauri-drag-region>
-              <span className={styles.dot} aria-hidden="true" />
-              {tr("复制来的整句 · 点词查")}
-            </span>
-          </div>
-          <p className={styles.clipSentence}>
-            {splitWords(clip).map((w, i, all) => (
-              <Fragment key={w.start}>
-                {clip.slice(i === 0 ? 0 : all[i - 1].end, w.start)}
-                <button
-                  type="button"
-                  className={styles.clipWord}
-                  data-on={(pickedMatches && picked.start === w.start) || undefined}
-                  onClick={() => void pickWord(w.start, w.end)}
-                >
-                  {w.text}
-                </button>
-              </Fragment>
-            ))}
-            {clip.slice(splitWords(clip).slice(-1)[0]?.end ?? 0)}
-          </p>
-          {source && <SourceLink src={source} className={styles.source} />}
-        </section>
-      )}
+              {sourceLine}
+            </ContextBox>
+          )
+        }
+      />
 
       <Toast />
     </div>

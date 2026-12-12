@@ -1,0 +1,188 @@
+/* 查词卡片：取词小窗和阅读页的词旁卡片共用 */
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px 5px 12px;
+  border-bottom: 1px solid var(--line);
+  cursor: move;
+}
+
+.icon {
+  display: flex;
+  color: var(--sub);
+}
+
+.input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-gloss);
+  font-size: 18px;
+  font-weight: 600;
+  cursor: text;
+}
+
+.input:focus-visible {
+  box-shadow: none;
+}
+
+.pin {
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.pin:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.pin[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--hl);
+  color: var(--text);
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* 不显示滚动条（滚轮、触控板照常滚动），卡片左右留白一样宽 */
+  scrollbar-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 4px 8px;
+}
+
+.body::-webkit-scrollbar {
+  display: none;
+}
+
+/* 词典卡片：与主窗口简洁单栏的卡片同样式 */
+.card {
+  flex: none;
+  padding: 0 10px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  scroll-margin-top: 10px;
+}
+
+.card[data-active] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cardTag {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--faint);
+}
+
+.entry + .entry {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.note {
+  margin: 0;
+  color: var(--sub);
+}
+
+.note p {
+  margin: 0 0 8px;
+}
+
+.suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.suggestBtn {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-family: var(--font-gloss);
+  cursor: pointer;
+}
+
+.context {
+  /* 不被词典区挤压：至少露出两三行语境句，最多占 45% */
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  min-height: 110px;
+  max-height: 45%;
+  overflow-y: auto;
+}
+
+.contextHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--sub);
+}
+
+.captured {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: auto;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.small {
+  padding: 1px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: transparent;
+  font-size: 11px;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.small:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.source {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--faint);
+}

@@ -154,6 +154,19 @@
   min-height: 100%;
 }
 
+/* 阅读时的左栏正好一屏高，里面的列表自己滚动 */
+.side:has(> .readerNav) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.readerNav {
+  flex: 1 1 0;
+  display: flex;
+  min-height: 0;
+}
+
 .main {
   min-width: 0;
 }
@@ -185,7 +198,8 @@
 }
 
 @media (max-width: 719px) {
-  .side {
+  .side,
+  .side:has(> .readerNav) {
     display: none;
   }
   .shell[data-nav],

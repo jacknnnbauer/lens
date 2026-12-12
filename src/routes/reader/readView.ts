@@ -3,7 +3,7 @@
 import { motionReduced } from "../../theme/motion";
 import { scrollRoot } from "../../windows/main/scroll";
 import type { WordIndex } from "./markdown";
-import { currentPos, scrollToPos } from "./position";
+import { currentPos, readPos, scrollToPos } from "./position";
 
 export interface GoOptions {
   /** 滑过去（开了「减少动画」时仍直接到位） */
@@ -25,6 +25,8 @@ export interface ReadView {
   passed(el: Element): boolean;
   /** 屏幕上第一段看得见的原文 */
   visibleText(): string;
+  /** 这一屏的起止位置（0–1）；止 = 下一屏第一个词，到本章末尾为 1 */
+  span(): [number, number];
   /** 已经显示到第几页、本章一共几页；滚动时为 null */
   pages(): { shown: number; total: number } | null;
   /** 位置变了就通知：read = 自己读过去的，jump = 跳过去的 */
@@ -101,6 +103,11 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     visibleText() {
       const top = root.getBoundingClientRect().top + 8;
       return firstText(body, (el) => el.getBoundingClientRect().bottom > top);
+    },
+    span() {
+      const ix = index();
+      const from = currentPos(ix, root);
+      return [from, ix ? Math.max(from, readPos(ix.spans, ix.plain.length, root.getBoundingClientRect().bottom)) : 1];
     },
     pages: () => null,
     subscribe(cb) {

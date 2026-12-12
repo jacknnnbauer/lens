@@ -81,6 +81,17 @@ describe("paged view", () => {
     expect(view.pos()).toBe(0);
   });
 
+  it("span_covers_this_screen_and_ends_where_the_next_begins", () => {
+    build(words(WORDS));
+    expect(view.span()[0]).toBe(0);
+    const [, end] = view.span();
+    view.turn(1);
+    expect(view.span()[0]).toBe(end);
+    expect(view.pos()).toBe(end);
+    while (view.turn(1) === "moved");
+    expect(view.span()[1]).toBe(1);
+  });
+
   it("pos_is_first_word_of_left_page", () => {
     build(words(WORDS));
     view.turn(1);

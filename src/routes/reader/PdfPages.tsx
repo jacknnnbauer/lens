@@ -53,7 +53,7 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
   const fit = useRef(true);
   const [page, setPage] = useState({ n: 0, total: 0 });
   const [error, setError] = useState<string | null>(null);
-  // 回调和起点只在打开时用一次；之后的变化不重建文档
+  // 回调和起点只在打开时用一次；之后的变化不重建文档，只翻到新的地方
   const startRef = useRef(start);
   const onPageRef = useRef(onPage);
   onPageRef.current = onPage;
@@ -101,6 +101,16 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
       viewer.current = null;
     };
   }, [articleId, pdfPages]);
+
+  // 点目录、书签：翻到那里（还没打开好时，打开后直接停在那里）
+  useEffect(() => {
+    if (startRef.current === start) return;
+    startRef.current = start;
+    const pv = viewer.current;
+    if (!pv?.pagesCount) return;
+    const target = "page" in start ? start.page : pageFor(pdfPages, start.chapter, start.pos, pv.pagesCount);
+    pv.currentPageNumber = Math.min(Math.max(1, target), pv.pagesCount);
+  }, [start, pdfPages]);
 
   // 窗口变宽变窄：适应宽度时跟着缩放
   useEffect(() => {

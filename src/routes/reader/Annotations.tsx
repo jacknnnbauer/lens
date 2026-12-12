@@ -1,4 +1,4 @@
-// 阅读批注的界面：选区上方的颜色条、点标注弹出的小卡片（换色、笔记、删除）、右栏的批注列表。
+// 阅读批注的界面：选区上方的颜色条、点标注弹出的小卡片（换色、笔记、删除）、左栏的批注列表。
 
 import { useEffect, useRef, useState } from "react";
 import { tr } from "../../i18n";
@@ -180,7 +180,7 @@ export function AnnotationCard({ card, onClose, onBreakdown }: { card: CardState
   );
 }
 
-/** 右栏「批注」页：按章节列出 */
+/** 左栏「批注」页：按章节列出 */
 export function AnnotationList({
   chapterTitles,
   missing,

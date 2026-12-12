@@ -52,8 +52,8 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
     return 0;
   }
 
-  /** 这一屏的第一个词；没有时（后面全是图片）为 null */
-  function firstSpan(): HTMLElement | null {
+  /** 第 at 屏的第一个词；没有时（后面全是图片）为 null */
+  function firstSpan(at = spread): HTMLElement | null {
     const list = spans();
     if (!box) return null;
     const left = origin();
@@ -61,7 +61,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
     let hi = list.length;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
-      if (spreadAt(leftOf(list[mid]) - left, box) >= spread) hi = mid;
+      if (spreadAt(leftOf(list[mid]) - left, box) >= at) hi = mid;
       else lo = mid + 1;
     }
     return list[lo] ?? null;
@@ -207,6 +207,11 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
       if (!ix || !first) return "";
       const at = Number(first.dataset.start);
       return ix.plain.slice(at, at + LABEL_CHARS).replace(/\s+/g, " ").trim();
+    },
+    span() {
+      const len = Math.max(1, index()?.plain.length ?? 1);
+      const start = (el: HTMLElement | null) => (el ? Number(el.dataset.start) / len : 1);
+      return [spread === 0 ? 0 : start(firstSpan()), spread >= spreads - 1 ? 1 : start(firstSpan(spread + 1))];
     },
     pages: () => ({ shown: Math.min(columns, (spread + 1) * (box?.per ?? 1)), total: columns }),
     subscribe(cb) {

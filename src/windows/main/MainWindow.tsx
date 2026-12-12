@@ -313,6 +313,9 @@ export function MainWindow() {
   // 右侧栏：阅读页放释义 / 生词，其他页放「当前语境」，开关是同一个（标题栏右上角）
   const showContext = (layout?.showContext ?? false) && !hideSides;
   const setReaderSide = useReader((s) => s.setSideHost);
+  const setReaderNav = useReader((s) => s.setNavHost);
+  // 打开了书：左侧栏放目录、批注、书签，回书库或去别的页面时恢复导航
+  const reading = useReader((s) => s.openId !== null) && page === "reader";
   const showStatus = (layout?.showStatusBar ?? false) && !(immersive && (immersivePrefs?.hideStatusBar ?? true));
   const showTitleBar = !(immersive && (immersivePrefs?.hideTitleBar ?? true));
   // 标题栏（和沉浸模式顶部的悬停区）融进侧栏：按三栏切段。右段要多算主区滚动条的宽度才能和右栏对齐
@@ -431,18 +434,22 @@ export function MainWindow() {
               setNavW(null);
             }}
           />
-          <SideNav
-            onFocusSearch={focusSearch}
-            onOpenHistory={() => go("history")}
-            onOpenWordbook={() => go("wordbook")}
-            onOpenSearch={() => go("search")}
-            onOpenReader={() => go("reader")}
-            onOpenLibrary={() => setLibraryOpen(true)}
-            onOpenSettings={() => go("settings")}
-            onOpenBatch={() => useBatch.getState().openDialog()}
-            onSwitchProfile={(id) => void switchProfile(id)}
-            onLookup={lookupWord}
-          />
+          {reading ? (
+            <div ref={setReaderNav} className={styles.readerNav} />
+          ) : (
+            <SideNav
+              onFocusSearch={focusSearch}
+              onOpenHistory={() => go("history")}
+              onOpenWordbook={() => go("wordbook")}
+              onOpenSearch={() => go("search")}
+              onOpenReader={() => go("reader")}
+              onOpenLibrary={() => setLibraryOpen(true)}
+              onOpenSettings={() => go("settings")}
+              onOpenBatch={() => useBatch.getState().openDialog()}
+              onSwitchProfile={(id) => void switchProfile(id)}
+              onLookup={lookupWord}
+            />
+          )}
         </div>
       )}
 

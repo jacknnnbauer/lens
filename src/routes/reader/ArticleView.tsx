@@ -5,35 +5,28 @@
 // 「导出」把标注过的原文和词汇表导出成 PDF / HTML（ArticleExportDialog）。
 // 电子书一次显示一章：生词、导出都按当前这一章；点工具栏上的章节名打开目录，正文下面翻上一章 / 下一章。书不能编辑。
 
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { DictCard } from "../../components/DictCard";
-import { Hint, markHint } from "../../components/Hint";
 import { acceptable, paragraphOf } from "../../components/inAppLookup";
 import { bookChapter, openArticle, openBook, renameArticle, saveReadingContext, setArticleProgress, setBookPdfState, setBookProgress, updateArticleBody, type Article, type BookInfo, type TocItem } from "../../ipc/articles";
 import { chapterFor } from "../../pdf/viewMap";
 import { PdfPages, type PdfStart } from "./PdfPages";
-import { AnnotationBar, AnnotationCard, AnnotationList } from "./Annotations";
+import { AnnotationBar, AnnotationCard } from "./Annotations";
 import { useReaderAnnotations } from "./useReaderAnnotations";
 import { htmlWithoutMarks, unpaint } from "../../annotations/paint";
 import { exportNotesPdf } from "./notesExport";
-import { SentencePanel } from "./SentencePanel";
 import { TranslatePop } from "./TranslatePop";
 import type { TranslateState } from "./useReaderAnnotations";
 import { useSentences } from "../../stores/sentences";
 import { useAnnotations } from "../../stores/annotations";
 import { contextOf, type ContextSentence } from "../../ipc/capture";
-import { contextSense, wordGlosses, type WordGloss } from "../../ipc/lookup";
+import { contextSense, wordGlosses } from "../../ipc/lookup";
 import { getContext } from "../../ipc/history";
-import { clearKnownWords, importKnownWords, saveScannedWords, scanText, setKnownWords, type ScanResult, type ScanStatus, type ScanWord } from "../../ipc/scan";
+import { scanText, type ScanResult } from "../../ipc/scan";
 import { saveWord, wordId } from "../../ipc/words";
-import { copyCard, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
-import type { CopyFormat } from "../../copy/convert";
 import { useLookup, type Card } from "../../stores/lookup";
 import { useReader } from "../../stores/reader";
-import { useRoute } from "../../stores/route";
 import { briefOf } from "../../stores/save";
 import { briefFor, useContextSense } from "../../stores/contextSense";
 import { useSettings } from "../../stores/settings";
@@ -42,7 +35,10 @@ import { scrollRoot } from "../../windows/main/scroll";
 import { ArticleExportDialog } from "./ArticleExportDialog";
 import { BookStudyDialog } from "./BookStudyDialog";
 import { cardPlace, WordCard, wordBox, type CardPlace } from "./WordCard";
-import { Bookmarks } from "./Bookmarks";
+import { ReaderPanel, type PanelTab, type Picked } from "./ReaderPanel";
+import { ReaderSide } from "./ReaderSide";
+import { bookmarksHere, useBookmarks } from "./readerBookmarks";
+import { readPref, writePref } from "./prefs";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
@@ -57,11 +53,10 @@ import { ReadWords } from "./readWords";
 import { findText } from "./findText";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
-import { syncVocab } from "../../stores/vocabSync";
 import { chooseLevel, effectiveLevel, migrateLevel } from "./levelPrefs";
 
+
 const LEVELS = [2000, 3000, 5000, 8000, 12000, 20000];
-const GLOSS_BATCH = 80;
 
 const imageLabel = (alt: string) => (alt ? tr("［图片：{alt}］", { alt }) : tr("［图片］"));
 
@@ -94,24 +89,6 @@ function settle(v: ReadView, go: () => void) {
   } else requestAnimationFrame(go);
 }
 
-function readPref<T>(key: string, fallback: T, valid: (v: unknown) => boolean): T {
-  try {
-    const raw = localStorage.getItem(key);
-    const v = raw == null ? null : JSON.parse(raw);
-    return valid(v) ? (v as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-function writePref(key: string, v: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {
-    // 记不住只是下次回到默认值
-  }
-}
-
 interface Props {
   id: number;
   onBack: () => void;
@@ -134,14 +111,6 @@ async function senseInContext(word: string, contextId: number, cards: Card[]): P
   } catch {
     return null;
   }
-}
-
-interface Picked {
-  word: string;
-  contextId: number | null;
-  /** 点到的词在扫描里的原形（depleted → deplete）；拖选的短语、手动改过的词没有 */
-  lemma?: string | null;
-  at: number;
 }
 
 /** 词旁卡片：点了哪里、放在哪、那里的原句 */
@@ -186,10 +155,9 @@ export function ArticleView({ id, onBack }: Props) {
   const pickLevel = (choice: "me" | number) => updateSettings({ vocab: chooseLevel(choice, vocab?.estimate ?? 0) });
   const [marks, setMarks] = useState<boolean>(() => readPref("lens.reader.marks", true, (v) => typeof v === "boolean"));
   const [autoSave, setAutoSave] = useState<boolean>(() => readPref("lens.reader.autoSave", true, (v) => typeof v === "boolean"));
-  const [tab, setTab] = useState<"dict" | "words" | "notes" | "sentence">("words");
+  const [tab, setTab] = useState<PanelTab>("words");
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
-  const [editingTitle, setEditingTitle] = useState(false);
   // 正在编辑的原文；null 表示在阅读
   const [draft, setDraft] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -232,9 +200,7 @@ export function ArticleView({ id, onBack }: Props) {
   const [pdfStart, setPdfStart] = useState<PdfStart | null>(null);
   const pdfAt = useRef<{ page: number; total: number } | null>(null);
   const pdfSave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [tocOpen, setTocOpen] = useState(false);
   const [tocAt, setTocAt] = useState(-1);
-  const tocRef = useRef<HTMLElement>(null);
   // 每排好一次版加一：接着扫描生词
   const [rendered, setRendered] = useState(0);
   const articleId = article?.id;
@@ -363,6 +329,7 @@ export function ArticleView({ id, onBack }: Props) {
 
   // 跳到书签：同一章直接滚过去，别的章先换章再滚到位置
   const jumpTo = (chapter: number, pos: number) => {
+    if (pdfView === "pages") return setPdfStart({ chapter, pos });
     if (book && articleId !== undefined) {
       const idx = Math.min(Math.max(0, chapter), book.chapters.length - 1);
       if (idx !== at?.idx) {
@@ -393,9 +360,7 @@ export function ArticleView({ id, onBack }: Props) {
 
   // 阅读批注：正文排好后画上本章标注；选中文字给颜色条，点标注给卡片
   const ann = useReaderAnnotations({ body: bodyRef, view, articleId, chapter: book ? (at?.idx ?? 0) : 0, rendered, enabled: !!article && draft === null && pdfView === "reflow" });
-  const annCount = useAnnotations((s) => s.items.length);
   // 长难句拆解：换文章清空；开始拆就打开右栏、切到「拆解」页
-  const sentenceCount = useSentences((s) => s.items.length);
   // 选中文字点「翻译」：卡片浮在选区下方；换文章、换章时收起
   const [translating, setTranslating] = useState<TranslateState | null>(null);
   const closeTranslate = useCallback(() => setTranslating(null), []);
@@ -408,36 +373,20 @@ export function ArticleView({ id, onBack }: Props) {
 
   const onPdfPage = (page: number, total: number) => {
     pdfAt.current = { page, total };
+    if (book?.pdfPages) setTocAt(currentTocIndex(book.toc, chapterFor(book.pdfPages, page, total).chapter, () => null, 0, 0));
     clearTimeout(pdfSave.current);
     if (articleId !== undefined) pdfSave.current = setTimeout(() => void setBookPdfState(articleId, "pages", page).catch(() => undefined), 600);
   };
 
   const goChapter = (idx: number, anchor?: string | null) => {
-    setTocOpen(false);
     if (!book || articleId === undefined || idx < 0 || idx >= book.chapters.length) return;
+    if (pdfView === "pages") return setPdfStart({ chapter: idx, pos: 0 });
     if (idx === at?.idx) {
       if (!goAnchor(view.current, bodyRef.current, anchor)) view.current?.goEdge("start");
       return;
     }
     toChapter({ idx, pos: 0, anchor });
   };
-
-  useEffect(() => {
-    if (!tocOpen) return;
-    const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as HTMLElement).closest?.("[data-toc]")) setTocOpen(false);
-    };
-    // 打开时把当前项滚到中间（只滚目录自己，不动正文）
-    const nav = tocRef.current;
-    const current = nav?.querySelector<HTMLElement>("[aria-current]");
-    if (nav && current) nav.scrollTop = current.offsetTop - nav.clientHeight / 2;
-    window.addEventListener("keydown", close);
-    window.addEventListener("mousedown", close);
-    return () => {
-      window.removeEventListener("keydown", close);
-      window.removeEventListener("mousedown", close);
-    };
-  }, [tocOpen]);
 
   const rescan = useCallback(async () => {
     const ix = index.current;
@@ -507,7 +456,7 @@ export function ArticleView({ id, onBack }: Props) {
   const readWords = useRef(new ReadWords());
 
   // 记下读到哪里
-  const [pages, setPages] = useState<{ left: number; percent: number } | null>(null);
+  const [pages, setPages] = useState<{ left: number; percent: number; span: [number, number] } | null>(null);
   const chapterIdx = at?.idx;
   useEffect(() => {
     if (!article) return;
@@ -520,7 +469,13 @@ export function ArticleView({ id, onBack }: Props) {
     const showPages = () => {
       const p = v.pages();
       const at = here();
-      setPages(p && index.current ? { left: p.total - p.shown, percent: at === 1 && last ? 100 : Math.min(99, Math.round(bookFraction(words, chapterIdx ?? 0, at) * 100)) } : null);
+      setPages(
+        index.current && {
+          left: p ? p.total - p.shown : 0,
+          percent: at === 1 && last ? 100 : Math.min(99, Math.round(bookFraction(words, chapterIdx ?? 0, at) * 100)),
+          span: v.span(),
+        },
+      );
     };
     showPages();
     const offLayout = v.onLayout?.(showPages);
@@ -546,6 +501,11 @@ export function ArticleView({ id, onBack }: Props) {
       offLayout?.();
     };
   }, [article, book, chapterIdx, mode]);
+
+  // ── 书签 ──
+  const markable = !!article && draft === null && pdfView === "reflow";
+  const bookmarks = useBookmarks({ articleId, chapter: chapterIdx ?? 0, view, enabled: markable });
+  const marked = markable && pages !== null && bookmarksHere(bookmarks.list, chapterIdx ?? 0, ...pages.span).length > 0;
 
   // ── 翻页 ──
   const paged = mode === "page" && draft === null && pdfView === "reflow";
@@ -757,7 +717,6 @@ export function ArticleView({ id, onBack }: Props) {
   };
 
   const saveTitle = async (t: string) => {
-    setEditingTitle(false);
     if (!article || !t.trim() || t.trim() === article.title) return;
     try {
       await renameArticle(article.id, t);
@@ -835,6 +794,7 @@ export function ArticleView({ id, onBack }: Props) {
   };
 
   const sideHost = useReader((s) => s.sideHost);
+  const navHost = useReader((s) => s.navHost);
   // 开关右栏、换章：词的位置变了，卡片收起（钉住的留着）
   useEffect(() => closeCard(), [sideHost, at?.idx, pdfView, closeCard]);
   const [cardSaved, setCardSaved] = useState(false);
@@ -876,63 +836,11 @@ export function ArticleView({ id, onBack }: Props) {
   return (
     <div className={styles.fit} data-reader-paged={paged || undefined}>
       <div className={styles.wide}>
-        <header className={styles.readerBar} data-hidden={(barHidden && !tocOpen) || undefined} onFocus={() => setBarHidden(false)}>
+        <header className={styles.readerBar} data-hidden={barHidden || undefined} onFocus={() => setBarHidden(false)}>
           <button type="button" className={styles.ghost} onClick={onBack} disabled={draft !== null}>
             {tr("← 文章库")}
           </button>
-          {editingTitle && article ? (
-            <input
-              className={styles.titleInput}
-              defaultValue={article.title}
-              autoFocus
-              aria-label={tr("文章标题")}
-              onBlur={(e) => void saveTitle(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void saveTitle(e.currentTarget.value);
-                if (e.key === "Escape") setEditingTitle(false);
-              }}
-            />
-          ) : (
-            <button type="button" className={styles.titleBtn} data-book={book ? "" : undefined} title={tr("改标题")} onClick={() => setEditingTitle(true)} disabled={!article}>
-              {article?.title ?? "…"}
-            </button>
-          )}
-          {chapterInfo && book && at && (
-            <span className={styles.tocWrap} data-toc="">
-              <button
-                type="button"
-                className={styles.chapterBtn}
-                data-hint="toc"
-                aria-expanded={tocOpen}
-                title={tr("目录")}
-                onClick={() => {
-                  markHint("toc");
-                  setTocOpen((o) => !o);
-                }}
-              >
-                {tocItem?.title ?? chapterInfo.title}
-              </button>
-              <Hint id="toc" anchor="toc" show={!tocOpen && book.toc.length > 1}>
-                {tr("点章节名打开目录，可以跳到任意一章。")}
-              </Hint>
-              {tocOpen && (
-                <nav ref={tocRef} className={styles.toc} aria-label={tr("目录")}>
-                  {book.toc.map((t, i) => (
-                    <button
-                      key={`${i}-${t.chapter}`}
-                      type="button"
-                      className={styles.tocItem}
-                      style={{ paddingLeft: 10 + t.level * 16 }}
-                      aria-current={i === tocAt || undefined}
-                      onClick={() => goChapter(t.chapter, t.anchor)}
-                    >
-                      {t.title}
-                    </button>
-                  ))}
-                </nav>
-              )}
-            </span>
-          )}
+          <span className={styles.chapterName}>{tocItem?.title ?? chapterInfo?.title ?? article?.title ?? "…"}</span>
           <span className={styles.barSpacer} />
           {draft !== null ? (
             <>
@@ -954,16 +862,6 @@ export function ArticleView({ id, onBack }: Props) {
             </>
           ) : (
             <>
-              {/* 书签记的是重排正文里的位置：原版视图时不显示 */}
-              {article && pdfView === "reflow" && (
-                <Bookmarks
-                  view={view}
-                  articleId={article.id}
-                  chapter={at?.idx ?? 0}
-                  chapterTitles={book ? book.chapters.map((c) => c.title) : null}
-                  onJump={jumpTo}
-                />
-              )}
               {book?.pdfPages && (
                 <div role="group" aria-label={tr("PDF 显示方式")} className={styles.segmentedSmall}>
                   <button type="button" aria-pressed={pdfView === "reflow"} onClick={() => switchPdfView("reflow")} title={tr("按 Lens 的排版阅读，标出生词")}>
@@ -1082,8 +980,8 @@ export function ArticleView({ id, onBack }: Props) {
             percent={pages?.percent ?? 0}
             onTurn={turn}
             onSeek={seek}
-            bookmarked={false}
-            onUnbookmark={() => undefined}
+            bookmarked={marked}
+            onUnbookmark={() => void bookmarks.toggle()}
           >
             <div
               lang="en"
@@ -1183,437 +1081,66 @@ export function ArticleView({ id, onBack }: Props) {
         />
         {book && article && <BookStudyDialog open={studying} onClose={() => setStudying(false)} bookId={article.id} level={level} />}
 
+        {navHost &&
+          article &&
+          createPortal(
+            <ReaderSide
+              article={article}
+              book={book}
+              chapter={at?.idx ?? 0}
+              tocAt={tocAt}
+              onRename={(t) => void saveTitle(t)}
+              onGo={goChapter}
+              missing={ann.missing}
+              onReveal={(a) => {
+                // 批注画在重排的正文上：先切过去，换章由 reveal 决定
+                if (pdfView === "pages" && articleId !== undefined) {
+                  setPdfView("reflow");
+                  void setBookPdfState(articleId, "reflow", pdfAt.current?.page ?? 0).catch(() => undefined);
+                }
+                ann.reveal(a, (idx) => toChapter({ idx, pos: 0 }));
+              }}
+              onExportNotes={() =>
+                void exportNotesPdf({
+                  title: article.title,
+                  author: article.author,
+                  chapterTitles: book ? book.chapters.map((c) => c.title) : null,
+                  items: useAnnotations.getState().items,
+                  missing: ann.missing,
+                })
+              }
+              bookmarks={bookmarks}
+              marked={markable ? marked : null}
+              onJump={jumpTo}
+            />,
+            navHost,
+          )}
+
         {sideHost &&
           createPortal(
             draft !== null ? (
               // 编辑时生词表对不上正文，保存后重新统计
               <p className={styles.sideEmpty}>{tr("正在编辑正文，保存后重新统计生词。")}</p>
             ) : (
-              <section className={styles.panel} aria-label={tr("释义与生词")}>
-                <div role="tablist" aria-label={tr("右侧栏")} className={styles.segmented}>
-                  <button type="button" role="tab" aria-selected={tab === "dict"} aria-pressed={tab === "dict"} onClick={() => setTab("dict")}>
-                    {tr("释义")}
-                  </button>
-                  <button type="button" role="tab" aria-selected={tab === "words"} aria-pressed={tab === "words"} onClick={() => setTab("words")}>
-                    {tr("生词")} {scan ? scan.words.filter((w) => w.status === "new").length : ""}
-                  </button>
-                  <button type="button" role="tab" aria-selected={tab === "notes"} aria-pressed={tab === "notes"} onClick={() => setTab("notes")}>
-                    {tr("批注")} {annCount || ""}
-                  </button>
-                  <button type="button" role="tab" aria-selected={tab === "sentence"} aria-pressed={tab === "sentence"} onClick={() => setTab("sentence")}>
-                    {tr("拆解")} {sentenceCount || ""}
-                  </button>
-                </div>
-                {tab === "sentence" ? (
-                  <SentencePanel />
-                ) : tab === "notes" ? (
-                  <AnnotationList
-                    chapterTitles={book ? book.chapters.map((c) => c.title) : null}
-                    missing={ann.missing}
-                    onReveal={(a) => {
-                      if (pdfView === "pages") switchPdfView("reflow");
-                      ann.reveal(a, (idx) => goChapter(idx));
-                    }}
-                    onExport={() =>
-                      void exportNotesPdf({
-                        title: article?.title ?? "",
-                        author: article?.author ?? null,
-                        chapterTitles: book ? book.chapters.map((c) => c.title) : null,
-                        items: useAnnotations.getState().items,
-                        missing: ann.missing,
-                      })
-                    }
-                  />
-                ) : tab === "dict" ? (
-                  <DictPanel
-                    picked={picked}
-                    autoSave={autoSave}
-                    savedWords={savedWords}
-                    onSave={(p) => void doSave(p, false)}
-                    onLookup={lookupInPanel}
-                    onRequery={requery}
-                  />
-                ) : (
-                  <WordsPanel
-                    scan={scan}
-                    title={article?.title ?? ""}
-                    onLocate={locate}
-                    onLookup={lookupInPanel}
-                    onChanged={() => void rescan()}
-                    onError={setError}
-                  />
-                )}
-              </section>
+              <ReaderPanel
+                tab={tab}
+                onTab={setTab}
+                scan={scan}
+                title={article?.title ?? ""}
+                picked={picked}
+                autoSave={autoSave}
+                savedWords={savedWords}
+                onSave={(p) => void doSave(p, false)}
+                onLookup={lookupInPanel}
+                onRequery={requery}
+                onLocate={locate}
+                onChanged={() => void rescan()}
+                onError={setError}
+              />
             ),
             sideHost,
           )}
       </div>
-    </div>
-  );
-}
-
-// ── 右侧栏：释义 ──
-
-function DictPanel({
-  picked,
-  autoSave,
-  savedWords,
-  onSave,
-  onLookup,
-  onRequery,
-}: {
-  picked: Picked | null;
-  autoSave: boolean;
-  savedWords: Set<string>;
-  onSave: (p: Picked) => void;
-  onLookup: (w: string) => void;
-  onRequery: (w: string) => void;
-}) {
-  const { handle, cards, done } = useLookup();
-  const copyCfg = useSettings((s) => s.settings?.copy) ?? DEFAULT_COPY;
-  const updateSettings = useSettings((s) => s.update);
-  const [gloss, setGloss] = useState<WordGloss | null>(null);
-  const [inBook, setInBook] = useState(false);
-  const word = handle?.query.trim() ?? "";
-  // 词头可以直接改：改完回车重新查
-  const [q, setQ] = useState(word);
-  useEffect(() => setQ(word), [word]);
-  const submitQuery = () => {
-    const t = q.trim();
-    if (t && t !== word) onRequery(t);
-  };
-
-  useEffect(() => {
-    setGloss(null);
-    setInBook(false);
-    if (!word) return;
-    let alive = true;
-    wordGlosses([word]).then((g) => alive && setGloss(g[0] ?? null), () => undefined);
-    wordId(word).then((id) => alive && setInBook(id !== null), () => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [word, savedWords]);
-
-  if (!picked || !handle) {
-    return <p className={styles.empty}>{tr("点文章里的词，释义显示在这里。")}</p>;
-  }
-  // 词典的内容和顺序跟查词页一样，按当前场景配置组（设置 › 词典里调）
-  const hits = cards.filter((c) => c.status === "hit" || c.status === "pending");
-  const isPicked = picked.word === word;
-
-  return (
-    <div className={styles.dictPanel}>
-      <div className={styles.dictHead}>
-        <form
-          className={styles.queryForm}
-          onSubmit={(e) => {
-            e.preventDefault();
-            submitQuery();
-          }}
-        >
-          <input
-            className={styles.queryInput}
-            value={q}
-            size={Math.max(4, q.length + 1)}
-            spellCheck={false}
-            aria-label={tr("查的词（可以改，回车重新查）")}
-            title={tr("可以改，回车重新查")}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              // 回车直接在这里处理：不依赖表单的隐式提交（别处的全局按键处理可能先拦下）
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submitQuery();
-              } else if (e.key === "Escape") setQ(word);
-            }}
-          />
-        </form>
-        {gloss?.pos && <span className={styles.pos}>{gloss.pos}</span>}
-        {picked.lemma && isPicked && picked.lemma !== word.toLowerCase() && (
-          <button type="button" className={styles.lemmaBtn} onClick={() => onRequery(picked.lemma ?? word)} title={tr("查这个词的原形")}>
-            {tr("查原形 {w}", { w: picked.lemma })}
-          </button>
-        )}
-        <span className={styles.barSpacer} />
-        {inBook ? (
-          <span className={styles.savedTag}>{tr("已在生词本")}</span>
-        ) : (
-          <button type="button" className={styles.primarySmall} disabled={!done || hits.length === 0} onClick={() => onSave(isPicked ? picked : { word, contextId: null, at: Date.now() })}>
-            {tr("收藏")}
-          </button>
-        )}
-        <button type="button" className={styles.link} onClick={() => useRoute.getState().go("lookup")}>
-          {tr("在查词页打开")}
-        </button>
-      </div>
-      {gloss?.gloss && <p className={styles.glossLine}>{gloss.gloss}</p>}
-      {!autoSave && isPicked && picked.contextId !== null && !inBook && <p className={styles.faint}>{tr("收藏时会带上这句原文。")}</p>}
-      {done && hits.length === 0 && <p className={styles.empty}>{tr("本地词典里没有「{q}」", { q: word })}</p>}
-      <div className={styles.cards}>
-        {hits.map((c) => (
-          <DictCard
-            key={c.id}
-            card={c}
-            onEntry={onLookup}
-            onToggleKeyDown={() => undefined}
-            copyFormat={copyCfg.defaultFormat}
-            onCopy={(f) => void copyCard(c, f, copyCfg)}
-            onSetDefaultFormat={(f: CopyFormat) => {
-              updateSettings({ copy: { defaultFormat: f } });
-              toast(tr("默认复制格式：{format}", { format: tr(FORMAT_NAME[f]) }));
-            }}
-            onQueryOnline={() => void useLookup.getState().queryOnline(c.id)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-// ── 右侧栏：生词 ──
-
-function WordsPanel({
-  scan,
-  title,
-  onLocate,
-  onLookup,
-  onChanged,
-  onError,
-}: {
-  scan: ScanResult | null;
-  title: string;
-  onLocate: (lemma: string) => void;
-  onLookup: (w: string) => void;
-  onChanged: () => void;
-  onError: (e: string) => void;
-}) {
-  const [group, setGroup] = useState<ScanStatus>("new");
-  const [sort, setSort] = useState<"order" | "rank">("order");
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [glosses, setGlosses] = useState<Map<string, WordGloss>>(new Map());
-
-  useEffect(() => {
-    setPicked(new Set((scan?.words ?? []).filter((w) => w.status === "new").map((w) => w.lemma)));
-  }, [scan]);
-
-  useEffect(() => {
-    if (!scan) return;
-    let alive = true;
-    const need = scan.words.map((w) => w.lemma).filter((l) => !glosses.has(l));
-    void (async () => {
-      for (let i = 0; i < need.length; i += GLOSS_BATCH) {
-        const batch = await wordGlosses(need.slice(i, i + GLOSS_BATCH)).catch(() => []);
-        if (!alive) return;
-        setGlosses((prev) => {
-          const next = new Map(prev);
-          for (const g of batch) next.set(g.word, g);
-          return next;
-        });
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-    // glosses 不进依赖：只在扫描结果变化时补取
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scan]);
-
-  const counts = useMemo(() => {
-    const c = { new: 0, saved: 0, known: 0 };
-    for (const w of scan?.words ?? []) c[w.status] += 1;
-    return c;
-  }, [scan]);
-
-  const shown = useMemo(() => {
-    const list = (scan?.words ?? []).filter((w) => w.status === group);
-    return sort === "rank" ? [...list].sort((a, b) => (b.rank ?? 1e9) - (a.rank ?? 1e9)) : list;
-  }, [scan, group, sort]);
-
-  // hook 都要写在这个提前 return 之前：扫描中→扫描完多出一个 hook，React 报 #310「界面出错」
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  if (!scan) return <p className={styles.empty}>{tr("扫描中…")}</p>;
-
-  const pickedNew = shown.filter((w) => picked.has(w.lemma));
-
-  const markKnown = async (lemmas: string[], known: boolean) => {
-    try {
-      await setKnownWords(lemmas, known);
-      void syncVocab();
-      onChanged();
-    } catch (e) {
-      onError(String(e));
-    }
-  };
-
-  // 导入用户认识的词表：都标成「认识」，生词标得更准
-  const importKnown = async () => {
-    const path = await openDialog({
-      multiple: false,
-      title: tr("选择认识的词表"),
-      filters: [{ name: tr("词表"), extensions: ["txt", "csv", "tsv", "md"] }],
-    });
-    if (typeof path !== "string") return;
-    try {
-      const r = await importKnownWords(path);
-      toast(tr("认出 {found} 个词，新增 {added} 个「认识」（共 {total} 个）", { found: r.found, added: r.added, total: r.total }));
-      onChanged();
-    } catch (e) {
-      onError(String(e));
-    }
-  };
-  const clearKnown = async () => {
-    if (!confirmClear) {
-      setConfirmClear(true);
-      return;
-    }
-    setConfirmClear(false);
-    try {
-      await clearKnownWords();
-      toast(tr("已清空「认识」的词"));
-      onChanged();
-    } catch (e) {
-      onError(String(e));
-    }
-  };
-
-  const savePicked = async (words: ScanWord[]) => {
-    try {
-      const n = await saveScannedWords(
-        words.map((w) => ({
-          lemma: w.lemma,
-          surface: w.forms[0] ?? w.lemma,
-          sentence: w.sentence,
-          hlStart: w.hlStart,
-          hlEnd: w.hlEnd,
-          brief: glosses.get(w.lemma)?.gloss ?? null,
-        })),
-        title,
-      );
-      toast(tr("已加入生词本：{n} 个词", { n }));
-      onChanged();
-    } catch (e) {
-      onError(String(e));
-    }
-  };
-
-  return (
-    <div className={styles.wordsPanel}>
-      <p className={styles.stats}>
-        {tr("{total} 词 · {unique} 个不同的词 · 生词 {n} 个 · 认识 {pct}%", {
-          total: scan.total,
-          unique: scan.unique,
-          n: counts.new,
-          pct: Math.round(scan.coverage * 100),
-        })}
-      </p>
-      <div className={styles.panelHead}>
-        <div role="group" aria-label={tr("分组")} className={styles.segmentedSmall}>
-          {(["new", "saved", "known"] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={group === s} onClick={() => setGroup(s)}>
-              {s === "new" ? tr("生词") : s === "saved" ? tr("已收藏") : tr("认识")} {counts[s]}
-            </button>
-          ))}
-        </div>
-        <button type="button" className={styles.link} onClick={() => setSort(sort === "order" ? "rank" : "order")}>
-          {sort === "order" ? tr("按出现顺序") : tr("难的在前")}
-        </button>
-      </div>
-      <div className={styles.knownBar}>
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => void importKnown()}
-          title={tr("txt / csv，每行一个词（后面带释义、序号也行）；词表里的词都标成「认识」，不再算生词")}
-        >
-          {tr("导入认识的词表…")}
-        </button>
-        {group === "known" && counts.known > 0 && (
-          <button type="button" className={confirmClear ? styles.danger : styles.link} onClick={() => void clearKnown()} onBlur={() => setConfirmClear(false)}>
-            {confirmClear ? tr("确定清空全部「认识」？") : tr("清空「认识」")}
-          </button>
-        )}
-      </div>
-
-      {group === "new" && shown.length > 0 && (
-        <div className={styles.bulk}>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              checked={pickedNew.length === shown.length}
-              ref={(el) => {
-                if (el) el.indeterminate = pickedNew.length > 0 && pickedNew.length < shown.length;
-              }}
-              onChange={(e) => setPicked(e.target.checked ? new Set(shown.map((w) => w.lemma)) : new Set())}
-            />
-            {tr("全选")}
-          </label>
-          <button type="button" className={styles.primarySmall} disabled={pickedNew.length === 0} onClick={() => void savePicked(pickedNew)}>
-            {tr("加入生词本（{n}）", { n: pickedNew.length })}
-          </button>
-          <button type="button" className={styles.ghost} disabled={pickedNew.length === 0} onClick={() => void markKnown(pickedNew.map((w) => w.lemma), true)}>
-            {tr("标为认识")}
-          </button>
-        </div>
-      )}
-
-      {shown.length === 0 ? (
-        <p className={styles.empty}>{group === "new" ? tr("没有超过词汇量的生词。") : tr("这一组是空的。")}</p>
-      ) : (
-        <ul className={styles.list}>
-          {shown.map((w) => {
-            const g = glosses.get(w.lemma);
-            return (
-              <li key={w.lemma} className={styles.row}>
-                {group === "new" && (
-                  <input
-                    type="checkbox"
-                    aria-label={tr("选中 {w}", { w: w.lemma })}
-                    checked={picked.has(w.lemma)}
-                    onChange={(e) =>
-                      setPicked((prev) => {
-                        const next = new Set(prev);
-                        if (e.target.checked) next.add(w.lemma);
-                        else next.delete(w.lemma);
-                        return next;
-                      })
-                    }
-                  />
-                )}
-                <div className={styles.rowMain}>
-                  <div className={styles.rowLine}>
-                    <button type="button" className={styles.word} title={tr("在文中找到它")} onClick={() => onLocate(w.lemma)}>
-                      {w.lemma}
-                    </button>
-                    {g?.pos && <span className={styles.pos}>{g.pos}</span>}
-                    {w.count > 1 && <span className={styles.faint}>×{w.count}</span>}
-                  </div>
-                  <div className={styles.gloss} title={g?.dict ? tr("中文释义取自《{d}》", { d: g.dict }) : g ? tr("当前配置组的本地词典里没有中文释义") : undefined}>
-                    {g ? (g.gloss ?? "—") : "…"}
-                  </div>
-                </div>
-                <span className={styles.rank} title={scan.source === "coca" ? tr("COCA 词频排名（数字越大越少见）") : tr("内置词频表排名（数字越大越少见；导入 COCA 后改用 COCA）")}>
-                  {w.rank ? `#${w.rank}` : tr("罕见")}
-                </span>
-                <button type="button" className={styles.link} onClick={() => onLookup(w.lemma)}>
-                  {tr("查")}
-                </button>
-                {w.status === "new" && (
-                  <button type="button" className={styles.link} onClick={() => void markKnown([w.lemma], true)}>
-                    {tr("认识")}
-                  </button>
-                )}
-                {w.status === "known" && (
-                  <button type="button" className={styles.link} onClick={() => void markKnown([w.lemma], false)}>
-                    {tr("撤销")}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
     </div>
   );
 }

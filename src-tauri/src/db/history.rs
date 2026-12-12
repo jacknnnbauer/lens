@@ -22,7 +22,19 @@ pub struct NewContext<'a> {
     pub method: &'a str,
 }
 
+/// 存一条语境。同一个词在同一句的同一处已经存过时用原来那条，只把时间更新成现在（刚遇到的排前面）。
 pub fn insert_context(conn: &Connection, c: &NewContext) -> Result<i64> {
+    let same: Option<i64> = conn
+        .query_row(
+            "SELECT id FROM context WHERE lemma = ?1 AND sentence = ?2 AND hl_start = ?3 AND hl_end = ?4 ORDER BY id DESC LIMIT 1",
+            params![c.lemma, c.sentence, c.hl_start, c.hl_end],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = same {
+        conn.execute("UPDATE context SET created_at = ?2 WHERE id = ?1", params![id, now_ms()])?;
+        return Ok(id);
+    }
     conn.execute(
         "INSERT INTO context (lemma, surface, sentence, hl_start, hl_end, app, window_title, url, method, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",

@@ -82,7 +82,7 @@ export function useSaveWord(query: string | undefined, cards: Card[], contextId:
   const save = async () => {
     if (!query || !enabled) return;
     try {
-      const id = await saveWord(query, { brief: briefFor(sense, briefOf(cards, query)), contextId, sense });
+      const id = await saveWord(query, { brief: briefFor(sense, briefOf(cards, query)), contextId, sense, sensePicked: source !== "auto" });
       const already = savedId !== null;
       setSavedId(id);
       setLinked(contextId);

@@ -29,6 +29,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (21, include_str!("../../migrations/0021_dict_file_sig.sql")),
     (22, include_str!("../../migrations/0022_context_ai.sql")),
     (23, include_str!("../../migrations/0023_context_sense.sql")),
+    (24, include_str!("../../migrations/0024_merge_contexts.sql")),
 ];
 
 pub fn latest_version() -> i32 {
@@ -94,6 +95,34 @@ mod tests {
         let mut conn = Connection::open_in_memory()?;
         conn.pragma_update(None, "user_version", latest_version() + 1)?;
         assert!(matches!(apply(&mut conn), Err(Error::DbTooNew { .. })));
+        Ok(())
+    }
+
+    #[test]
+    fn merges_repeated_contexts() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        apply_upto(&mut conn, 23)?;
+        conn.execute_batch(
+            "INSERT INTO context (id, lemma, surface, sentence, hl_start, hl_end, url, method, created_at) VALUES
+               (1, 'run', 'ran', 'She ran home.', 4, 7, 'https://e.com', 'uia', 1),
+               (2, 'run', 'ran', 'She ran home.', 4, 7, NULL, 'uia', 2),
+               (3, 'run', 'ran', 'She ran home.', 4, 7, NULL, 'uia', 3),
+               (4, 'run', 'ran', 'He ran off.', 3, 6, NULL, 'uia', 4),
+               (5, 'can', 'can', 'I can can it.', 2, 5, NULL, 'uia', 5),
+               (6, 'can', 'can', 'I can can it.', 6, 9, NULL, 'uia', 6);
+             INSERT INTO word (id, lemma, created_at) VALUES (1, 'run', 0), (2, 'can', 0);
+             INSERT INTO word_context (word_id, context_id, sense) VALUES (1, 1, '旧'), (1, 2, '跑'), (1, 4, NULL), (2, 5, NULL), (2, 6, NULL);
+             INSERT INTO history (query, lemma, source, context_id, created_at) VALUES ('ran', 'run', 'main', 1, 1), ('ran', 'run', 'main', 3, 3), ('x', 'x', 'main', NULL, 4);",
+        )?;
+        apply(&mut conn)?;
+        let col = |sql: &str| -> Result<Vec<String>> {
+            let mut st = conn.prepare(sql)?;
+            let v = st.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            Ok(v)
+        };
+        assert_eq!(col("SELECT id || ':' || ifnull(url, '-') FROM context ORDER BY id")?, ["3:https://e.com", "4:-", "5:-", "6:-"], "位置不同的两处不合并");
+        assert_eq!(col("SELECT context_id || ':' || ifnull(sense, '-') FROM word_context ORDER BY context_id")?, ["3:跑", "4:-", "5:-", "6:-"]);
+        assert_eq!(col("SELECT ifnull(context_id, 0) || '' FROM history ORDER BY id")?, ["3", "3", "0"]);
         Ok(())
     }
 }

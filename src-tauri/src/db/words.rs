@@ -253,6 +253,15 @@ pub fn set_context_sense(conn: &Connection, word_id: i64, context_id: i64, sense
     Ok(())
 }
 
+/// 自动判断出的意思：只在还空着时填，自己改过的不动。
+pub fn guess_context_sense(conn: &Connection, word_id: i64, context_id: i64, sense: &str) -> Result<()> {
+    let sense = sense.trim();
+    if !sense.is_empty() {
+        conn.execute("UPDATE word_context SET sense = ?3 WHERE word_id = ?1 AND context_id = ?2 AND sense IS NULL", params![word_id, context_id, sense])?;
+    }
+    Ok(())
+}
+
 fn utf16_to_byte(s: &str, u16_off: usize) -> usize {
     let mut units = 0;
     for (b, c) in s.char_indices() {
@@ -610,6 +619,40 @@ mod tests {
             let s = stats(c, now_ms())?;
             assert_eq!((s.total, s.met_this_week), (1, 1));
             assert_eq!(s.frequent_unsaved, ["ephemeral"]);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn looking_up_the_same_sentence_again_reuses_its_context() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let a = ctx(c, "run", "She ran home.")?;
+            let id = save(c, "run", None, Some(a), &[])?;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            let b = ctx(c, "run", "He ran off.")?;
+            link_context(c, id, b)?;
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            assert_eq!(ctx(c, "run", "She ran home.")?, a);
+            let ids: Vec<i64> = list(c, &WordFilter { limit: 10, ..Default::default() })?[0].contexts.iter().map(|x| x.context.id).collect();
+            assert_eq!(ids, [a, b], "刚又遇到的排前面");
+            assert_ne!(ctx(c, "home", "She ran home.")?, a, "别的词各存各的");
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn guessed_sense_never_replaces_one_already_there() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let a = ctx(c, "run", "She ran home.")?;
+            let id = save(c, "run", None, Some(a), &[])?;
+            let sense = |c: &Connection| -> Result<Option<String>> { Ok(c.query_row("SELECT sense FROM word_context", [], |r| r.get(0))?) };
+            guess_context_sense(c, id, a, "跑")?;
+            assert_eq!(sense(c)?.as_deref(), Some("跑"));
+            set_context_sense(c, id, a, Some("跑回家"))?;
+            guess_context_sense(c, id, a, "跑")?;
+            assert_eq!(sense(c)?.as_deref(), Some("跑回家"));
             Ok(())
         })
     }

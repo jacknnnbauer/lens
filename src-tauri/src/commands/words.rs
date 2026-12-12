@@ -19,13 +19,18 @@ pub async fn save_word(
     context_id: Option<i64>,
     tags: Option<Vec<String>>,
     sense: Option<String>,
+    sense_picked: Option<bool>,
 ) -> Result<i64> {
     let lemma = lemma_of(&state, &query);
     state.db.with_conn(|c| {
         let id = words::save(c, &lemma, brief.as_deref(), context_id, &tags.unwrap_or_default())?;
-        // 这句里的意思（「当前语境」判断的或自己选的）跟着这条语境存
+        // 这句里的意思跟着这条语境存：自己选的直接换上，自动判断的只填空着的
         if let (Some(ctx), Some(s)) = (context_id, sense.as_deref()) {
-            words::set_context_sense(c, id, ctx, Some(s))?;
+            if sense_picked.unwrap_or(false) {
+                words::set_context_sense(c, id, ctx, Some(s))?;
+            } else {
+                words::guess_context_sense(c, id, ctx, s)?;
+            }
         }
         Ok(id)
     })

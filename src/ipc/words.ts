@@ -55,9 +55,9 @@ export interface WordbookStats {
 
 export function saveWord(
   query: string,
-  opts: { brief?: string | null; contextId?: number | null; tags?: string[]; sense?: string | null } = {},
+  opts: { brief?: string | null; contextId?: number | null; tags?: string[]; sense?: string | null; sensePicked?: boolean } = {},
 ): Promise<number> {
-  return invoke<number>("save_word", { query, brief: opts.brief ?? null, contextId: opts.contextId ?? null, tags: opts.tags ?? null, sense: opts.sense ?? null });
+  return invoke<number>("save_word", { query, brief: opts.brief ?? null, contextId: opts.contextId ?? null, tags: opts.tags ?? null, sense: opts.sense ?? null, sensePicked: opts.sensePicked ?? false });
 }
 
 /** 改这条语境里这个词的意思（空串清掉，退回简释） */

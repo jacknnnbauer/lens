@@ -13,6 +13,8 @@ import styles from "./ReaderBar.module.css";
 const GREET_MS = 1500;
 /** 鼠标离开后多久收起 */
 const LEAVE_MS = 500;
+/** 翻页时栏浮在页面上：收着的时候，鼠标要到栏上方这么高的一条里（正文第一行上面的空白）才叫出来，免得挡住第一行 */
+const FLOAT_REACH = 18;
 
 interface Props {
   /** 换一本书就重新亮一下 */
@@ -35,6 +37,9 @@ interface Props {
 export function ReaderBar({ openKey, title, over, onBack, pdf, onExport, aaOpen, onAa, aa, editing }: Props) {
   const bar = useRef<HTMLElement>(null);
   const [near, setNear] = useState(true);
+  const nearRef = useRef(true);
+  nearRef.current = near;
+  const float = !over;
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pinned = useRef(false);
   pinned.current = aaOpen || editing !== null;
@@ -54,8 +59,9 @@ export function ReaderBar({ openKey, title, over, onBack, pdf, onExport, aaOpen,
       const el = bar.current;
       const r = el?.getBoundingClientRect();
       if (!el || !r) return;
-      // 从窗口顶到栏的下沿都算「顶部」；两侧栏上方不算。Aa 面板挂在栏里，鼠标在面板上也算
-      const now = (e.clientY <= r.bottom + 6 && e.clientX >= r.left && e.clientX <= r.right) || (e.target instanceof Node && el.contains(e.target));
+      // 从窗口顶到栏的下沿都算「顶部」（翻页时栏收着只算栏上方一小条）；两侧栏上方不算。栏露着时 Aa 面板挂在栏里，鼠标在面板上也算
+      const reach = float && !nearRef.current ? r.top + FLOAT_REACH : r.bottom + 6;
+      const now = (e.clientY <= reach && e.clientX >= r.left && e.clientX <= r.right) || (nearRef.current && e.target instanceof Node && el.contains(e.target));
       if (now) {
         clearTimeout(timer.current);
         setNear(true);
@@ -77,7 +83,7 @@ export function ReaderBar({ openKey, title, over, onBack, pdf, onExport, aaOpen,
       document.documentElement.removeEventListener("mouseleave", onLeave);
       el?.removeEventListener("focusout", onBlur);
     };
-  }, [openKey]);
+  }, [openKey, float]);
 
   const shown = near || pinned.current;
   const navOpen = useReader((s) => s.navHost !== null);

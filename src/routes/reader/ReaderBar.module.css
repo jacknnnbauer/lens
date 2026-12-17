@@ -15,6 +15,20 @@
   background: var(--sheet, var(--bg));
 }
 
+/* 翻页时栏浮在页面上、不占地方，正文能多排几行；露出来时才铺底色 */
+.bar:not([data-over]) {
+  margin-bottom: -40px;
+}
+
+.bar:not([data-over])[data-shown] {
+  background: var(--sheet, var(--bg));
+}
+
+/* 收着的时候透明地盖在第一行字上：不接鼠标，点得到下面的词 */
+.bar:not([data-over]):not([data-shown]) {
+  pointer-events: none;
+}
+
 .group {
   display: flex;
   align-items: center;
@@ -28,11 +42,15 @@
 }
 
 .bar[data-shown] .group,
+.bar[data-shown] .title,
 .group:focus-within:has(:focus-visible) {
   opacity: 1;
 }
 
+/* 书名和按钮一起，平时收着 */
 .title {
+  opacity: 0;
+  transition: opacity 0.18s ease;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

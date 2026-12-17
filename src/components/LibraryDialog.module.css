@@ -12,9 +12,11 @@
   background: color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
+/* 滚动时固定在顶上；词典行是相对定位的（拖动时画插入线），不压一层会盖到标题栏上 */
 .head {
   position: sticky;
   top: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;

@@ -29,6 +29,8 @@ import { scrollRoot } from "../../windows/main/scroll";
 import { titleBarFlags, titleBarStyle, type TitleBarStyle } from "../../windows/main/titleBarStyle";
 import styles from "./SettingsPage.module.css";
 import { tr } from "../../i18n";
+import { motionReduced } from "../../theme/motion";
+import { collectSettings, searchSettings, type SettingEntry } from "./settingsSearch";
 
 const SECTIONS = [
   { id: "general", name: "常规" },
@@ -649,6 +651,37 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
   const [current, setCurrent] = useState<string>("general");
   const [paths, setPaths] = useState<AppPaths | null>(null);
   const body = useRef<HTMLDivElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SettingEntry[]>([]);
+
+  // 有搜索词就重新从页面上读一遍设置项（开关会随别的设置出现、消失）
+  useEffect(() => {
+    setResults(query.trim() && body.current ? searchSettings(collectSettings(body.current), query) : []);
+  }, [query]);
+
+  // 设置页里按 Ctrl+F 到搜索框
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        e.preventDefault();
+        searchBox.current?.focus();
+        searchBox.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  /** 滚到那一项，淡淡地亮一下 */
+  const goTo = (el: HTMLElement | null) => {
+    if (!el) return;
+    el.scrollIntoView({ behavior: motionReduced() ? "auto" : "smooth", block: "center" });
+    el.removeAttribute("data-found");
+    void el.offsetWidth;
+    el.setAttribute("data-found", "");
+    window.setTimeout(() => el.removeAttribute("data-found"), 2000);
+  };
 
   useEffect(() => {
     appPaths().then(setPaths, () => setPaths(null));
@@ -703,7 +736,38 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
         <button type="button" className={styles.back} onClick={onBack}>
           {tr("← 返回查词")}
         </button>
-        {SECTIONS.map((s) => (
+        <input
+          ref={searchBox}
+          type="search"
+          className={styles.search}
+          placeholder={tr("搜索设置")}
+          aria-label={tr("搜索设置")}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+            } else if (e.key === "Enter" && results[0]) {
+              goTo(results[0].el);
+            }
+          }}
+        />
+        {query.trim() && (
+          <ul className={styles.results} aria-label={tr("搜索结果")}>
+            {results.length === 0 && <li className={styles.noResult}>{tr("没有找到相关设置")}</li>}
+            {results.map((r, i) => (
+              <li key={`${r.section}|${r.title}|${i}`}>
+                <button type="button" className={styles.result} onClick={() => goTo(r.el)}>
+                  <span>{r.title}</span>
+                  <small>{r.section}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!query.trim() && SECTIONS.map((s) => (
           <a
             key={s.id}
             href={`#set-${s.id}`}

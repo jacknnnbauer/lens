@@ -31,6 +31,85 @@
   cursor: pointer;
 }
 
+.search {
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.result:hover,
+.result:focus-visible {
+  background: var(--raised);
+  outline: none;
+}
+
+.result small {
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.noResult {
+  padding: 7px 10px;
+  color: var(--sub);
+  font-size: 13px;
+}
+
+/* 从搜索结果跳过来的那一项：淡淡亮一下 */
+.body [data-found] {
+  border-radius: 6px;
+  background: var(--hl);
+  animation: found 2s ease-out forwards;
+}
+
+@keyframes found {
+  0%, 60% { background: var(--hl); }
+  100% { background: transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body [data-found] {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .body [data-found] {
+  animation: none;
+}
+
 .navItem {
   padding: 8px 10px;
   border-radius: 8px;

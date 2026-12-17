@@ -373,12 +373,20 @@ fn delete_at(db: &Db, root: &Path, id: i64) -> Result<bool> {
     Ok(deleted)
 }
 
-/// 给以前导入的书补上封面；书的文件丢了、坏了也记成没有。有更新返回 true
-fn fill_covers_at(db: &Db, root: &Path) -> Result<bool> {
+/// 挑难词最多读书的前这么多字
+const ART_TEXT_CHARS: usize = 600_000;
+
+/// 给以前导入的书补上封面；没有封面的再找插图和难词（画封面用）。书的文件丢了、坏了也记成没有。有更新返回 true
+fn fill_covers_at(db: &Db, root: &Path, coca: Option<&crate::coca::Coca>, wordnet: Option<&crate::wordnet::WordNet>) -> Result<bool> {
     let mut changed = false;
     for (id, hash) in db.with_conn(articles::books_without_cover)? {
         let cover = epub::read_cover(&book_file(root, &hash)).ok().flatten().unwrap_or_default();
         changed |= db.with_conn(|c| articles::set_cover(c, id, &hash, &cover))?;
+    }
+    for (id, hash) in db.with_conn(articles::books_without_art)? {
+        let (art, text) = epub::read_art(&book_file(root, &hash), ART_TEXT_CHARS).unwrap_or_default();
+        let words = crate::scan::with_lexicon(coca, wordnet, |lx| crate::scan::art_words(&text, lx)).join(" ");
+        changed |= db.with_conn(|c| articles::set_art(c, id, &hash, art.as_deref().unwrap_or_default(), &words))?;
     }
     Ok(changed)
 }
@@ -388,7 +396,8 @@ fn fill_covers_at(db: &Db, root: &Path) -> Result<bool> {
 pub async fn article_fill_covers(app: AppHandle) -> Result<bool> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        fill_covers_at(&state.db, &state.root)
+        let (coca, wordnet) = (state.coca(), state.wordnet());
+        fill_covers_at(&state.db, &state.root, coca.as_deref(), wordnet.as_deref())
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
@@ -620,14 +629,37 @@ mod tests {
             c.execute("INSERT INTO article (title, body, words, created_at, updated_at) VALUES ('Plain', 'x', 1, 1, 1)", [])?;
             Ok(())
         })?;
-        assert!(fill_covers_at(&db, &root)?);
+        assert!(fill_covers_at(&db, &root, None, None)?);
         let covers: Vec<(i64, Option<String>)> = db.with_conn(|c| {
             let mut st = c.prepare("SELECT id, cover FROM article ORDER BY id")?;
             let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
             Ok(rows)
         })?;
         assert_eq!(covers, [(kept, Some(String::new())), (kept + 1, Some(String::new())), (kept + 2, None)], "查过、没有的记成空串；普通文章不动");
-        assert!(!fill_covers_at(&db, &root)?, "第二次没有要查的");
+        assert!(!fill_covers_at(&db, &root, None, None)?, "第二次没有要查的");
+        Ok(())
+    }
+
+    #[test]
+    fn fill_art_for_books_without_cover() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().join("data");
+        let db = Db::open_in_memory()?;
+        let big = "J".repeat(crate::epub::ART_MIN_BYTES as usize + 1);
+        let text = "<html><body><img src='../img/p.jpg'/><p>The harpoon flew. Another harpoon. A third harpoon.</p></body></html>";
+        let src = crate::epub::tests::with_cover(dir.path(), "", "", &[("OEBPS/text/two.xhtml", text), ("OEBPS/img/p.jpg", &big)])?;
+        let id = import_book_at(&db, &root, &src)?;
+        let art = |db: &Db| -> Result<(Option<String>, Option<String>)> {
+            db.with_conn(|c| Ok(c.query_row("SELECT art, art_words FROM article WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?))
+        };
+        assert_eq!(art(&db)?, (None, None), "刚导入还没查");
+        assert!(fill_covers_at(&db, &root, None, None)?);
+        let (pic, words) = art(&db)?;
+        assert_eq!(pic.as_deref(), Some("OEBPS/img/p.jpg"));
+        assert!(words.is_some(), "难词查过了（可以是空串）");
+        let listed = db.with_conn(articles::list)?.into_iter().find(|a| a.id == id).expect("在列表里");
+        assert_eq!(listed.art.as_deref(), Some("OEBPS/img/p.jpg"));
+        assert!(!fill_covers_at(&db, &root, None, None)?, "第二次没有要查的");
         Ok(())
     }
 }

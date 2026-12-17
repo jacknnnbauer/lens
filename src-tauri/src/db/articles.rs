@@ -34,6 +34,9 @@ pub struct ArticleMeta {
     pub last_text: Option<String>,
     /// 读到的那一章叫什么
     pub chapter_title: Option<String>,
+    /// 没有封面时画封面用：书里的插图（压缩包里的路径）、书里反复出现的难词（空格分开）
+    pub art: Option<String>,
+    pub art_words: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -146,13 +149,15 @@ fn meta_of(r: &rusqlite::Row) -> rusqlite::Result<(ArticleMeta, String)> {
             cover: filled(r.get(12)?),
             last_text: filled(r.get(13)?),
             chapter_title: filled(r.get(14)?),
+            art: filled(r.get(15)?),
+            art_words: filled(r.get(16)?),
         },
         body,
     ))
 }
 
 const COLS: &str = "id, title, source_path, words, progress, created_at, updated_at, opened_at, 0, body, author, (SELECT COUNT(*) FROM article_chapter WHERE article_id = article.id), cover, last_text, \
-     (SELECT c.title FROM article_chapter c WHERE c.article_id = article.id AND c.idx = article.chapter)";
+     (SELECT c.title FROM article_chapter c WHERE c.article_id = article.id AND c.idx = article.chapter), art, art_words";
 
 /// 最近打开（或新建）的在前
 pub fn list(conn: &Connection) -> Result<Vec<ArticleMeta>> {
@@ -321,7 +326,7 @@ pub fn import_book(conn: &Connection, path: &str, hash: &str, fallback_title: &s
         insert_chapters(conn, id, book)?;
         let last = book.chapters.len() as i64 - 1;
         conn.execute(
-            "UPDATE article SET book_hash = ?2, body = ?3, words = ?4, toc = ?5, author = ?6, chapter = MIN(chapter, ?7), updated_at = ?8, cover = ?9 WHERE id = ?1",
+            "UPDATE article SET book_hash = ?2, body = ?3, words = ?4, toc = ?5, author = ?6, chapter = MIN(chapter, ?7), updated_at = ?8, cover = ?9, art = NULL, art_words = NULL WHERE id = ?1",
             params![id, hash, book.preview, total, toc_json(book)?, book.author, last, now, book.cover.as_deref().unwrap_or_default()],
         )?;
         return Ok(ImportedBook { id, stale_hash: Some(old) });
@@ -346,6 +351,18 @@ pub fn books_without_cover(conn: &Connection) -> Result<Vec<(i64, String)>> {
     let mut st = conn.prepare("SELECT id, book_hash FROM article WHERE book_hash IS NOT NULL AND cover IS NULL")?;
     let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+/// 没有自带封面、还没查过插图和难词的书：id 和文件名
+pub fn books_without_art(conn: &Connection) -> Result<Vec<(i64, String)>> {
+    let mut st = conn.prepare("SELECT id, book_hash FROM article WHERE book_hash IS NOT NULL AND cover = '' AND art IS NULL")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+/// 记下查到的插图和难词；没有的记空串。期间书换了内容就不动
+pub fn set_art(conn: &Connection, id: i64, hash: &str, art: &str, words: &str) -> Result<bool> {
+    Ok(conn.execute("UPDATE article SET art = ?3, art_words = ?4 WHERE id = ?1 AND book_hash = ?2 AND art IS NULL", params![id, hash, art, words])? > 0)
 }
 
 /// 记下查到的封面；没有的记空串，下次不再查。期间书换了内容（hash 变了）就不动
@@ -642,6 +659,19 @@ Three new words.")?, 4);
             assert_eq!(cover(c)?.as_deref(), Some("b.png"));
             import_book(c, "C:\\b.epub", "h3", "b", &book(None))?;
             assert_eq!(cover(c)?, None);
+            Ok(())
+        })
+    }
+    #[test]
+    fn replaced_book_rechecks_art() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let id = import_book(c, "C:\\b.epub", "h1", "b", &sample_book(&[10]))?.id;
+            assert!(set_art(c, id, "h1", "OEBPS/p.jpg", "harpoon whale")?);
+            assert_eq!(list(c)?.remove(0).art_words.as_deref(), Some("harpoon whale"));
+            assert!(!set_art(c, id, "h1", "x.jpg", "")?, "查过的不再改");
+            import_book(c, "C:\\b.epub", "h2", "b", &sample_book(&[10]))?;
+            assert_eq!(books_without_art(c)?, vec![(id, "h2".to_string())], "换了内容要重查");
             Ok(())
         })
     }

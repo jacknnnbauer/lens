@@ -64,7 +64,7 @@ export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, miss
       <header className={styles.head}>
         {book && (
           <span className={styles.cover}>
-            <BookCover book={article} />
+            <BookCover book={article} small />
           </span>
         )}
         <div className={styles.names}>

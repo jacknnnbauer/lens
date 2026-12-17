@@ -18,19 +18,46 @@
   /* 封面、浮层的影子：深色主题下也是黑的 */
   --cover-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.45);
   --float-shadow: 0 14px 40px -14px rgb(0 0 0 / 0.4);
-  /* 没有自带封面的书：六组底色和字色（封面是书自己的样子，不跟主题变） */
-  --cover-1-bg: #1F3B4D;
-  --cover-1-ink: #EADCC0;
-  --cover-2-bg: #7C3A2D;
-  --cover-2-ink: #F3DFC1;
-  --cover-3-bg: #E4D6BA;
-  --cover-3-ink: #43311F;
-  --cover-4-bg: #3C4D3A;
-  --cover-4-ink: #E6E1C6;
-  --cover-5-bg: #C79A45;
-  --cover-5-ink: #2A2113;
-  --cover-6-bg: #47395A;
-  --cover-6-ink: #EADCE8;
+  /* 没有自带封面的书：十二组底色、字色、点缀色（封面是书自己的样子，不跟主题变） */
+  --cover-1-bg: #22364F;
+  --cover-1-ink: #ECE2CC;
+  --cover-1-acc: #C9A35A;
+  --cover-2-bg: #A23B2A;
+  --cover-2-ink: #F6E7D0;
+  --cover-2-acc: #F1C27D;
+  --cover-3-bg: #2E5A4D;
+  --cover-3-ink: #E9E4CA;
+  --cover-3-acc: #D9B866;
+  --cover-4-bg: #A0612F;
+  --cover-4-ink: #F6E6C8;
+  --cover-4-acc: #3A2A1A;
+  --cover-5-bg: #7E6582;
+  --cover-5-ink: #F5ECF1;
+  --cover-5-acc: #2E2131;
+  --cover-6-bg: #26272B;
+  --cover-6-ink: #E9E2D0;
+  --cover-6-acc: #B5543E;
+  --cover-7-bg: #DCBB6A;
+  --cover-7-ink: #2B2216;
+  --cover-7-acc: #8E3B2A;
+  --cover-8-bg: #6B7639;
+  --cover-8-ink: #F1ECD2;
+  --cover-8-acc: #2B2E17;
+  --cover-9-bg: #A5C4BE;
+  --cover-9-ink: #17312E;
+  --cover-9-acc: #7A2E2A;
+  --cover-10-bg: #7B2942;
+  --cover-10-ink: #F4DEDF;
+  --cover-10-acc: #E7B9A0;
+  --cover-11-bg: #EAE0C8;
+  --cover-11-ink: #3A2B1E;
+  --cover-11-acc: #A23B2A;
+  --cover-12-bg: #4D5D75;
+  --cover-12-ink: #E6E9EE;
+  --cover-12-acc: #E2B65E;
+  /* 封面靠书脊一侧的折痕 */
+  --cover-crease: rgb(0 0 0 / 0.16);
+  --cover-sheen: rgb(255 255 255 / 0.06);
 }
 
 /* 纸本（默认） */
@@ -112,16 +139,42 @@
 [data-theme="eink"] {
   --cover-1-bg: #FFFFFF;
   --cover-1-ink: #000000;
+  --cover-1-acc: #000000;
   --cover-2-bg: #000000;
   --cover-2-ink: #FFFFFF;
+  --cover-2-acc: #FFFFFF;
   --cover-3-bg: #FFFFFF;
   --cover-3-ink: #000000;
+  --cover-3-acc: #000000;
   --cover-4-bg: #000000;
   --cover-4-ink: #FFFFFF;
+  --cover-4-acc: #FFFFFF;
   --cover-5-bg: #FFFFFF;
   --cover-5-ink: #000000;
+  --cover-5-acc: #000000;
   --cover-6-bg: #000000;
   --cover-6-ink: #FFFFFF;
+  --cover-6-acc: #FFFFFF;
+  --cover-7-bg: #FFFFFF;
+  --cover-7-ink: #000000;
+  --cover-7-acc: #000000;
+  --cover-8-bg: #000000;
+  --cover-8-ink: #FFFFFF;
+  --cover-8-acc: #FFFFFF;
+  --cover-9-bg: #FFFFFF;
+  --cover-9-ink: #000000;
+  --cover-9-acc: #000000;
+  --cover-10-bg: #000000;
+  --cover-10-ink: #FFFFFF;
+  --cover-10-acc: #FFFFFF;
+  --cover-11-bg: #FFFFFF;
+  --cover-11-ink: #000000;
+  --cover-11-acc: #000000;
+  --cover-12-bg: #000000;
+  --cover-12-ink: #FFFFFF;
+  --cover-12-acc: #FFFFFF;
+  --cover-crease: transparent;
+  --cover-sheen: transparent;
 }
 
 /* 宣纸（自带强调色） */

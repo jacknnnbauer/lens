@@ -289,6 +289,19 @@ pub fn known_list(text: &str, lx: &Lexicon) -> Vec<String> {
     out
 }
 
+/// 画封面底纹的难词：常用这么多词以外的
+const ART_LEVEL: u32 = 8000;
+/// 最多取这么多个
+const ART_WORDS: usize = 24;
+
+/// 一本书里反复出现的难词（不看用户的词汇量，同一本书永远一样）：出现多的在前，一样多的越难越前
+pub fn art_words(text: &str, lx: &Lexicon) -> Vec<String> {
+    let none = HashSet::new();
+    let mut words: Vec<ScanWord> = scan(text, ART_LEVEL, lx, &none, &none).words.into_iter().filter(|w| !w.capitalized && w.rank.is_some_and(|r| r > ART_LEVEL)).collect();
+    words.sort_by(|a, b| b.count.cmp(&a.count).then(b.rank.cmp(&a.rank)).then(a.lemma.cmp(&b.lemma)));
+    words.into_iter().take(ART_WORDS).map(|w| w.lemma).collect()
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -304,6 +317,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn art_words_are_frequent_rare_words() {
+        let ranks: HashMap<&str, u32> = [("harpoon", 9000), ("whale", 8500), ("ship", 900), ("sea", 700), ("doubloon", 20000), ("the", 1), ("a", 4), ("ahab", 30000)].into_iter().collect();
+        let rank = |w: &str| ranks.get(w).copied();
+        let is_word = |w: &str| ranks.contains_key(w);
+        let irregular = |_: &str| None;
+        let lx = Lexicon { rank: &rank, is_word: &is_word, irregular: &irregular };
+        let text = "Ahab saw the whale. The harpoon hit a whale. Ahab threw a harpoon. The whale and the harpoon. A doubloon on the ship at sea. Ahab.";
+        // 常用词（ship、sea）不要；每次都大写的多半是人名（Ahab）也不要；出现多的在前
+        assert_eq!(art_words(text, &lx), vec!["harpoon", "whale", "doubloon"]);
+    }
 
     fn lexicon_ranks() -> HashMap<&'static str, u32> {
         [("the", 1), ("be", 2), ("government", 300), ("do", 20), ("not", 15), ("want", 80), ("to", 3), ("it", 10), ("a", 4),

@@ -17,6 +17,8 @@ const meta = (id: number, o: Partial<ArticleMeta> = {}): ArticleMeta => ({
   cover: null,
   lastText: null,
   chapterTitle: null,
+  art: null,
+  artWords: null,
   ...o,
 });
 

@@ -27,6 +27,9 @@ export interface ArticleMeta {
   lastText: string | null;
   /** 读到的那一章叫什么 */
   chapterTitle: string | null;
+  /** 没有封面时画封面用：书里的插图（压缩包里的路径）、书里反复出现的难词（空格分开） */
+  art: string | null;
+  artWords: string | null;
 }
 
 export interface ChapterInfo {

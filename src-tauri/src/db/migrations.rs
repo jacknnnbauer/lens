@@ -31,6 +31,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (23, include_str!("../../migrations/0023_context_sense.sql")),
     (24, include_str!("../../migrations/0024_merge_contexts.sql")),
     (25, include_str!("../../migrations/0025_reader_shelf.sql")),
+    (26, include_str!("../../migrations/0026_cover_art.sql")),
 ];
 
 pub fn latest_version() -> i32 {

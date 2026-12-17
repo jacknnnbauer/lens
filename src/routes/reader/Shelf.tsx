@@ -67,7 +67,7 @@ export function Shelf({ list, onOpen, onRemove, onPickFiles, onPaste, children }
       <button type="button" className={styles.rowMain} onClick={() => onOpen(a.id)}>
         {a.chapters > 0 && (
           <span className={styles.thumb}>
-            <BookCover book={a} />
+            <BookCover book={a} small />
           </span>
         )}
         <span className={styles.rowText}>

@@ -376,6 +376,87 @@ pub fn read_cover(path: &Path) -> Result<Option<String>> {
     Ok(find_cover(&zip, &opf, &opf_path))
 }
 
+/// 插图至少这么大（字节）才拿来画封面：再小多半是花饰、图标
+pub const ART_MIN_BYTES: u64 = 20_000;
+
+/// 正文里引用的图片地址：`<img src>`、svg 的 `<image href | xlink:href>`
+fn image_refs(html: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut rest = html;
+    while let Some(i) = rest.find('<') {
+        rest = &rest[i + 1..];
+        let end = rest.find('>').unwrap_or(rest.len());
+        let tag = &rest[..end];
+        let name: String = tag.chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
+        if name == "img" || name == "image" {
+            let lower = tag.to_ascii_lowercase();
+            for attr in ["src=", "xlink:href=", "href="] {
+                let Some(at) = lower.find(attr) else { continue };
+                let after = &tag[at + attr.len()..];
+                let Some(q) = after.chars().next().filter(|q| *q == '"' || *q == '\'') else { continue };
+                if let Some(close) = after[1..].find(q) {
+                    out.push(&after[1..1 + close]);
+                    break;
+                }
+            }
+        }
+        rest = &rest[end..];
+    }
+    out
+}
+
+/// 没有封面的书画封面用的素材：按阅读顺序第一张够大的插图（不是封面那张），和正文开头最多 `max_chars` 字的纯文字
+pub fn read_art(path: &Path, max_chars: usize) -> Result<(Option<String>, String)> {
+    let mut zip = open_archive(path)?;
+    let (opf_path, opf_text) = read_opf(&mut zip)?;
+    let opf = parse_xml(&opf_text).ok_or_else(bad_file)?;
+    let cover = find_cover(&zip, &opf, &opf_path);
+    let items: HashMap<&str, String> = opf
+        .descendants()
+        .filter(|n| n.tag_name().name() == "item")
+        .filter_map(|n| Some((n.attribute("id")?, resolve(&opf_path, n.attribute("href")?).0)))
+        .collect();
+    let spine: Vec<String> = opf
+        .descendants()
+        .filter(|n| n.tag_name().name() == "itemref")
+        .filter_map(|n| items.get(n.attribute("idref")?).cloned())
+        .filter(|h| { let l = h.to_ascii_lowercase(); l.ends_with("html") || l.ends_with(".htm") })
+        .collect();
+    let (mut art, mut text) = (None, String::new());
+    // 古登堡版：开头的声明、结尾的声明和许可证都不算正文
+    let mut ended = false;
+    for href in spine {
+        if (art.is_some() || ended) && text.chars().count() >= max_chars {
+            break;
+        }
+        let Some(html) = read_text(&mut zip, &href) else { continue };
+        if art.is_none() {
+            art = image_refs(&html).into_iter().map(|r| resolve(&href, r).0).find(|p| {
+                let lower = p.to_ascii_lowercase();
+                let picture = [".jpg", ".jpeg", ".png", ".gif", ".webp"].iter().any(|e| lower.ends_with(e));
+                picture && Some(p) != cover.as_ref() && zip.by_name(p).is_ok_and(|f| f.size() >= ART_MIN_BYTES)
+            });
+        }
+        let left = max_chars.saturating_sub(text.chars().count());
+        if left == 0 || ended {
+            continue;
+        }
+        let plain = plain_of_html(&html);
+        let mut body = skip_gutenberg_header(&plain);
+        if let Some(end) = find_ci(body, "*** end of the project gutenberg") {
+            body = &body[..end];
+            ended = true;
+        }
+        if find_ci(body, "project gutenberg-tm").is_some() {
+            continue;
+        }
+        text.extend(body.chars().take(left));
+        text.push('\n');
+    }
+    let text: String = text.chars().take(max_chars).collect();
+    Ok((art, text))
+}
+
 pub fn parse(path: &Path) -> Result<Book> {
     let mut zip = open_archive(path)?;
     if has_drm(&mut zip) {
@@ -678,13 +759,59 @@ pub mod tests {
     }
 
     /// 一本只关心封面的书：`meta` 放进 metadata，`items` 放进清单
-    fn with_cover(dir: &Path, meta: &str, items: &str, files: &[(&str, &str)]) -> Result<std::path::PathBuf> {
+    pub fn with_cover(dir: &Path, meta: &str, items: &str, files: &[(&str, &str)]) -> Result<std::path::PathBuf> {
         let p = dir.join("cover.epub");
         let opf = OPF.replace("</metadata>", &format!("{meta}</metadata>")).replace("</manifest>", &format!("{items}</manifest>"));
         let mut all = vec![("META-INF/container.xml", CONTAINER), ("OEBPS/book.opf", opf.as_str()), ("OEBPS/text/two.xhtml", TWO)];
+        // 传进来的同名文件替换默认的
+        all.retain(|(name, _)| !files.iter().any(|(f, _)| f == name));
         all.extend_from_slice(files);
         write_epub(&p, &all)?;
         Ok(p)
+    }
+
+    #[test]
+    fn art_is_first_big_picture_in_reading_order() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let big = "J".repeat(ART_MIN_BYTES as usize + 10);
+        // 封面图再大也不算；小图标跳过；svg 里的 image 也认
+        let one = r#"<html><body><img src="../img/icon.png"/><p>Morning came.</p><img src="../img/cover.jpg"/></body></html>"#;
+        let two = r#"<html><body><svg xmlns:xlink="http://www.w3.org/1999/xlink"><image xlink:href="../img/old%20man.jpg"/></svg><p>Second part.</p><IMG SRC='../img/later.jpg'></body></html>"#;
+        let p = with_cover(
+            dir.path(),
+            "",
+            r#"<item id="cv" href="img/cover.jpg" media-type="image/jpeg" properties="cover-image"/>"#,
+            &[("OEBPS/text/one a.xhtml", one), ("OEBPS/text/two.xhtml", two), ("OEBPS/img/icon.png", "PNG"), ("OEBPS/img/cover.jpg", &big), ("OEBPS/img/old man.jpg", &big), ("OEBPS/img/later.jpg", &big)],
+        )?;
+        let (art, text) = read_art(&p, 1000)?;
+        assert_eq!(art.as_deref(), Some("OEBPS/img/old man.jpg"));
+        assert!(text.contains("Second part."), "{text}");
+        let (_, short) = read_art(&p, 5)?;
+        assert!(short.chars().count() <= 5);
+        Ok(())
+    }
+
+    #[test]
+    fn art_text_leaves_out_gutenberg_notices() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let one = "<html><body><p>The Project Gutenberg eBook of Rust. *** START OF THE PROJECT GUTENBERG EBOOK RUST *** Morning came.</p></body></html>";
+        let two = "<html><body><p>Evening fell. *** END OF THE PROJECT GUTENBERG EBOOK RUST *** Updated editions will replace.</p></body></html>";
+        let three = "<html><body><h2>The Full Project Gutenberg License</h2><p>Use of Project Gutenberg-tm works: refund.</p></body></html>";
+        let p = with_cover(dir.path(), "", "", &[("OEBPS/text/one a.xhtml", one), ("OEBPS/text/two.xhtml", two), ("OEBPS/text/three.xhtml", three)])?;
+        let (_, text) = read_art(&p, 10_000)?;
+        assert!(text.contains("Morning came.") && text.contains("Evening fell."), "{text}");
+        for gone in ["eBook of", "Updated editions", "refund"] {
+            assert!(!text.contains(gone), "{gone} 不该在里面：{text}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn no_art_when_only_small_pictures() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let p = with_cover(dir.path(), "", "", &[("OEBPS/text/two.xhtml", r#"<html><body><img src="../img/a.png"/></body></html>"#), ("OEBPS/img/a.png", "PNG")])?;
+        assert_eq!(read_art(&p, 1000)?.0, None);
+        Ok(())
     }
 
     #[test]

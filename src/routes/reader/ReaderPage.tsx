@@ -34,13 +34,14 @@ export function ReaderPage() {
     if (openId === null) refresh();
   }, [openId, refresh, pdfVersion]);
 
-  // 以前导入的书补上封面（每本只查一次）
+  // 以前导入的书补上封面，没封面的找插图和难词（每本只查一次）；新导入了书再查一遍
+  const books = list?.filter((a) => a.chapters > 0).length ?? 0;
   useEffect(() => {
     fillCovers().then(
       (changed) => changed && refresh(),
       () => undefined,
     );
-  }, [refresh]);
+  }, [refresh, books]);
 
   const importPaths = useCallback(
     async (paths: string[]) => {

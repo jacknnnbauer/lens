@@ -4,7 +4,7 @@
   width: 100%;
   aspect-ratio: 2 / 3;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 3px 5px 5px 3px;
   background: var(--raised);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
@@ -22,54 +22,299 @@
 .cover[data-drawn] {
   background: var(--cover-bg);
   color: var(--cover-ink);
+  font-family: var(--font-serif);
 }
 
-.cover svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.cover[data-drawn][data-zh] {
+  font-family: "STZhongsong", "Source Han Serif SC", "Noto Serif SC", var(--font-serif);
 }
+
+/* 书脊那一侧的折痕：像一本真书 */
+.cover[data-drawn]::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5cqw;
+  background: linear-gradient(90deg, var(--cover-crease), var(--cover-sheen) 55%, transparent);
+  pointer-events: none;
+}
+
+/* ———— 书名、作者：各版式只定位置 ———— */
 
 .title {
   position: absolute;
-  inset: 10cqw 9cqw auto;
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  font-family: var(--font-serif);
-  font-size: 13cqw;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  overflow-wrap: normal;
+  word-break: keep-all;
+  hyphens: manual;
+  line-height: 1.08;
   font-weight: 600;
-  line-height: 1.16;
-  text-align: left;
-  overflow-wrap: break-word;
 }
 
-.cover[data-size="m"] .title {
-  font-size: 10.5cqw;
-}
-
-.cover[data-size="s"] .title {
-  font-size: 8.5cqw;
+.title > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 .author {
   position: absolute;
-  inset: 57cqw 9cqw auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 7cqw;
-  text-align: left;
+  font-family: var(--font-ui);
+  font-size: 6.2cqw;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0.04em;
+}
+
+/* 色带：上下两条色带夹一块纸面，书名在纸面正中 */
+.paper {
+  position: absolute;
+  inset: 24% 0;
+  background: var(--cover-ink);
+}
+
+.paper::before,
+.paper::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1.6cqw;
+  background: var(--cover-acc);
+}
+
+.paper::before {
+  top: 3cqw;
+}
+
+.paper::after {
+  bottom: 3cqw;
+}
+
+.mark {
+  position: absolute;
+  left: 50%;
+  bottom: 9%;
+  width: 9cqw;
+  height: 9cqw;
+  margin-left: -4.5cqw;
+  border: 1.4cqw solid var(--cover-acc);
+  border-radius: 50%;
+}
+
+[data-layout="band"] .title {
+  inset: 30% 9cqw auto;
+  height: 33%;
+  justify-content: center;
+  text-align: center;
+  color: var(--cover-bg);
+}
+
+[data-layout="band"] .author {
+  inset: 64% 9cqw auto;
+  text-align: center;
+  color: var(--cover-bg);
+  opacity: 0.8;
+}
+
+/* 题签：布面封皮，左上角贴一条书签纸 */
+[data-layout="slip"] {
+  background-image:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--cover-ink) 6%, transparent) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--cover-bg) 80%, var(--cover-ink)) 0 1px, transparent 1px 3px);
+}
+
+.label {
+  position: absolute;
+  inset: 11cqw 11cqw auto;
+  height: 40%;
+  background: var(--cover-ink);
+  box-shadow:
+    0 0 0 0.8cqw var(--cover-ink),
+    inset 0 0 0 0.6cqw var(--cover-acc);
+}
+
+[data-layout="slip"] .title {
+  inset: 16cqw 17cqw auto;
+  height: calc(40% - 10cqw);
+  justify-content: center;
+  text-align: center;
+  font-style: italic;
+  font-weight: 500;
+  line-height: 1.1;
+  color: var(--cover-bg);
+}
+
+[data-layout="slip"] .author {
+  inset: auto 9cqw 7cqw 40cqw;
+  text-align: right;
   opacity: 0.85;
 }
 
-/* 很小的时候字看不清，只留图形 */
+/* 中文书名：竖排楷体，像线装书 */
+[data-layout="slip"][data-zh] .label {
+  inset: 9cqw auto auto 12cqw;
+  width: 22cqw;
+  height: 64%;
+}
+
+[data-layout="slip"][data-zh] .title {
+  inset: 13cqw auto auto 14cqw;
+  width: 18cqw;
+  height: calc(64% - 8cqw);
+  writing-mode: vertical-rl;
+  font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+[data-layout="slip"][data-zh] .title > span {
+  max-width: none;
+  max-height: 100%;
+}
+
+[data-layout="slip"][data-zh] .author {
+  inset: auto 9cqw 8cqw auto;
+  height: 40%;
+  writing-mode: vertical-rl;
+  text-align: end;
+  font-family: "STKaiti", "KaiTi", "Kaiti SC", serif;
+  font-size: 7cqw;
+  letter-spacing: 0.15em;
+}
+
+/* 大字：书名就是封面 */
+[data-layout="type"] .title {
+  inset: 9cqw 9cqw auto;
+  height: 72%;
+  align-items: flex-start;
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.01em;
+}
+
+[data-layout="type"][data-zh] .title {
+  line-height: 1.12;
+  letter-spacing: 0.02em;
+}
+
+.rule {
+  position: absolute;
+  left: 9cqw;
+  bottom: 17%;
+  width: 14cqw;
+  height: 1.4cqw;
+  background: var(--cover-acc);
+}
+
+[data-layout="type"] .author {
+  inset: auto 9cqw 8cqw;
+}
+
+/* 词纹：底纹是这本书自己的难词，书名压在一条色带上 */
+.words {
+  position: absolute;
+  inset: -2cqw -4cqw;
+  overflow: hidden;
+  font-size: 5.4cqw;
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: 0.06em;
+  word-spacing: 0.4em;
+  text-align: justify;
+  text-transform: uppercase;
+  opacity: 0.2;
+}
+
+.strip {
+  position: absolute;
+  inset: auto 0 14%;
+  height: 34%;
+  background: var(--cover-ink);
+}
+
+[data-layout="words"] .title {
+  inset: auto 9cqw 25%;
+  height: 21%;
+  font-weight: 700;
+  line-height: 1.04;
+  color: var(--cover-bg);
+}
+
+[data-layout="words"] .author {
+  inset: auto 9cqw calc(14% + 3.5cqw);
+  color: var(--cover-bg);
+  opacity: 0.75;
+}
+
+/* 插图：书里的插画印成这套颜色——两色里亮的当纸、暗的当线，任何配色、墨水屏都看得见 */
+.pic {
+  position: absolute;
+  inset: 8cqw 8cqw auto;
+  height: 63%;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--cover-bg);
+}
+
+/* 先铺成两色里亮的那个 */
+.pic::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--cover-ink);
+  mix-blend-mode: lighten;
+}
+
+.cover .pic img {
+  position: relative;
+  object-position: 50% 20%;
+  filter: grayscale(1) contrast(1.15);
+  mix-blend-mode: multiply;
+}
+
+/* 再把黑线提成两色里暗的那个 */
+.lines {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  background: var(--cover-bg);
+  mix-blend-mode: lighten;
+}
+
+.lines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--cover-ink);
+  mix-blend-mode: darken;
+}
+
+[data-layout="picture"] .title {
+  inset: auto 8cqw 13%;
+  height: 13%;
+  align-items: flex-end;
+  font-weight: 700;
+  line-height: 1.02;
+}
+
+[data-layout="picture"] .author {
+  inset: auto 8cqw 6cqw;
+  opacity: 0.75;
+}
+
+/* 很小的时候字看不清，只留颜色和图形 */
 @container (max-width: 72px) {
   .title,
-  .author {
+  .author,
+  .words {
     display: none;
   }
 }

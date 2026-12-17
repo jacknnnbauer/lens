@@ -11,21 +11,17 @@
   min-height: 40px;
 }
 
-.bar[data-over] {
-  background: var(--sheet, var(--bg));
-}
-
-/* 翻页时栏浮在页面上、不占地方，正文能多排几行；露出来时才铺底色 */
-.bar:not([data-over]) {
+/* 栏浮在正文上、不占地方，正文能多排几行；露出来时才铺底色 */
+.bar {
   margin-bottom: -40px;
 }
 
-.bar:not([data-over])[data-shown] {
+.bar[data-shown] {
   background: var(--sheet, var(--bg));
 }
 
-/* 收着的时候透明地盖在第一行字上：不接鼠标，点得到下面的词 */
-.bar:not([data-over]):not([data-shown]) {
+/* 收着的时候透明地盖在正文上：不接鼠标，点得到下面的词 */
+.bar:not([data-shown]) {
   pointer-events: none;
 }
 

@@ -30,6 +30,8 @@ pub fn is_extra(title: &str) -> bool {
         "notes", "explanatory notes", "endnotes", "further reading", "suggested further", "suggestions for further", "select bibliography", "bibliography",
         "list of textual", "textual", "glossary", "index", "acknowledg", "afterword", "appendix", "map", "list of illustrations", "colophon", "newsletter",
         "illustrations", "filmography", "how to navigate", "reading group", "discussion questions", "credits",
+        // 古登堡版书末的许可证
+        "the full project gutenberg", "project gutenberg",
     ];
     let t = title.trim().to_lowercase();
     HEADS.iter().any(|h| t.starts_with(h))
@@ -338,6 +340,9 @@ mod tests {
         assert_eq!(default_range(&[(0, "I. Night"), (1, "II. Day"), (2, "Reviews")]), Some((0, 1)));
         assert_eq!(default_range(&[(0, "Prologue"), (1, "12"), (2, "Interview")]), Some((0, 1)));
         assert_eq!(default_range(&[(0, "Cover")]), None);
+        // 古登堡版书末的许可证不算正文
+        let gatsby = [(0, "The Great Gatsby by F. Scott Fitzgerald"), (1, "VI"), (2, "THE FULL PROJECT GUTENBERG\u{2122} LICENSE")];
+        assert_eq!(default_range(&gatsby), Some((0, 1)));
         assert!(!is_numbered("Ivanhoe"), "单独一个像罗马数字的词不算");
     }
 

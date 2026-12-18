@@ -85,6 +85,7 @@ async fn ctx(state: &AppState, id: i64) -> Result<Ctx> {
     let cfg = state.settings.get()?.ai;
     let model = cfg.active_model();
     let dir = state.root.join("digests").join(format!("{hash}-{}-v{}", safe(&model), digest::VERSION));
+    digest::keep_steps_for_layout(&dir, &digest::layout_of(&units)).map_err(|e| Error::Other(e.to_string()))?;
     Ok(Ctx {
         title: article.meta.title,
         author: article.meta.author,

@@ -4,7 +4,7 @@
 
 *A local-first, keyboard-first dictionary app for Windows. Look up words across your own MDict / StarDict dictionaries, capture words with their sentences from any app, read English books with new words marked, and send them to Anki.*
 
-**官网**：<https://jacknnnbauer.github.io/lens/> · **下载**：[最新版本](https://github.com/jacknnnbauer/lens/releases/latest) · [Microsoft Store](https://apps.microsoft.com/detail/9NR287LFPMPP) · **样例**：[《白鲸》精读本 PDF](docs/samples/moby-dick-digest.pdf)
+**官网**：<https://jacknnnbauer.github.io/lens/> · **下载**：[最新版本](https://github.com/jacknnnbauer/lens/releases/latest) · [Microsoft Store](https://apps.microsoft.com/detail/9NR287LFPMPP) · **样例**（精读本 PDF）：[《白鲸》Moby-Dick](docs/samples/白鲸-Moby-Dick-精读本.pdf) · [《简·爱》Jane Eyre](docs/samples/简爱-Jane-Eyre-精读本.pdf) · [《了不起的盖茨比》The Great Gatsby](docs/samples/了不起的盖茨比-The-Great-Gatsby-精读本.pdf)
 
 > Lens 不附带任何词典。词典内容的版权归各词典所有，请使用你自己合法获得的词典文件。下面截图里的词典内容同样归各词典所有。
 
@@ -60,7 +60,7 @@
   - 人物卡、逐章复述、名场面原文与译文、对话准备、三十道自测题。
 - 引用的原文都在原书里逐字核对过；公版书给整段原文，仍有版权的书只引短段。生成前先显示估计花费，每一步存档，可以中断后接着做。
 - Calibre 转换的 epub 会按书里的章号重新分章，OCR 错成「1O」的章号也能认出。
-- 看看实际效果：[《白鲸》精读本样例 PDF](docs/samples/moby-dick-digest.pdf)。
+- 看看实际效果（精读本样例 PDF）：[《白鲸》Moby-Dick](docs/samples/白鲸-Moby-Dick-精读本.pdf)、[《简·爱》Jane Eyre](docs/samples/简爱-Jane-Eyre-精读本.pdf)、[《了不起的盖茨比》The Great Gatsby](docs/samples/了不起的盖茨比-The-Great-Gatsby-精读本.pdf)。
 
 **生词本、复习与导出**
 

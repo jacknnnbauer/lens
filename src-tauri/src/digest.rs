@@ -75,6 +75,9 @@ pub fn chapter_marker(line: &str) -> Option<u32> {
     None
 }
 
+/// 两个章号之间不到这么多词：是目录里的一行，不是一章
+const CONTENTS_GAP_WORDS: usize = 50;
+
 fn words_of(s: &str) -> usize {
     s.split_whitespace().count()
 }
@@ -93,16 +96,34 @@ fn is_front_page(text: &str) -> bool {
 pub fn build_units(files: &[(String, String)]) -> Vec<(String, String)> {
     let mut accepted: Vec<(usize, usize, u32)> = Vec::new(); // (文件, 行, 章号)
     let mut last: Option<u32> = None;
+    // 已认的各章里最长的一章有多少词、上一个章号之后又有多少词：都很短说明认到的是正文前的目录（I、II、III 各占一行），
+    // 这时再遇到第一章就从头认起
+    let mut longest = 0;
+    let mut since = 0;
     for (fi, (_, text)) in files.iter().enumerate() {
         for (li, line) in text.lines().enumerate() {
-            let Some(n) = chapter_marker(line) else { continue };
+            let Some(n) = chapter_marker(line) else {
+                since += words_of(line);
+                continue;
+            };
             let ok = match last {
                 None => n <= 3,
                 Some(l) => n > l && n <= l + 3,
             };
-            if ok {
+            let restart = !ok && n <= 3 && accepted.len() >= 3 && longest.max(since) < CONTENTS_GAP_WORDS;
+            if restart {
+                accepted.clear();
+                longest = 0;
+            }
+            if ok || restart {
+                if !accepted.is_empty() {
+                    longest = longest.max(since);
+                }
                 accepted.push((fi, li, n));
                 last = Some(n);
+                since = 0;
+            } else {
+                since += words_of(line);
             }
         }
     }
@@ -143,6 +164,30 @@ pub fn build_units(files: &[(String, String)]) -> Vec<(String, String)> {
         out.push(c);
     }
     out
+}
+
+/// 切出来的章的样子（章数、每章词数），存档的各步只对同样切法的章有效
+pub fn layout_of(units: &[(String, String)]) -> String {
+    let words: Vec<String> = units.iter().map(|(_, t)| words_of(t).to_string()).collect();
+    format!("{} {}", units.len(), words.join(","))
+}
+
+/// 存档目录里记下章的切法；和这次切的不一样（比如改进了切章）就清掉以前存的各步，免得把切错的章的结果接着用。
+/// 以前没记切法的存档照用，补记一份
+pub fn keep_steps_for_layout(dir: &std::path::Path, layout: &str) -> std::io::Result<()> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let file = dir.join("layout.txt");
+    match std::fs::read_to_string(&file) {
+        Ok(old) if old == layout => return Ok(()),
+        Ok(_) => {
+            std::fs::remove_dir_all(dir)?;
+            std::fs::create_dir_all(dir)?;
+        }
+        Err(_) => {}
+    }
+    std::fs::write(file, layout)
 }
 
 // —— 章的编号 ——
@@ -1549,6 +1594,43 @@ and nothing particular to interest me on shore, I thought I would sail about a l
         // 一个文件一章的书原样用
         let moby = vec![("CHAPTER 1 Loomings".to_string(), "CHAPTER 1\nLoomings\nCall me Ishmael.".to_string()), ("CHAPTER 2 The Carpet-Bag".to_string(), "CHAPTER 2\nThe Carpet-Bag\nI stuffed.".to_string()), ("CHAPTER 3".to_string(), "CHAPTER 3\nx".to_string())];
         assert_eq!(build_units(&moby).iter().map(|u| u.0.as_str()).collect::<Vec<_>>(), ["CHAPTER 1 Loomings", "CHAPTER 2 The Carpet-Bag", "CHAPTER 3"]);
+    }
+
+    #[test]
+    fn a_contents_list_of_bare_numerals_is_not_taken_for_the_chapters() {
+        // 古登堡版《了不起的盖茨比》：正文前有一份目录，I–IX 各占一行，下面才是真正的各章
+        let body = |s: &str| format!("{s} ").repeat(200);
+        let toc = "Contents\nI\nII\nIII\nIV\nV\nVI\nVII\nVIII\nIX\n";
+        let first = format!("The Great Gatsby\n{toc}I\n{}\nII\n{}\nIII\n{}\nIV\n{}\nV\n{}", body("one"), body("two"), body("three"), body("four"), body("five"));
+        let second = format!("VI\n{}\nVII\n{}\nVIII\n{}\nIX\n{}", body("six"), body("seven"), body("eight"), body("nine"));
+        let files = vec![("The Great Gatsby".to_string(), first), ("VI".to_string(), second)];
+        let units = build_units(&files);
+        let titles: Vec<&str> = units.iter().map(|u| u.0.as_str()).collect();
+        assert_eq!(titles, ["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4", "Chapter 5", "Chapter 6", "Chapter 7", "Chapter 8", "Chapter 9"]);
+        assert!(units[0].1.contains("one") && !units[0].1.contains("two"), "第一章是正文的第一章，不是目录里的一行");
+        assert!(units[8].1.contains("nine") && !units[8].1.contains("one"));
+    }
+
+    #[test]
+    fn saved_steps_are_dropped_when_the_chapters_are_cut_differently() -> std::io::Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path().join("book-model-v7");
+        let units = |n: usize| (1..=n).map(|i| (format!("Chapter {i}"), "word ".repeat(i * 10))).collect::<Vec<_>>();
+        // 还没做过：不建目录
+        keep_steps_for_layout(&dir, &layout_of(&units(9)))?;
+        assert!(!dir.exists());
+        // 以前做的（没记布局）：照用，补记布局
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join("read-0.json"), "{}")?;
+        keep_steps_for_layout(&dir, &layout_of(&units(9)))?;
+        assert!(dir.join("read-0.json").exists());
+        // 布局没变：照用
+        keep_steps_for_layout(&dir, &layout_of(&units(9)))?;
+        assert!(dir.join("read-0.json").exists());
+        // 章切得不一样了：旧的各步作废
+        keep_steps_for_layout(&dir, &layout_of(&units(3)))?;
+        assert!(!dir.join("read-0.json").exists());
+        Ok(())
     }
 
     #[test]

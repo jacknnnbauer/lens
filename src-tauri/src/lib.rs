@@ -480,6 +480,8 @@ pub fn run() {
             commands::weekly::weekly_report,
             commands::weekly::weekly_save_png,
             commands::annotations::annotation_list,
+            commands::annotations::annotation_all,
+            commands::annotations::annotation_save_markdown,
             commands::annotations::annotation_add,
             commands::annotations::annotation_set_color,
             commands::annotations::annotation_set_note,

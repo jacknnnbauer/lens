@@ -54,6 +54,9 @@ function CardDictSelect() {
     </label>
   );
 }
+import { ExcerptsView } from "./ExcerptsView";
+import { exportExcerptsMarkdown, exportExcerptsPdf } from "./excerptsExport";
+import type { Excerpt } from "../../ipc/annotations";
 import styles from "./WordbookPage.module.css";
 import { tr } from "../../i18n";
 
@@ -282,7 +285,10 @@ export function WordbookPage({ onLookup, active }: Props) {
   const [stats, setStats] = useState<WordbookStats | null>(null);
   const [query, setQuery] = useState<WordQuery>({ sort: "added" });
   const [search, setSearch] = useState("");
-  const [view, setView] = useState<"list" | "cards">("list");
+  const [view, setView] = useState<"list" | "cards" | "excerpts">("list");
+  // 摘录分页：自己的搜索词，和当前筛选出来的条目（导出用）
+  const [exSearch, setExSearch] = useState("");
+  const [exShown, setExShown] = useState<Excerpt[]>([]);
   const [open, setOpen] = useState<number | null>(null);
   const [showFrequent, setShowFrequent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -304,10 +310,10 @@ export function WordbookPage({ onLookup, active }: Props) {
   }, [query, search]);
 
   useEffect(() => {
-    if (!active || reviewing) return;
+    if (!active || reviewing || view === "excerpts") return;
     const t = setTimeout(() => void reload(), search ? SEARCH_DEBOUNCE_MS : 0);
     return () => clearTimeout(t);
-  }, [active, reload, search, reviewing]);
+  }, [active, reload, search, reviewing, view]);
 
   const setFamiliarity = async (w: Word, v: number) => {
     setWords((prev) => prev.map((x) => (x.id === w.id ? { ...x, familiarity: v } : x)));
@@ -345,7 +351,25 @@ export function WordbookPage({ onLookup, active }: Props) {
           <button type="button" aria-pressed={view === "cards"} onClick={() => setView("cards")}>
             {tr("语境卡")}
           </button>
+          <button type="button" aria-pressed={view === "excerpts"} onClick={() => setView("excerpts")}>
+            {tr("摘录")}
+          </button>
         </div>
+        {view === "excerpts" ? (
+          <>
+            <label className={styles.search}>
+              <span className="sr-only">{tr("搜索摘录")}</span>
+              <input type="search" placeholder={tr("搜索原文、批注或书名")} value={exSearch} onChange={(e) => setExSearch(e.target.value)} spellCheck={false} />
+            </label>
+            <button type="button" className={styles.ghost} disabled={exShown.length === 0} title={tr("按当前筛选导出，可放进 Obsidian 等笔记软件")} onClick={() => void exportExcerptsMarkdown(exShown)}>
+              {tr("导出 Markdown…")}
+            </button>
+            <button type="button" className={styles.ghost} disabled={exShown.length === 0} title={tr("按当前筛选导出，读书笔记排版")} onClick={() => void exportExcerptsPdf(exShown)}>
+              {tr("导出 PDF…")}
+            </button>
+          </>
+        ) : (
+          <>
         <label className={styles.search}>
           <span className="sr-only">{tr("搜索生词")}</span>
           <input type="search" placeholder={tr("搜索词或释义")} value={search} onChange={(e) => setSearch(e.target.value)} spellCheck={false} />
@@ -359,7 +383,13 @@ export function WordbookPage({ onLookup, active }: Props) {
         <button type="button" className={styles.reviewBtn} disabled={toReview === 0} onClick={() => setReviewing(true)}>
           {tr("开始复习 · {n}", { n: toReview })}
         </button>
+          </>
+        )}
       </header>
+      {view === "excerpts" ? (
+        <ExcerptsView active={active} search={exSearch} onItems={setExShown} />
+      ) : (
+        <>
       <GrowthCard active={active} />
 
       {stats && (
@@ -505,6 +535,8 @@ export function WordbookPage({ onLookup, active }: Props) {
             );
           })}
         </ul>
+      )}
+        </>
       )}
       <AnkiExportDialog open={exportOpen} onClose={() => setExportOpen(false)} query={{ status: query.status, tag: query.tag, search }} />
     </div>

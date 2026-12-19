@@ -80,6 +80,33 @@ pub fn list(conn: &Connection, article_id: i64) -> Result<Vec<Annotation>> {
     Ok(rows)
 }
 
+/// 生词本 › 摘录：一条批注，带上它所在的书（文章）和章节名
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Excerpt {
+    #[serde(flatten)]
+    pub annotation: Annotation,
+    pub title: String,
+    pub author: Option<String>,
+    /// 电子书的章节名；普通文章为 None
+    pub chapter_title: Option<String>,
+}
+
+/// 所有书的批注：最近打开的书在前，书里按章节、时间排
+pub fn list_all(conn: &Connection) -> Result<Vec<Excerpt>> {
+    let cols = COLS.split(", ").map(|c| format!("n.{c}")).collect::<Vec<_>>().join(", ");
+    let mut st = conn.prepare(&format!(
+        "SELECT {cols}, a.title, a.author, ch.title FROM annotation n
+         JOIN article a ON a.id = n.article_id
+         LEFT JOIN article_chapter ch ON ch.article_id = n.article_id AND ch.idx = n.chapter
+         ORDER BY COALESCE(a.opened_at, a.updated_at) DESC, a.id, n.chapter, n.created_at, n.id"
+    ))?;
+    let rows = st
+        .query_map([], |r| Ok(Excerpt { annotation: row(r)?, title: r.get(10)?, author: r.get(11)?, chapter_title: r.get(12)? }))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 pub fn add(conn: &Connection, a: &NewAnnotation) -> Result<Annotation> {
     check_color(&a.color)?;
     let now = now_ms();
@@ -139,6 +166,26 @@ mod tests {
             assert_eq!(delete(c, b.id)?.map(|x| x.quote), Some("second".into()));
             assert_eq!(delete(c, b.id)?, None);
             assert_eq!(list(c, id)?.len(), 1);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn list_all_carries_book_and_chapter_titles_recent_book_first() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let old = article(c)?;
+            let book = article(c)?;
+            c.execute("UPDATE article SET title = 'Gatsby', author = 'Fitzgerald', opened_at = 50 WHERE id = ?1", params![book])?;
+            c.execute("UPDATE article SET opened_at = 10 WHERE id = ?1", params![old])?;
+            c.execute("INSERT INTO article_chapter (article_id, idx, href, title, words) VALUES (?1, 2, 'c.html', 'Chapter III', 9)", params![book])?;
+            add(c, &new(old, 0, "plain"))?;
+            add(c, &new(book, 2, "party"))?;
+            add(c, &new(book, 1, "untitled"))?;
+            let all = list_all(c)?;
+            let got: Vec<_> = all.iter().map(|e| (e.annotation.quote.as_str(), e.title.as_str(), e.chapter_title.as_deref())).collect();
+            assert_eq!(got, [("untitled", "Gatsby", None), ("party", "Gatsby", Some("Chapter III")), ("plain", "t", None)]);
+            assert_eq!(all[0].author.as_deref(), Some("Fitzgerald"));
             Ok(())
         })
     }

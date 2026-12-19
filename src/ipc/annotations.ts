@@ -36,3 +36,14 @@ export const addAnnotation = (input: NewAnnotation) => invoke<Annotation>("annot
 export const setAnnotationColor = (id: number, color: AnnotationColor) => invoke<Annotation>("annotation_set_color", { id, color });
 export const setAnnotationNote = (id: number, note: string | null) => invoke<Annotation>("annotation_set_note", { id, note });
 export const deleteAnnotation = (id: number) => invoke<Annotation | null>("annotation_delete", { id });
+
+/** 生词本 › 摘录：一条批注，带上书名、作者、章节名 */
+export interface Excerpt extends Annotation {
+  title: string;
+  author: string | null;
+  /** 电子书的章节名；普通文章为 null */
+  chapterTitle: string | null;
+}
+
+export const listAllAnnotations = () => invoke<Excerpt[]>("annotation_all");
+export const saveExcerptsMarkdown = (path: string, text: string) => invoke<void>("annotation_save_markdown", { path, text });

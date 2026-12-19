@@ -1,10 +1,12 @@
 // 词汇网络：一个词在中间，派生词、同根词、易混词、近义词四组向外炸开；点任何一个词就查它。
-// 数据全在本地算（Rust word_family）：词典词头前缀检索 + 词典正文核对 + 内置 WordNet / COCA。
+// 默认在本地算（Rust word_family）：词典词头前缀检索 + 词典正文核对 + 内置 WordNet / COCA。
+// 填了 AI Key 时点标题用在线 AI 整理一份（带中文释义、词根含义、易混词区别），存起来以后直接显示。
 // 设置 › 布局里可以换成表格视图：每个词一行，带词性（WordNet）和中文释义（本地双解词典）。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useAiReady } from "../ai/useAiReady";
 import { tr } from "../i18n";
-import { wordFamily, wordGlosses, type WordFamily as Family, type WordGloss } from "../ipc/lookup";
+import { wordFamily, wordFamilyAi, wordFamilyAiCached, wordGlosses, type WordFamily as Family, type WordGloss } from "../ipc/lookup";
 import { useSettings } from "../stores/settings";
 import styles from "./WordFamily.module.css";
 
@@ -41,6 +43,28 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
   const [width, setWidth] = useState(720);
   const view = useSettings((s) => s.settings?.layout.wordFamilyView ?? "graph");
   const [glosses, setGlosses] = useState<Map<string, WordGloss>>(new Map());
+  const aiReady = useAiReady();
+  const [busy, setBusy] = useState(false);
+  /** AI 版每个词的中文释义、易混词区别 */
+  const notes = useMemo(() => new Map((data?.notes ?? []).map((n) => [n.word, n])), [data]);
+
+  /** 用 AI 整理一份：换掉本地算的结果，重新「炸开」 */
+  const generate = () => {
+    setBusy(true);
+    setError(null);
+    wordFamilyAi(word).then(
+      (f) => {
+        setBusy(false);
+        setBurst(false);
+        setData(f);
+        requestAnimationFrame(() => requestAnimationFrame(() => setBurst(true)));
+      },
+      (e) => {
+        setBusy(false);
+        setError(String(e));
+      },
+    );
+  };
 
   // 表格视图：一次取齐所有词（含中心词）的词性和中文释义
   useEffect(() => {
@@ -61,7 +85,12 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
     setData(null);
     setError(null);
     setBurst(false);
-    wordFamily(word).then(
+    setBusy(false);
+    // 以前用 AI 整理过就直接显示那份（不花钱），否则本地算
+    wordFamilyAiCached(word)
+      .catch(() => null)
+      .then((cached) => cached ?? wordFamily(word))
+      .then(
       (f) => {
         if (!alive) return;
         setData(f);
@@ -160,22 +189,43 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
   return (
     <section className={styles.card} aria-label={tr("词汇网络")} data-ui="card">
       <header className={styles.head}>
-        <button type="button" className={styles.title} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <button
+          type="button"
+          className={styles.title}
+          aria-expanded={open}
+          disabled={busy}
+          onClick={() => {
+            // 填了 Key、还没用 AI 整理过：点标题就整理（不另摆按钮）；整理过再点是收起、展开
+            if (open && aiReady && data && !data.ai) generate();
+            else setOpen((o) => !o);
+          }}
+        >
           {tr("词汇网络")}
-          {data && <small>{tr("{n} 个相关词", { n: total })}</small>}
+          {busy ? (
+            <small>{tr("AI 整理中…")}</small>
+          ) : open && aiReady && data && !data.ai ? (
+            <small>{tr("点一下用 AI 整理")}</small>
+          ) : (
+            data && <small>{tr("{n} 个相关词", { n: total })}</small>
+          )}
         </button>
-        {data?.root && open && <span className={styles.root}>{tr("词根 {root}", { root: data.root })}</span>}
+        {data?.root && open && (
+          <span className={styles.root}>
+            {tr("词根 {root}", { root: data.root })}
+            {data.rootMeaning && ` · ${data.rootMeaning}`}
+          </span>
+        )}
       </header>
 
       {open && (
         <>
           {view === "table" && data && total > 0 && (
-            <FamilyTable data={data} groups={groups} glosses={glosses} onLookup={onLookup} />
+            <FamilyTable data={data} groups={groups} glosses={glosses} notes={notes} onLookup={onLookup} />
           )}
           <div ref={box} className={styles.canvas} data-ui="canvas" hidden={view === "table" && !!data && total > 0}>
             {error && <p className={styles.note}>{error}</p>}
             {!data && !error && <p className={styles.note}>{tr("整理中…")}</p>}
-            {data && total === 0 && <p className={styles.note}>{tr("本地词典里没找到相关的词")}</p>}
+            {data && total === 0 && <p className={styles.note}>{tr(aiReady && !data.ai ? "本地词典里没找到相关的词，点标题用 AI 整理" : "本地词典里没找到相关的词")}</p>}
             {data && total > 0 && view === "graph" && (
               <svg width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`} role="group" aria-label={tr("「{word}」的相关词", { word: data.word })}>
                 {nodes.map((n) => (
@@ -206,6 +256,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                       <a
                         href={`#${n.word}`}
                         aria-label={tr("查「{word}」", { word: n.word })}
+                        title={[notes.get(n.word)?.gloss, notes.get(n.word)?.note].filter(Boolean).join(" — ") || undefined}
                         onClick={(e) => {
                           e.preventDefault();
                           onLookup(n.word);
@@ -267,11 +318,13 @@ function FamilyTable({
   data,
   groups,
   glosses,
+  notes,
   onLookup,
 }: {
   data: Family;
   groups: Family["groups"];
   glosses: Map<string, WordGloss>;
+  notes: Map<string, Family["notes"][number]>;
   onLookup: (w: string) => void;
 }) {
   const head = glosses.get(data.word);
@@ -313,11 +366,16 @@ function FamilyTable({
               <tbody>
                 {g.words.map((w) => {
                   const info = glosses.get(w);
+                  const ai = notes.get(w);
                   return (
                     <tr key={w}>
                       <td>{link(w)}</td>
                       <td className={styles.pos}>{info?.pos ?? "—"}</td>
-                      <td>{info ? (info.gloss ?? <span className={styles.none} title={tr("（本地词典里没有中文释义）")}>—</span>) : "…"}</td>
+                      <td>
+                        {ai?.gloss ||
+                          (info ? (info.gloss ?? <span className={styles.none} title={tr("（本地词典里没有中文释义）")}>—</span>) : "…")}
+                        {ai?.note && <small className={styles.diff}>{ai.note}</small>}
+                      </td>
                     </tr>
                   );
                 })}

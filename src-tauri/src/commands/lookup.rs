@@ -202,6 +202,57 @@ pub async fn word_family(state: State<'_, AppState>, query: String) -> Result<cr
     .map_err(|e| crate::error::Error::Other(e.to_string()))
 }
 
+/// 词汇网络 AI 版：只查缓存（打开词卡时用，不联网、不花钱）
+#[tauri::command]
+pub async fn word_family_ai_cached(state: State<'_, AppState>, query: String) -> Result<Option<crate::word_family::WordFamily>> {
+    let word = crate::lemma::base_form(&state, &query).to_lowercase();
+    let model = state.settings.get()?.ai.active_model();
+    Ok(state.db.with_conn(|c| crate::family_ai::cached(c, &word, &model))?.map(|s| s.into_family(&word)))
+}
+
+/// 词汇网络 AI 版：点标题才调用；先查缓存（force 时跳过）。AI 给的词只留本地词典、COCA、WordNet 里查得到的
+#[tauri::command]
+pub async fn word_family_ai(state: State<'_, AppState>, query: String, force: bool) -> Result<crate::word_family::WordFamily> {
+    use crate::family_ai;
+    let word = crate::lemma::base_form(&state, &query).to_lowercase();
+    let model = state.settings.get()?.ai.active_model();
+    if !force {
+        if let Some(s) = state.db.with_conn(|c| family_ai::cached(c, &word, &model))? {
+            return Ok(s.into_family(&word));
+        }
+    }
+    let conn = crate::ai::conn(&state)?;
+    let (text, _) = crate::ai::complete_json(
+        &state.db,
+        &conn,
+        &word,
+        family_ai::SYSTEM,
+        &family_ai::prompt(&word),
+        family_ai::JSON_FORMAT,
+        4000,
+        std::time::Duration::from_secs(60),
+    )
+    .await?;
+    let dicts = locals(profile_sources(&state)?);
+    let coca = state.coca();
+    let wordnet = state.wordnet();
+    let w = word.clone();
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        let lemmas: std::collections::HashSet<String> = coca.as_ref().map(|c| c.lemmas()).unwrap_or_default().into_iter().collect();
+        let known = |x: &str| {
+            lemmas.contains(x)
+                || wordnet.as_ref().is_some_and(|wn| wn.has(x))
+                || query::prefix_suggestions(&dicts, x, 1).first().is_some_and(|h| h.eq_ignore_ascii_case(x))
+        };
+        family_ai::parse(&w, &text, &known)
+    })
+    .await
+    .map_err(|e| crate::error::Error::Other(e.to_string()))??;
+    let now = crate::db::now_ms();
+    state.db.with_conn(|c| family_ai::store(c, &word, &model, &saved, now))?;
+    Ok(saved.into_family(&word))
+}
+
 /// 词汇网络表格视图：每个词的词性（内置 WordNet）和第一段中文释义（当前配置组里的本地双解词典）。
 #[tauri::command]
 pub async fn word_glosses(state: State<'_, AppState>, words: Vec<String>) -> Result<Vec<crate::gloss::WordGloss>> {

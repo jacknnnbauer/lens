@@ -49,6 +49,7 @@ mod update;
 mod store;
 mod vocab;
 mod vocab_test;
+mod family_ai;
 mod word_family;
 mod window_state;
 mod wordnet;
@@ -442,6 +443,8 @@ pub fn run() {
             commands::lookup::first_entry,
             commands::lookup::context_sense,
             commands::lookup::word_family,
+            commands::lookup::word_family_ai_cached,
+            commands::lookup::word_family_ai,
             commands::lookup::word_glosses,
             commands::lookup::sense_glosses,
             commands::fulltext::fulltext_status,

@@ -29,8 +29,9 @@ export const BackIcon = ({ size = 16 }) => (
 
 export const LibraryIcon = ({ size = 18 }) => (
   <svg {...base(size)}>
-    <path d="M4 5.5A1.5 1.5 0 015.5 4H10v16H5.5A1.5 1.5 0 014 18.5z" />
-    <path d="M14 4h4.5A1.5 1.5 0 0120 5.5v13a1.5 1.5 0 01-1.5 1.5H14z" />
+    {/* 上下两块：词库是上下翻动的 */}
+    <path d="M4 10V5.5A1.5 1.5 0 015.5 4h13A1.5 1.5 0 0120 5.5V10z" />
+    <path d="M4 14h16v4.5a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5z" />
   </svg>
 );
 

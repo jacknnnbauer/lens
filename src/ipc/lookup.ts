@@ -129,6 +129,12 @@ export interface WordFamily {
   root: string | null;
   /** kind：derived 派生词 | root 同根词 | confusable 易混词 | synonym 近义词 */
   groups: Array<{ kind: string; words: string[] }>;
+  /** 词根的中文含义（只有 AI 版有） */
+  rootMeaning: string | null;
+  /** 相关词的中文释义；易混词另有一句怎么区分（只有 AI 版有） */
+  notes: Array<{ word: string; gloss: string; note: string }>;
+  /** 在线 AI 生成的 */
+  ai: boolean;
 }
 
 /** 词汇网络（离线）：派生词、同根词、易混词、近义词 */
@@ -161,4 +167,14 @@ export function wordGlosses(words: string[]): Promise<WordGloss[]> {
 
 export function wordFamily(query: string): Promise<WordFamily> {
   return invoke<WordFamily>("word_family", { query });
+}
+
+/** 词汇网络 AI 版：只查缓存（不联网、不花钱） */
+export function wordFamilyAiCached(query: string): Promise<WordFamily | null> {
+  return invoke<WordFamily | null>("word_family_ai_cached", { query });
+}
+
+/** 词汇网络 AI 版：没缓存才调用 AI（force 时重新生成） */
+export function wordFamilyAi(query: string, force = false): Promise<WordFamily> {
+  return invoke<WordFamily>("word_family_ai", { query, force });
 }

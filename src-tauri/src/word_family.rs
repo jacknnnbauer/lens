@@ -66,6 +66,20 @@ pub struct WordFamily {
     /// 去掉前缀后的词根（找不到前缀时为 None）
     pub root: Option<String>,
     pub groups: Vec<FamilyGroup>,
+    /// 词根的中文含义（只有 AI 版有）
+    pub root_meaning: Option<String>,
+    /// 每个相关词的中文释义；易混词另有一句怎么区分（只有 AI 版有）
+    pub notes: Vec<WordNote>,
+    /// 在线 AI 生成的（否则是本地规则算的）
+    pub ai: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WordNote {
+    pub word: String,
+    pub gloss: String,
+    pub note: String,
 }
 
 const MAX_PER_GROUP: usize = 10;
@@ -323,7 +337,7 @@ pub fn build(
         .filter(|(_, w)| !w.is_empty())
         .map(|(kind, words)| FamilyGroup { kind, words })
         .collect();
-    WordFamily { word, stem, root: root.map(|(_, r)| r), groups }
+    WordFamily { word, stem, root: root.map(|(_, r)| r), groups, root_meaning: None, notes: Vec::new(), ai: false }
 }
 
 #[cfg(test)]

@@ -136,6 +136,28 @@ export function bookDigestStep(id: number, step: number): Promise<void> {
 }
 
 /** 全部做完时的精读本；没做完为 null */
+export function bookDigestSummaries(id: number): Promise<Array<{ title: string; summary: string }>> {
+  return invoke("book_digest_summaries", { id });
+}
+
+/** 前情提要的 AI 要点（设置里开了才能调用） */
+export interface Recap {
+  points: string[];
+  people: Array<{ name: string; note: string }>;
+}
+
+// 同一处正在生成时不再发第二次（界面重新挂载时也只花一次钱）
+const recapping = new Map<string, Promise<Recap>>();
+
+export function bookRecapAi(id: number, chapter: number, pos: number, force = false): Promise<Recap> {
+  const key = `${id}:${chapter}:${Math.floor(Math.min(1, Math.max(0, pos)) * 20)}:${force}`;
+  const running = recapping.get(key);
+  if (running) return running;
+  const p = invoke<Recap>("book_recap_ai", { id, chapter, pos, force }).finally(() => recapping.delete(key));
+  recapping.set(key, p);
+  return p;
+}
+
 export function bookDigest(id: number): Promise<Digest | null> {
   return invoke<Digest | null>("book_digest", { id });
 }

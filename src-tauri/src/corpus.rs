@@ -251,7 +251,7 @@ fn chapters_of(state: &AppState, id: i64) -> Result<Option<Vec<(i64, String)>>> 
     let (hash, info, article) = state.db.with_conn(|c| {
         let hash = crate::db::articles::book_hash(c, id)?;
         let info = if hash.is_some() { crate::db::articles::book_info(c, id)? } else { None };
-        let article = if hash.is_none() { crate::db::articles::open(c, id)? } else { None };
+        let article = if hash.is_none() { crate::db::articles::get(c, id)? } else { None };
         Ok((hash, info, article))
     })?;
     match (hash, info, article) {

@@ -1870,4 +1870,13 @@ export const en: Record<string, string> = {
   "绿": "green",
   "蓝": "blue",
   "粉": "pink",
+  "AI 正在回顾前文…": "AI is recapping what you read…",
+  "{n} 天没读了": "{n} days since you last read",
+  "上次读到 {title}": "You stopped at {title}",
+  "出场人物": "Characters",
+  "前情提要": "Previously",
+  "最近的划线": "Recent highlights",
+  "点一下收起；往下读也会收起": "Click to close; it also closes as you read on",
+  "续读时用 AI 写前情提要": "Recap with AI when resuming a book",
+  "隔 3 天以上再打开一本书时，把读到的地方之前约 3000 词发给 AI，概括成几条要点、列出出场人物；同一处只生成一次。关着时只显示最后读到的原文、最近的划线和精读本里的摘要": "When you reopen a book after 3 days or more, the last ~3,000 words before your place are sent to AI to sum up in a few points with the characters involved; each place is done once. When off, the card shows only your last passage, recent highlights and summaries from the study digest",
 };

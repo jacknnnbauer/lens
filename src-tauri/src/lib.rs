@@ -50,6 +50,7 @@ mod store;
 mod vocab;
 mod vocab_test;
 mod family_ai;
+mod recap_ai;
 mod word_family;
 mod window_state;
 mod wordnet;
@@ -513,6 +514,8 @@ pub fn run() {
             commands::digest::book_digest_plan,
             commands::digest::book_digest_step,
             commands::digest::book_digest,
+            commands::digest::book_digest_summaries,
+            commands::digest::book_recap_ai,
             commands::ai::coca_status,
             commands::ai::coca_import,
             commands::ai::coca_save,

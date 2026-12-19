@@ -303,6 +303,8 @@ pub struct Ai {
     pub clauses: Vec<String>,
     /// 整句翻译：看到句子就翻（否则点了再翻）；翻过的总是直接显示
     pub translate_auto: bool,
+    /// 隔几天再打开一本书时，用 AI 写前情提要（默认关：要花钱）
+    pub recap: bool,
 }
 
 impl Default for Ai {
@@ -317,6 +319,7 @@ impl Default for Ai {
             length: "medium".into(),
             clauses: Vec::new(),
             translate_auto: true,
+            recap: false,
         }
     }
 }

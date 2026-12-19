@@ -40,7 +40,7 @@ static UNITS: std::sync::Mutex<Option<(String, std::sync::Arc<Vec<(String, Strin
 /// 默认范围里的正文（跳过前言、附赠内容），按书里的章号切成章（见 `digest::build_units`），按篇幅分段。
 /// 章的序号是精读本自己的（从 1 起），不是 epub 里的文件序号
 async fn ctx(state: &AppState, id: i64) -> Result<Ctx> {
-    let article = state.db.with_conn(|c| articles::open(c, id))?.ok_or_else(deleted)?;
+    let article = state.db.with_conn(|c| articles::get(c, id))?.ok_or_else(deleted)?;
     let hash = state.db.with_conn(|c| articles::book_hash(c, id))?.ok_or_else(deleted)?;
     let cached = UNITS.lock().ok().and_then(|g| g.as_ref().filter(|(h, _)| *h == hash).map(|(_, u)| u.clone()));
     let units = match cached {
@@ -300,6 +300,81 @@ pub async fn book_digest_step(state: State<'_, AppState>, id: i64, step: usize) 
     std::fs::write(&tmp, output)?;
     std::fs::rename(&tmp, &file)?;
     Ok(())
+}
+
+/// 前情提要用：精读本逐段通读已经做完时，各章的标题和摘要（只读已存的结果，不联网、不花钱）；没做完返回空
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterSummary {
+    pub title: String,
+    pub summary: String,
+}
+
+#[tauri::command]
+pub async fn book_digest_summaries(state: State<'_, AppState>, id: i64) -> Result<Vec<ChapterSummary>> {
+    let c = ctx(&state, id).await?;
+    if c.chunks.is_empty() || !(0..c.chunks.len()).all(|k| step_file(&c, k).exists()) {
+        return Ok(Vec::new());
+    }
+    let (chapters, _, _) = digest::merge(read_notes(&c)?);
+    Ok(chapters.into_iter().filter(|ch| !ch.summary.trim().is_empty()).map(|ch| ChapterSummary { title: ch.title, summary: ch.summary }).collect())
+}
+
+/// 前情提要（在线 AI）：设置里开了才调用。把读到 chapter 章 pos 处之前约 3000 词发给模型，按位置缓存
+#[tauri::command]
+pub async fn book_recap_ai(state: State<'_, AppState>, id: i64, chapter: i64, pos: f64, force: bool) -> Result<crate::recap_ai::Recap> {
+    use crate::recap_ai;
+    let cfg = state.settings.get()?.ai;
+    if !cfg.recap {
+        return Err(Error::Other("recap is off".into()));
+    }
+    let model = cfg.active_model();
+    let bucket = recap_ai::bucket(pos);
+    if !force {
+        if let Some(r) = state.db.with_conn(|c| recap_ai::cached(c, id, chapter, bucket, &model))? {
+            return Ok(r);
+        }
+    }
+    let hash = state.db.with_conn(|c| articles::book_hash(c, id))?.ok_or_else(deleted)?;
+    let info = state.db.with_conn(|c| articles::book_info(c, id))?.ok_or_else(deleted)?;
+    let title: String = state.db.with_conn(|c| Ok(c.query_row("SELECT title FROM article WHERE id = ?1", [id], |r| r.get(0))?))?;
+    let chapter_title = info.chapters.iter().find(|c| c.idx == chapter).map(|c| c.title.clone()).unwrap_or_default();
+    let path = crate::commands::articles::book_file(&state.root, &hash);
+    let text = tauri::async_runtime::spawn_blocking(move || -> Result<String> {
+        // 从这一章往前读，凑够字数就停
+        let mut texts: Vec<(i64, String)> = Vec::new();
+        let mut words = 0;
+        for c in info.chapters.iter().filter(|c| c.idx <= chapter).rev() {
+            let t = crate::epub::text_of_html(&crate::epub::read_chapter(&path, &c.href)?);
+            words += if c.idx == chapter { (t.split_whitespace().count() as f64 * pos) as usize } else { t.split_whitespace().count() };
+            texts.insert(0, (c.idx, t));
+            if words >= recap_ai::MAX_WORDS {
+                break;
+            }
+        }
+        Ok(recap_ai::text_before(&texts, chapter, pos, recap_ai::MAX_WORDS))
+    })
+    .await
+    .map_err(|e| Error::Other(e.to_string()))??;
+    if text.split_whitespace().count() < 60 {
+        return Err(Error::Online(crate::i18n::t("前面读得还太少，没什么可提要的", "Not enough read yet to recap").into()));
+    }
+    let conn = crate::ai::conn(&state)?;
+    let (reply, _) = crate::ai::complete_json(
+        &state.db,
+        &conn,
+        &format!("{title} · {chapter_title}"),
+        recap_ai::SYSTEM,
+        &recap_ai::prompt(&title, &chapter_title, &text),
+        recap_ai::JSON_FORMAT,
+        4000,
+        std::time::Duration::from_secs(90),
+    )
+    .await?;
+    let recap = recap_ai::parse(&reply)?;
+    let now = crate::db::now_ms();
+    state.db.with_conn(|c| recap_ai::store(c, id, chapter, bucket, &model, &recap, now))?;
+    Ok(recap)
 }
 
 /// 全部步骤都做完时拼出精读本；还没做完返回 None

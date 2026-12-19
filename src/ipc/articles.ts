@@ -65,6 +65,8 @@ export interface BookInfo {
 export interface Article extends ArticleMeta {
   /** Markdown 原文 */
   body: string;
+  /** 这次之前上一次打开的时间（前情提要看隔了多久）；第一次打开为 null */
+  previousOpen: number | null;
 }
 
 export function listArticles(): Promise<ArticleMeta[]> {

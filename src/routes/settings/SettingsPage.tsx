@@ -350,6 +350,12 @@ function AiSettings() {
           checked={ai.translateAuto ?? true}
           onChange={(v) => setAi({ translateAuto: v })}
         />
+        <Toggle
+          label={tr("续读时用 AI 写前情提要")}
+          hint={tr("隔 3 天以上再打开一本书时，把读到的地方之前约 3000 词发给 AI，概括成几条要点、列出出场人物；同一处只生成一次。关着时只显示最后读到的原文、最近的划线和精读本里的摘要")}
+          checked={ai.recap ?? false}
+          onChange={(v) => setAi({ recap: v })}
+        />
       </div>
       <ClausePicker value={normalizeClauses(ai.clauses)} onChange={(clauses) => setAi({ clauses })} />
       {message && (

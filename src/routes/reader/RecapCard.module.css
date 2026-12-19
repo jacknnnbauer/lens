@@ -1,0 +1,149 @@
+/* 前情提要：零高度的吸顶容器里浮一张卡片，不推开正文 */
+.host {
+  position: sticky;
+  top: calc(var(--top-inset, 0px) + 56px);
+  z-index: 40;
+  height: 0;
+}
+
+.card {
+  --hl-yellow: #f2c94c;
+  --hl-green: #6fcf97;
+  --hl-blue: #56ccf2;
+  --hl-pink: #f497b6;
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: min(640px, calc(100% - 32px));
+  max-height: 60vh;
+  overflow: auto;
+  padding: 16px 20px 14px;
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--text) 14%, transparent);
+  cursor: pointer;
+  animation: drop 220ms ease-out;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}
+
+:global(html[data-motion="reduce"]) .card {
+  animation: none;
+}
+
+.card header {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.card h2 {
+  margin: 0;
+  font-family: var(--font-gloss);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.card header span,
+.faint,
+.where {
+  color: var(--faint);
+  font-size: 12px;
+}
+
+.where {
+  margin: 0 0 4px;
+}
+
+.last {
+  display: -webkit-box;
+  margin: 0 0 10px;
+  padding-left: 10px;
+  overflow: hidden;
+  border-left: 2px solid var(--accent);
+  color: var(--sub);
+  font-family: var(--font-gloss);
+  font-size: 14px;
+  font-style: italic;
+  line-height: 1.6;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.points {
+  margin: 0 0 8px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--sub);
+  font-size: 12px;
+}
+
+.people strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.digest p {
+  display: -webkit-box;
+  margin: 0 0 6px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.65;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.digest strong {
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.marks {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.marks li {
+  --bar: var(--hl-yellow);
+  margin: 0 0 4px;
+  padding-left: 10px;
+  border-left: 3px solid var(--bar);
+  font-family: var(--font-gloss);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.marks li[data-color="green"] {
+  --bar: var(--hl-green);
+}
+.marks li[data-color="blue"] {
+  --bar: var(--hl-blue);
+}
+.marks li[data-color="pink"] {
+  --bar: var(--hl-pink);
+}

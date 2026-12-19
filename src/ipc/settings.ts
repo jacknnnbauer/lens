@@ -204,6 +204,8 @@ export interface AiPrefs {
   clauses: string[];
   /** 整句翻译：看到句子就翻（否则点了再翻）；旧设置没有这一项，按开着算 */
   translateAuto?: boolean;
+  /** 隔几天再打开一本书时用 AI 写前情提要（默认关） */
+  recap?: boolean;
 }
 
 /** 目前建模到 appearance、layout、immersive、capture、online、copy、export、batch；其他分组由 Rust 原样保留，接入时再补类型。 */

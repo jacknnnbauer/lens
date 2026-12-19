@@ -54,6 +54,8 @@ import { pagedView } from "./pagedView";
 import { currentTocIndex } from "./position";
 import { scrollView, type ReadView } from "./readView";
 import { ReadWords } from "./readWords";
+import { shouldRecap } from "./recap";
+import { RecapCard } from "./RecapCard";
 import { findText } from "./findText";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
@@ -238,6 +240,8 @@ export function ArticleView({ id, onBack }: Props) {
     setScan(null);
     setBook(null);
     setAt(null);
+    // 每次打开都重新判断要不要前情提要（同一本书再打开一次也算）
+    recapChecked.current = null;
     openArticle(id).then(
       (a) => {
         if (!alive) return;
@@ -274,6 +278,39 @@ export function ArticleView({ id, onBack }: Props) {
     const v = view.current;
     if (v) settle(v, () => v.goPos(article.progress));
   }, [article]);
+
+  // 前情提要：隔 3 天以上再打开一本书时，每次打开只判断一次
+  const [recap, setRecap] = useState<{ articleId: number; chapter: number; pos: number; previousOpen: number } | null>(null);
+  const recapChecked = useRef<number | null>(null);
+  useEffect(() => {
+    if (!article || !book || recapChecked.current === article.id) return;
+    recapChecked.current = article.id;
+    const show = shouldRecap({ previousOpen: article.previousOpen, now: Date.now(), isBook: true, chapter: book.chapter, pos: book.chapterPos });
+    setRecap(show && article.previousOpen !== null ? { articleId: article.id, chapter: book.chapter, pos: book.chapterPos, previousOpen: article.previousOpen } : null);
+  }, [article, book]);
+  useEffect(() => {
+    if (articleId !== recap?.articleId) setRecap(null);
+  }, [articleId, recap]);
+  // 自己动手往下读了（滚轮、触摸、翻页键、点正文翻页）就收起；恢复位置时排版抖动引起的滚动不算
+  useEffect(() => {
+    if (!recap) return;
+    const close = () => setRecap(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) close();
+    };
+    const opts = { passive: true, capture: true } as const;
+    window.addEventListener("wheel", close, opts);
+    window.addEventListener("touchmove", close, opts);
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("pointerdown", close, true);
+    return () => {
+      window.removeEventListener("wheel", close, opts);
+      window.removeEventListener("touchmove", close, opts);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("pointerdown", close, true);
+    };
+  }, [recap]);
+  const closeRecap = useCallback(() => setRecap(null), []);
 
   const chapters = useMemo(() => (articleId !== undefined && book ? new ChapterCache((i) => bookChapter(articleId, i), book.chapters.length) : null), [articleId, book]);
   // 电子书：换章时读这一章、排版，到目录指的位置或上次读到的位置
@@ -882,6 +919,18 @@ export function ArticleView({ id, onBack }: Props) {
             )
           }
         />
+
+        {recap && article && (
+          <RecapCard
+            articleId={recap.articleId}
+            chapter={recap.chapter}
+            pos={recap.pos}
+            previousOpen={recap.previousOpen}
+            title={tocItem?.title ?? chapterInfo?.title ?? ""}
+            lastText={article.lastText}
+            onClose={closeRecap}
+          />
+        )}
 
         {error && (
           <p role="alert" className={styles.error}>

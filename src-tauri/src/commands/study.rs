@@ -125,7 +125,7 @@ pub struct StudyPreview {
 pub async fn book_study_preview(state: State<'_, AppState>, id: i64, min_count: u32, scope: Scope) -> Result<StudyPreview> {
     let (study, parts, (from, to)) = load(&state, id, scope).await?;
     let (saved, known) = saved_and_known(&state)?;
-    let article = state.db.with_conn(|c| articles::open(c, id))?.ok_or_else(deleted)?;
+    let article = state.db.with_conn(|c| articles::get(c, id))?.ok_or_else(deleted)?;
     Ok(StudyPreview {
         title: article.meta.title,
         author: article.meta.author,
@@ -144,7 +144,7 @@ pub async fn book_study_preview(state: State<'_, AppState>, id: i64, min_count: 
 /// 读前导读：用书名和作者在维基百科找这本书和作者的条目（只发书名、作者）。找不到时返回 None
 #[tauri::command]
 pub async fn book_guide(state: State<'_, AppState>, id: i64) -> Result<Option<crate::wiki::BookGuide>> {
-    let article = state.db.with_conn(|c| articles::open(c, id))?.ok_or_else(deleted)?;
+    let article = state.db.with_conn(|c| articles::get(c, id))?.ok_or_else(deleted)?;
     let study = state.settings.get()?.study;
     crate::wiki::book_guide(&article.meta.title, article.meta.author.as_deref(), study.guide_lang != "en", study.spoilers).await
 }
@@ -158,7 +158,7 @@ fn ai_guide_file(state: &AppState, hash: &str, model: &str, spoilers: bool) -> s
 /// 读前导读的 AI 版。`cached_only`：只看存过的（不花钱），没有时返回 None；`force`：重新生成
 #[tauri::command]
 pub async fn book_guide_ai(state: State<'_, AppState>, id: i64, cached_only: bool, force: bool) -> Result<Option<crate::wiki::BookGuide>> {
-    let article = state.db.with_conn(|c| articles::open(c, id))?.ok_or_else(deleted)?;
+    let article = state.db.with_conn(|c| articles::get(c, id))?.ok_or_else(deleted)?;
     let hash = state.db.with_conn(|c| articles::book_hash(c, id))?.ok_or_else(deleted)?;
     let settings = state.settings.get()?;
     let (cfg, spoilers) = (settings.ai, settings.study.spoilers);

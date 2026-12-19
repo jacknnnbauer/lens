@@ -45,6 +45,8 @@ pub struct Article {
     #[serde(flatten)]
     pub meta: ArticleMeta,
     pub body: String,
+    /// 这次之前上一次打开的时间（前情提要看隔了多久）；第一次打开为 None
+    pub previous_open: Option<i64>,
 }
 
 /// 去掉 Markdown 标记，留下大致的纯文字（标题、预览、词数用；正文渲染在前端）
@@ -172,13 +174,28 @@ pub fn list(conn: &Connection) -> Result<Vec<ArticleMeta>> {
     Ok(out)
 }
 
-/// 取一篇并记下打开时间
+/// 取一篇并记下打开时间（读者打开时用）
 pub fn open(conn: &Connection, id: i64) -> Result<Option<Article>> {
-    conn.execute("UPDATE article SET opened_at = ?2 WHERE id = ?1", params![id, now_ms()])?;
+    /// 这么短时间里又打开一次（界面重新加载）算同一次
+    const SAME_OPEN_MS: i64 = 60_000;
+    let now = now_ms();
+    let row: Option<(Option<i64>, Option<i64>)> =
+        conn.query_row("SELECT opened_at, previous_opened_at FROM article WHERE id = ?1", params![id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let previous_open = match row {
+        Some((Some(last), earlier)) if now - last < SAME_OPEN_MS => earlier,
+        Some((last, _)) => last,
+        None => None,
+    };
+    conn.execute("UPDATE article SET opened_at = ?2, previous_opened_at = ?3 WHERE id = ?1", params![id, now, previous_open])?;
+    Ok(get(conn, id)?.map(|a| Article { previous_open, ..a }))
+}
+
+/// 只取一篇，不记打开时间（精读本、预习包等后台读数据用）
+pub fn get(conn: &Connection, id: i64) -> Result<Option<Article>> {
     let row = conn.query_row(&format!("SELECT {COLS} FROM article WHERE id = ?1"), params![id], meta_of).optional()?;
     Ok(row.map(|(mut meta, body)| {
         meta.excerpt = excerpt(&body, &meta.title);
-        Article { meta, body }
+        Article { previous_open: meta.opened_at, meta, body }
     }))
 }
 
@@ -513,6 +530,28 @@ mod tests {
         assert_eq!(guess_title(MD, None), "The Rusty Bike");
         assert_eq!(guess_title("Just a line\n\nmore", Some("file")), "file");
         assert_eq!(guess_title("Just a line\n\nmore", None), "Just a line");
+    }
+
+    #[test]
+    fn open_reports_when_it_was_opened_before() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let a = create(c, None, MD, None)?;
+            assert_eq!(open(c, a)?.unwrap().previous_open, None, "第一次打开");
+            c.execute("UPDATE article SET opened_at = 1234 WHERE id = ?1", params![a])?;
+            let art = open(c, a)?.unwrap();
+            assert_eq!(art.previous_open, Some(1234));
+            assert!(art.meta.opened_at.unwrap() > 1234, "这次打开的时间照常记下");
+            // 一分钟内又打开一次（界面重新加载）算同一次：仍报更早那次
+            c.execute("UPDATE article SET opened_at = 1234 WHERE id = ?1", params![a])?;
+            assert_eq!(open(c, a)?.unwrap().previous_open, Some(1234));
+            assert_eq!(open(c, a)?.unwrap().previous_open, Some(1234), "紧接着再打开");
+            // 只是读数据（精读本、预习包）不算打开
+            c.execute("UPDATE article SET opened_at = 1234 WHERE id = ?1", params![a])?;
+            assert_eq!(get(c, a)?.unwrap().meta.opened_at, Some(1234));
+            assert_eq!(open(c, a)?.unwrap().previous_open, Some(1234));
+            Ok(())
+        })
     }
 
     #[test]

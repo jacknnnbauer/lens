@@ -50,17 +50,14 @@ async fn ctx(state: &AppState, id: i64) -> Result<Ctx> {
             let all = scans(state, id).await?;
             let ps = parts(&all);
             let (from, to) = effective(Scope::default(), &ps);
-            let files: Vec<(String, String)> = ps
-                .iter()
-                .filter(|p| p.idx >= from && p.idx <= to && !p.extra)
-                .filter_map(|p| info.chapters.iter().find(|c| c.idx == p.idx).map(|c| (p.title.clone(), c.href.clone())))
-                .collect();
+            let wanted: Vec<i64> = ps.iter().filter(|p| p.idx >= from && p.idx <= to && !p.extra).map(|p| p.idx).collect();
             let path = crate::commands::articles::book_file(&state.root, &hash);
             let units = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<(String, String)>> {
-                let texts = files
+                let texts: Vec<(String, String)> = crate::commands::study::read_parts(&path, &info)?
                     .into_iter()
-                    .map(|(title, href)| Ok((title, crate::epub::text_of_html(&crate::epub::read_chapter(&path, &href)?))))
-                    .collect::<Result<Vec<_>>>()?;
+                    .filter(|p| wanted.contains(&p.idx))
+                    .map(|p| (p.title, p.text))
+                    .collect();
                 Ok(digest::build_units(&texts))
             })
             .await

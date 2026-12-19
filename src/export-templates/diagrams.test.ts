@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DigestChapter, Diagrams } from "../ipc/digest";
-import { diagramsHtml, textWidth, wrap } from "./diagrams";
+import { diagramsHtml, relationsSvg as relationsSvgFor, textWidth, wrap } from "./diagrams";
 
 const chapter = (idx: number, kind: DigestChapter["kind"], tension: number): DigestChapter => ({
   idx,
@@ -135,6 +135,23 @@ describe("diagrams", () => {
     expect(html).toContain("棺材救命：第 28 章 → 第 40 章");
     // 私藏的关系画虚线
     expect(html).toMatch(/stroke:var\(--dg-fate\)" stroke-width="1.5" stroke-dasharray/);
+  });
+
+  it("keeps every person box of a crowded relations chart inside the canvas", () => {
+    // 《简·爱》那样二十来个人、名字又长：整体缩小后，最边上的框以前会伸出画布、被页边裁掉
+    const people = Array.from({ length: 22 }, (_, i) => ({ id: `p${i}`, name: `布罗克赫斯特先生${i}`, en: `Mr. Brocklehurst Junior ${i}`, group: i % 2 ? "a" : "b" }));
+    const links = people.slice(1).map((p, i) => ({ a: i < 8 ? "p0" : `p${(i % 8) + 1}`, b: p.id, kind: "bond", label: "师生" }));
+    const html = relationsSvgFor({ center: "p0", groups: [{ id: "a", label: "甲" }, { id: "b", label: "乙" }], people, links });
+    const view = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(html)!;
+    const [W, H] = [Number(view[1]), Number(view[2])];
+    const boxes = [...html.matchAll(/<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="([\d.]+)" rx="10"/g)];
+    expect(boxes.length).toBe(22);
+    for (const [, x, y, w, h] of boxes) {
+      expect(Number(x)).toBeGreaterThanOrEqual(0);
+      expect(Number(x) + Number(w)).toBeLessThanOrEqual(W);
+      expect(Number(y)).toBeGreaterThanOrEqual(0);
+      expect(Number(y) + Number(h)).toBeLessThanOrEqual(H);
+    }
   });
 
   it("skips chosen kinds without enough data", () => {

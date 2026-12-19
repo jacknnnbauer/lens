@@ -139,19 +139,25 @@ export function relationsSvg(d: Diagrams["relations"]): string {
     }),
   );
   relax(pos, size, links, center);
-  // 按实际占用的范围平移、缩放到画布
-  const xsAll = [...pos].map(([id, q]) => [q.x - size.get(id)!.w / 2, q.x + size.get(id)!.w / 2]).flat();
-  const ysAll = [...pos].map(([id, q]) => [q.y - size.get(id)!.h / 2, q.y + size.get(id)!.h / 2]).flat();
-  const minX = Math.min(...xsAll);
-  const minY = Math.min(...ysAll);
-  const spanX = Math.max(...xsAll) - minX;
-  const spanY = Math.max(...ysAll) - minY;
+  // 缩放只缩位置，框按原大小画：挑一个缩放比，让任意两个框（左边的右沿到右边的左沿）都放得进画布宽度，
+  // 再按框的实际外沿平移居中，最边上的框也不会伸出页边
   const W = 820;
-  const scale = Math.min(1, (W - 20) / spanX);
-  const H = spanY * scale + 60;
-  for (const q of pos.values()) {
-    q.x = 10 + (q.x - minX) * scale + (W - 20 - spanX * scale) / 2;
-    q.y = 44 + (q.y - minY) * scale;
+  const PAD = 10;
+  const placed = [...pos].map(([id, q]) => ({ q, w: size.get(id)!.w, h: size.get(id)!.h }));
+  let scale = 1;
+  for (const a of placed)
+    for (const b of placed) {
+      const gap = b.q.x - a.q.x;
+      if (gap > 0) scale = Math.min(scale, Math.max(0.05, (W - 2 * PAD - (a.w + b.w) / 2) / gap));
+    }
+  const left = Math.min(...placed.map((p) => p.q.x * scale - p.w / 2));
+  const right = Math.max(...placed.map((p) => p.q.x * scale + p.w / 2));
+  const top = Math.min(...placed.map((p) => p.q.y * scale - p.h / 2));
+  const bottom = Math.max(...placed.map((p) => p.q.y * scale + p.h / 2));
+  const H = bottom - top + 60;
+  for (const p of placed) {
+    p.q.x = PAD + (W - 2 * PAD - (right - left)) / 2 + p.q.x * scale - left;
+    p.q.y = 44 + p.q.y * scale - top;
   }
 
   let lines = "";

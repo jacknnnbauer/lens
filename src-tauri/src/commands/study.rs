@@ -41,15 +41,8 @@ pub(crate) async fn scans(state: &AppState, id: i64) -> Result<Arc<Vec<ChapterSc
     let (coca, wordnet) = (state.coca(), state.wordnet());
     let t = std::time::Instant::now();
     let scanned = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<ChapterScan>> {
-        crate::scan::with_lexicon(coca.as_deref(), wordnet.as_deref(), |lx| {
-            info.chapters
-                .iter()
-                .map(|c| {
-                    let html = crate::epub::read_chapter(&path, &c.href)?;
-                    Ok(study::scan_chapter(&ChapterText { idx: c.idx, title: c.title.clone(), text: crate::epub::text_of_html(&html) }, lx))
-                })
-                .collect()
-        })
+        let parts = read_parts(&path, &info)?;
+        crate::scan::with_lexicon(coca.as_deref(), wordnet.as_deref(), |lx| Ok(parts.iter().map(|p| study::scan_chapter(p, lx)).collect()))
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))??;
@@ -61,7 +54,17 @@ pub(crate) async fn scans(state: &AppState, id: i64) -> Result<Arc<Vec<ChapterSc
     Ok(scanned)
 }
 
-/// 有正文的部分（书里的章节序号、标题、是不是附加内容）
+/// 整本书按部分读出正文（一个文件里有好几章时按目录切开，见 `study::chapter_parts`）
+pub(crate) fn read_parts(path: &std::path::Path, info: &articles::BookInfo) -> Result<Vec<ChapterText>> {
+    let mut out = Vec::new();
+    for c in &info.chapters {
+        let html = crate::epub::read_chapter(path, &c.href)?;
+        out.extend(study::chapter_parts(c.idx, &c.title, &html, &info.toc));
+    }
+    Ok(out)
+}
+
+/// 有正文的部分（部分序号、标题、是不是附加内容）
 pub(crate) fn parts(scans: &[ChapterScan]) -> Vec<Part> {
     scans.iter().filter(|c| c.tokens > 0).map(|c| Part { idx: c.idx, title: c.title.clone(), extra: study::is_extra(&c.title) }).collect()
 }
@@ -178,14 +181,12 @@ pub async fn book_guide_ai(state: State<'_, AppState>, id: i64, cached_only: boo
     let titles: Vec<String> = body_parts.iter().map(|p| p.title.clone()).collect();
     let info = state.db.with_conn(|c| articles::book_info(c, id))?.ok_or_else(deleted)?;
     let path = crate::commands::articles::book_file(&state.root, &hash);
-    let hrefs: Vec<String> = body_parts.iter().take(3).filter_map(|p| info.chapters.iter().find(|c| c.idx == p.idx).map(|c| c.href.clone())).collect();
+    let first: Vec<i64> = body_parts.iter().take(3).map(|p| p.idx).collect();
     let excerpt = tauri::async_runtime::spawn_blocking(move || {
         let mut text = String::new();
-        for h in hrefs {
-            if let Ok(html) = crate::epub::read_chapter(&path, &h) {
-                text.push_str(crate::epub::text_of_html(&html).trim());
-                text.push('\n');
-            }
+        for p in read_parts(&path, &info).unwrap_or_default().into_iter().filter(|p| first.contains(&p.idx)) {
+            text.push_str(p.text.trim());
+            text.push('\n');
             if text.chars().count() > crate::guide_ai::EXCERPT_CHARS {
                 break;
             }

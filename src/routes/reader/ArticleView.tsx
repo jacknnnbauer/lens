@@ -486,9 +486,20 @@ export function ArticleView({ id, onBack }: Props) {
     // 文章在这之前就排好、翻到上次的位置了：从那里起算；一屏就放得下的也从这里记下「读完」
     if (article.chapters === 0 && v.relayout) note("jump");
     const off = v.subscribe(note);
+    // 整篇（或整章）一屏就放得下：没法往前滚，也没有下一页。停下来看了够久（按每分钟 300 词，至少 5 秒）就算读完
+    const dwell = setTimeout(
+      () => {
+        const [from, to] = v.span();
+        if (from > 0 || to < 1) return;
+        const n = readWords.current.whole(`${article.id}:${chapterIdx ?? 0}`, index.current?.spans.length ?? 0);
+        if (n > 0) readingTimer.current?.addWords(n);
+      },
+      Math.max(5_000, ((index.current?.spans.length ?? 0) / 300) * 60_000),
+    );
     return () => {
       off();
       offLayout?.();
+      clearTimeout(dwell);
     };
   }, [article, book, chapterIdx, mode]);
 

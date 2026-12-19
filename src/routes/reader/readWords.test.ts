@@ -30,4 +30,20 @@ describe("words read forward", () => {
     expect(r.finish("1:0", 1000)).toBeCloseTo(250);
     expect(r.finish("1:0", 1000)).toBe(0);
   });
+  it("whole_counts_a_text_that_fits_on_one_screen_once", () => {
+    // 一屏就放得下的短文：没法往前滚，也没有下一页，看完了整篇都算读过
+    const r = new ReadWords();
+    r.at("7:0", 1, 300, "jump");
+    expect(r.whole("7:0", 300)).toBe(300);
+    expect(r.whole("7:0", 300)).toBe(0);
+    expect(r.at("7:0", 1, 300, "read")).toBe(0);
+  });
+
+  it("whole_counts_only_what_is_left", () => {
+    const r = new ReadWords();
+    r.at("7:0", 0, 300, "jump");
+    r.at("7:0", 0.5, 300, "read");
+    expect(r.whole("7:0", 300)).toBeCloseTo(150);
+    expect(r.whole("8:0", 80)).toBe(80);
+  });
 });

@@ -83,6 +83,44 @@ pub fn scan_chapter(ch: &ChapterText, lx: &Lexicon) -> ChapterScan {
     ChapterScan { idx: ch.idx, title: ch.title.clone(), tokens: r.total, words: r.words }
 }
 
+/// 预习用的「部分」序号 = epub 文件序号 × PART_STRIDE + 文件里的第几部分（大多数书一个文件一部分）
+pub const PART_STRIDE: i64 = 1000;
+
+/// HTML 里带这个 id（或 name）的标签从哪个字节开始
+fn anchor_pos(html: &str, anchor: &str) -> Option<usize> {
+    [format!("id=\"{anchor}\""), format!("id='{anchor}'"), format!("name=\"{anchor}\"")]
+        .iter()
+        .filter_map(|needle| html.find(needle.as_str()))
+        .min()
+        .and_then(|at| html[..at].rfind('<'))
+}
+
+/// 一个 epub 文件 → 预习用的部分。有的书（古登堡版《了不起的盖茨比》）好几章在一个文件里，目录指向文件里的锚点：
+/// 这时在锚点处切开，每章一部分，标题用目录里的；第一个锚点前的内容并进第一部分。
+/// 只按指向这个文件的目录项里最上一级的、带锚点的项切，至少两项、都在文件里找得到才切（章里的小节不切）
+pub fn chapter_parts(file: i64, title: &str, html: &str, toc: &[crate::epub::TocItem]) -> Vec<ChapterText> {
+    let whole = || vec![ChapterText { idx: file * PART_STRIDE, title: title.to_string(), text: crate::epub::text_of_html(html) }];
+    let here: Vec<&crate::epub::TocItem> = toc.iter().filter(|t| t.chapter == file).collect();
+    let Some(top) = here.iter().map(|t| t.level).min() else { return whole() };
+    let cuts: Vec<(usize, &str)> = here
+        .iter()
+        .filter(|t| t.level == top)
+        .filter_map(|t| t.anchor.as_deref().and_then(|a| anchor_pos(html, a)).map(|at| (at, t.title.as_str())))
+        .collect();
+    let in_order = cuts.windows(2).all(|w| w[0].0 < w[1].0);
+    if cuts.len() < 2 || cuts.len() != here.iter().filter(|t| t.level == top).count() || !in_order {
+        return whole();
+    }
+    cuts.iter()
+        .enumerate()
+        .map(|(k, &(at, t))| {
+            let start = if k == 0 { 0 } else { at };
+            let end = cuts.get(k + 1).map_or(html.len(), |c| c.0);
+            ChapterText { idx: file * PART_STRIDE + k as i64, title: t.to_string(), text: crate::epub::text_of_html(&html[start..end]) }
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct BookLemma {
     pub lemma: String,
@@ -296,6 +334,44 @@ pub fn minutes(tokens: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::epub::TocItem;
+
+    fn toc(title: &str, level: i64, chapter: i64, anchor: Option<&str>) -> TocItem {
+        TocItem { title: title.into(), level, chapter, anchor: anchor.map(Into::into) }
+    }
+
+    #[test]
+    fn a_file_holding_several_chapters_is_split_at_its_contents_anchors() {
+        // 古登堡版《了不起的盖茨比》：第 I–V 章都在一个文件里，目录指向文件里的锚点
+        let html = r#"<p>The Project Gutenberg eBook of The Great Gatsby</p>
+<h2 id="chapter-1">I</h2><p>In my younger and more vulnerable years.</p>
+<div><h2 id="chapter-2">II</h2><p>About half way between West Egg and New York.</p></div>
+<h2><a id="chapter-3"></a>III</h2><p>There was music from my neighbour’s house.</p>"#;
+        let items = vec![toc("Contents", 0, 0, None), toc("I", 0, 1, Some("chapter-1")), toc("II", 0, 1, Some("chapter-2")), toc("III", 0, 1, Some("chapter-3")), toc("IV", 0, 2, Some("chapter-4"))];
+        let parts = chapter_parts(1, "The Great Gatsby", html, &items);
+        let titles: Vec<&str> = parts.iter().map(|p| p.title.as_str()).collect();
+        assert_eq!(titles, ["I", "II", "III"]);
+        assert_eq!(parts.iter().map(|p| p.idx).collect::<Vec<_>>(), [1000, 1001, 1002], "序号 = 文件序号 × 1000 + 第几部分，先后不变");
+        assert!(parts[0].text.contains("Project Gutenberg") && parts[0].text.contains("younger"), "第一个锚点前的内容并进第一部分");
+        assert!(parts[1].text.contains("West Egg") && !parts[1].text.contains("younger"));
+        assert!(parts[2].text.contains("music"));
+    }
+
+    #[test]
+    fn a_file_with_one_chapter_or_only_subsections_is_kept_whole() {
+        let html = r#"<h1 id="c3">Chapter 3</h1><p>Rain fell.</p><h2 id="s1">Rain</h2><p>More rain.</p><h2 id="s2">Snow</h2><p>Snow too.</p>"#;
+        // 一章一个文件
+        let one = chapter_parts(3, "Chapter 3", html, &[toc("Chapter 3", 0, 3, Some("c3"))]);
+        assert_eq!(one.len(), 1);
+        assert_eq!((one[0].idx, one[0].title.as_str()), (3000, "Chapter 3"));
+        assert_eq!(one[0].text, crate::epub::text_of_html(html), "不拆的文件，文本和以前完全一样");
+        // 章是上一级（不带锚点），锚点只是章里的小节：不拆
+        let sub = chapter_parts(3, "Chapter 3", html, &[toc("Chapter 3", 0, 3, None), toc("Rain", 1, 3, Some("s1")), toc("Snow", 1, 3, Some("s2"))]);
+        assert_eq!(sub.len(), 1);
+        // 锚点在文件里找不到：不拆
+        let lost = chapter_parts(3, "Chapter 3", html, &[toc("A", 0, 3, Some("x1")), toc("B", 0, 3, Some("x2"))]);
+        assert_eq!(lost.len(), 1);
+    }
 
     fn study() -> BookStudy {
         let ranks: HashMap<&str, u32> = [("the", 1), ("whale", 9000), ("sea", 500), ("harpoon", 15000), ("ship", 800), ("sail", 2000), ("a", 4), ("is", 2), ("be", 2)]

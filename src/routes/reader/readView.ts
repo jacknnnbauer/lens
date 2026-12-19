@@ -3,7 +3,7 @@
 import { motionReduced } from "../../theme/motion";
 import { scrollRoot, viewTop } from "../../windows/main/scroll";
 import type { WordIndex } from "./markdown";
-import { currentPos, readPos, scrollToPos } from "./position";
+import { currentPos, readPos, scrollToPos, spanAt } from "./position";
 
 export interface GoOptions {
   /** 滑过去（开了「减少动画」时仍直接到位） */
@@ -75,7 +75,7 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     clearTimeout(timer);
     timer = setTimeout(() => {
       if (root.scrollHeight <= root.clientHeight) return;
-      last = currentPos(index(), root, cover());
+      last = here();
       const why = jumped ? "jump" : "read";
       jumped = false;
       for (const cb of subs) cb(why);
@@ -99,6 +99,21 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
   root.addEventListener("pointerdown", unstick, { passive: true });
   /** 字号、行距、字体写在 <html> 上：改了以后正文变长变短，回到原来的词上 */
   let last = 0;
+  /**
+   * 跳过去、改字号后对准的那个词：对准的是这个词，但它常在一行中间，按「屏幕顶上第一个词」算会退到行首，
+   * 来回改几次字号就一点点往回漂。它还在顶上那一行时，读到哪就还算它
+   */
+  let held: number | null = null;
+  const here = () => {
+    const ix = index();
+    if (held !== null && ix) {
+      const r = spanAt(ix.spans, held, ix.plain.length)?.getBoundingClientRect();
+      const c = cover();
+      if (r && r.top > c - r.height && r.top < c + r.height) return held;
+    }
+    held = null;
+    return currentPos(ix, root, cover());
+  };
   const look = () => document.documentElement.style.cssText.match(/--reader-[^;]+/g)?.join() ?? "";
   let was = look();
   const mo = new MutationObserver(() => {
@@ -106,6 +121,7 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     if (now === was) return;
     was = now;
     const to = last;
+    held = to > 0 ? to : null;
     if (to > 0) stick(() => scrollToPos(index(), root, to, cover()));
   });
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
@@ -116,9 +132,10 @@ export function scrollView(body: HTMLElement, index: () => WordIndex | null): Re
     if (smooth || root.scrollTop !== top) jumped = true;
   };
   return {
-    pos: () => currentPos(index(), root, cover()),
+    pos: here,
     goPos(pos) {
       last = pos;
+      held = pos > 0 ? pos : null;
       jump(() => stick(() => scrollToPos(index(), root, pos, cover())));
     },
     goEl(el, { animate = false, middle = false } = {}) {

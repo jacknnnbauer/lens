@@ -73,3 +73,52 @@ describe("scroll view: going to an element in the middle", () => {
     expect(calls.map((c) => c.behavior)).toEqual(["smooth"]);
   });
 });
+
+describe("scroll view: changing the font size", () => {
+  // 假排版：100 个词，每词 5 个字符；字号大一行放 5 个词，小一行放 7 个，行高 30
+  const WORDS = 100;
+  let perLine = 7;
+  const spans: HTMLElement[] = [];
+  const ix = () => ({ plain: "x".repeat(WORDS * 5), byStart: new Map<number, HTMLElement>(), spans });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    view.destroy();
+    spans.length = 0;
+    for (let i = 0; i < WORDS; i++) {
+      const s = document.createElement("span");
+      s.dataset.start = String(i * 5);
+      s.getBoundingClientRect = () => {
+        const t = Math.floor(i / perLine) * 30 - root.scrollTop;
+        return { top: t, bottom: t + 20, height: 20 } as DOMRect;
+      };
+      spans.push(s);
+    }
+    perLine = 7;
+    document.documentElement.style.cssText = "--reader-size: 17px";
+    view = scrollView(document.getElementById("body")!, ix);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    document.documentElement.style.cssText = "";
+  });
+
+  const settle = () => {
+    runFrames();
+    root.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(1000);
+  };
+
+  it("stays on the same word instead of creeping back a line each time", async () => {
+    view.goPos(0.24); // 第 24 个词，在一行中间
+    settle();
+    for (let k = 0; k < 6; k++) {
+      perLine = k % 2 ? 7 : 5;
+      document.documentElement.style.cssText = `--reader-size: ${k % 2 ? 17 : 20}px`;
+      await Promise.resolve(); // MutationObserver
+      settle();
+    }
+    expect(view.pos()).toBeCloseTo(0.24, 5);
+  });
+});

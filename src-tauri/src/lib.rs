@@ -38,6 +38,7 @@ mod scan;
 mod sentence_ai;
 mod expression_ai;
 mod translate_ai;
+mod txt;
 mod expression_entry;
 mod study;
 mod wiki;

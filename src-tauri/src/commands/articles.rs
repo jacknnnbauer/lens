@@ -257,7 +257,16 @@ fn import_one(state: &AppState, p: &Path) -> std::result::Result<i64, String> {
         Err(e) => return Err(e.to_string()),
         Ok(_) => {}
     }
-    let text = std::fs::read(p).map(|b| articles::decode_file(&b)).map_err(|e| e.to_string())?;
+    let mut text = std::fs::read(p).map(|b| articles::decode_file(&b)).map_err(|e| e.to_string())?;
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("txt")) {
+        let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        // 整本书的 txt 拆成章节当书读，一篇文章装不下
+        if let Some(book) = crate::txt::book(&text, &stem) {
+            let hash = epub::hash_file(p).map_err(|e| e.to_string())?;
+            return store_book(&state.db, &state.root, p, &hash, |dest| crate::epub_write::write_epub(dest, &book), None).map_err(|e| e.to_string());
+        }
+        text = crate::txt::txt_markdown(&text);
+    }
     let name = p.display().to_string();
     state.db.with_conn(|c| articles::import_file(c, &name, &text)).map_err(|e| e.to_string())
 }

@@ -408,7 +408,8 @@ export function MainWindow() {
         onToggleNav={toggleNav}
         contextShown={layout?.showContext ?? false}
         onToggleContext={toggleContext}
-        merged={merged ? band : undefined}
+        // 新用户引导盖住了两侧栏：标题栏也不再分出侧栏那一段，整条和引导页同色
+        merged={merged ? (onboarding ? { navWidth: 0, contextWidth: 0 } : band) : undefined}
         overlay={overlay}
         autoHide={immersive}
       />

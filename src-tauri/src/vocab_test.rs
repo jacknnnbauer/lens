@@ -24,6 +24,53 @@ const OPTIMISTIC_FAKE_RATE: f64 = 0.25;
 
 const DATA: &[u8] = include_bytes!("../data/vocab_test.json.gz");
 
+/// 宽松：凭感觉答「认识」，偶尔抽查释义。严格：界面限时作答，认识的真词每个都要选对释义（四选一），
+/// 不考一眼看穿的派生词，干扰项尽量和考词同词缀
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    #[default]
+    Loose,
+    Strict,
+}
+
+impl Mode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Loose => "loose",
+            Mode::Strict => "strict",
+        }
+    }
+}
+
+/// 判断派生词用的词缀
+const SUFFIXES: [&str; 15] = ["ation", "ness", "less", "ment", "able", "ful", "ity", "ion", "ers", "ing", "ly", "er", "ed", "es", "s"];
+const PREFIXES: [&str; 12] = ["counter", "under", "over", "dis", "non", "pre", "mis", "out", "un", "re", "in", "im"];
+
+/// 一眼看穿的派生词：去掉一个常见词缀（必要时补回 e、把 i 还原成 y）后，剩下的词常用得多（排名不到它的四分之一）
+pub fn transparent(word: &str) -> bool {
+    let freq = crate::freq::get();
+    let Some(r) = freq.rank(word) else { return false };
+    let common = |base: &str| base.len() >= 3 && freq.rank(base).is_some_and(|b| b.saturating_mul(4) <= r);
+    let restored = |base: &str| {
+        let mut forms = vec![base.to_string(), format!("{base}e")];
+        if let Some(stem) = base.strip_suffix('i') {
+            forms.push(format!("{stem}y"));
+        }
+        forms.into_iter().any(|f| common(&f))
+    };
+    SUFFIXES.iter().any(|s| word.strip_suffix(s).is_some_and(|b| restored(b))) || PREFIXES.iter().any(|p| word.strip_prefix(p).is_some_and(|b| common(b)))
+}
+
+/// 选干扰项时对照的词缀：最长的后缀（至少三个字母），没有就看前缀
+const AFFIX_SUFFIXES: [&str; 20] = ["ation", "tion", "sion", "ness", "ment", "able", "ible", "less", "ance", "ence", "ship", "hood", "ful", "ity", "ous", "ive", "ism", "ist", "ize", "ary"];
+const AFFIX_PREFIXES: [&str; 16] = ["counter", "under", "inter", "trans", "super", "over", "anti", "dis", "non", "pre", "mis", "out", "sub", "un", "re", "in"];
+
+pub fn affix(word: &str) -> Option<&'static str> {
+    let fits = |a: &str| word.len() >= a.len() + 3;
+    AFFIX_SUFFIXES.iter().copied().filter(|a| fits(a) && word.ends_with(a)).max_by_key(|a| a.len()).or_else(|| AFFIX_PREFIXES.iter().copied().filter(|a| fits(a) && word.starts_with(a)).max_by_key(|a| a.len()))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Item {
     pub w: String,
@@ -71,7 +118,7 @@ pub struct Answer {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Next {
     Word { word: String, band: Option<usize>, index: u32, total: u32 },
-    Check { word: String, options: [String; 3], correct: u8, index: u32, total: u32 },
+    Check { word: String, options: Vec<String>, correct: u8, index: u32, total: u32 },
     Done,
 }
 
@@ -181,12 +228,13 @@ fn fake_slots(seed: u64) -> Vec<u32> {
     slots
 }
 
-/// 从候选里挑一个没考过的；`avoid` 里的词只有在别无选择时才用
-fn pick<'a>(pool: &[&'a str], asked: &HashSet<&str>, avoid: &HashSet<String>, h: u64) -> Option<&'a str> {
-    let fresh: Vec<&str> = pool.iter().copied().filter(|w| !asked.contains(w) && !avoid.contains(*w)).collect();
+/// 从候选里挑一个没考过的；`avoid` 里的词、`skip` 说不要的词只有在别无选择时才用
+fn pick<'a>(pool: &[&'a str], asked: &HashSet<&str>, avoid: &HashSet<String>, skip: &dyn Fn(&str) -> bool, h: u64) -> Option<&'a str> {
     let open: Vec<&str> = pool.iter().copied().filter(|w| !asked.contains(w)).collect();
-    let from = if fresh.is_empty() { &open } else { &fresh };
-    (!from.is_empty()).then(|| from[(h % from.len() as u64) as usize])
+    let fresh: Vec<&str> = open.iter().copied().filter(|w| !avoid.contains(*w)).collect();
+    let wanted = |v: &[&'a str]| v.iter().copied().filter(|w| !skip(w)).collect::<Vec<&str>>();
+    let from = [wanted(&fresh), wanted(&open), fresh, open].into_iter().find(|v| !v.is_empty())?;
+    Some(from[(h % from.len() as u64) as usize])
 }
 
 /// 每段的作答统计
@@ -308,10 +356,13 @@ fn next_band(answers: &[Answer], asked: &HashSet<&str>, avoid: &HashSet<String>)
 }
 
 /// 这道答「认识」的词要不要抽查释义。只看这题之前的记录，所以重算结果不变
-fn wants_check(seed: u64, answers: &[Answer]) -> bool {
+fn wants_check(seed: u64, answers: &[Answer], mode: Mode) -> bool {
     let Some((last, before)) = answers.split_last() else { return false };
     if last.band.is_none() || !last.said_known {
         return false;
+    }
+    if mode == Mode::Strict {
+        return true;
     }
     let done = before.iter().filter(|a| a.check.is_some()).count() as f64;
     let left = MAX_CHECKS as f64 - done;
@@ -326,14 +377,29 @@ fn wants_check(seed: u64, answers: &[Answer]) -> bool {
     (mix(seed, 2000 + answers.len() as u64) % 10_000) as f64 / 10_000.0 < left / remaining.max(1.0)
 }
 
-fn check_question(seed: u64, last: &Answer, index: u32) -> Option<Next> {
+fn check_question(seed: u64, last: &Answer, index: u32, mode: Mode) -> Option<Next> {
     let band = &bank().bands[last.band?];
     let gloss = &band.words.iter().find(|w| w.w == last.word)?.zh;
+    let need = if mode == Mode::Strict { 3 } else { 2 };
     let mut others: Vec<&String> = Vec::new();
+    // 严格：先拿同词缀的词的释义当干扰项，靠构词法排除不掉
+    if let Some(a) = affix(&last.word).filter(|_| mode == Mode::Strict) {
+        let mut same: Vec<&String> = Vec::new();
+        for i in bank().bands.iter().flat_map(|b| b.words.iter()) {
+            if i.w != last.word && affix(&i.w) == Some(a) && &i.zh != gloss && !same.contains(&&i.zh) {
+                same.push(&i.zh);
+            }
+        }
+        for k in 0..same.len().min(need) {
+            let j = k + (mix(seed, 5000 + index as u64 * 64 + k as u64) % (same.len() - k) as u64) as usize;
+            same.swap(k, j);
+            others.push(same[k]);
+        }
+    }
     let mut k = 0;
     // 干扰项优先取同段的释义，同段不够再往邻段找
     let all: Vec<&Item> = band.words.iter().chain(bank().bands.iter().flat_map(|b| b.words.iter())).collect();
-    while others.len() < 2 && k < all.len() * 4 {
+    while others.len() < need && k < all.len() * 4 {
         let h = mix(seed, 3000 + index as u64 * 64 + k as u64);
         let range = if k < band.words.len() * 2 { band.words.len() } else { all.len() };
         let c = &all[(h % range as u64) as usize].zh;
@@ -342,19 +408,23 @@ fn check_question(seed: u64, last: &Answer, index: u32) -> Option<Next> {
         }
         k += 1;
     }
-    let (a, b) = (others.first()?.to_string(), others.get(1)?.to_string());
-    let correct = (mix(seed, 4000 + index as u64) % 3) as u8;
-    let mut options = [a, b, gloss.clone()];
-    options.swap(2, correct as usize);
+    if others.len() < need {
+        return None;
+    }
+    let mut options: Vec<String> = others.iter().map(|o| o.to_string()).collect();
+    options.push(gloss.clone());
+    let correct = (mix(seed, 4000 + index as u64) % options.len() as u64) as u8;
+    let last_slot = options.len() - 1;
+    options.swap(last_slot, correct as usize);
     Some(Next::Check { word: last.word.clone(), options, correct, index, total: WORD_QUESTIONS })
 }
 
 /// 下一题。相同的输入总是返回相同的结果
-pub fn next(seed: u64, answers: &[Answer], avoid: &HashSet<String>) -> Next {
+pub fn next(seed: u64, answers: &[Answer], avoid: &HashSet<String>, mode: Mode) -> Next {
     let index = answers.len() as u32;
     if let Some(last) = answers.last() {
-        if last.check.is_none() && wants_check(seed, answers) {
-            if let Some(q) = check_question(seed, last, index) {
+        if last.check.is_none() && wants_check(seed, answers, mode) {
+            if let Some(q) = check_question(seed, last, index, mode) {
                 return q;
             }
         }
@@ -366,7 +436,7 @@ pub fn next(seed: u64, answers: &[Answer], avoid: &HashSet<String>) -> Next {
     let h = mix(seed, index as u64);
     if fake_slots(seed).contains(&index) {
         let pool: Vec<&str> = bank().fakes.iter().map(String::as_str).collect();
-        if let Some(w) = pick(&pool, &asked, avoid, h) {
+        if let Some(w) = pick(&pool, &asked, avoid, &|_| false, h) {
             return Next::Word { word: w.to_string(), band: None, index, total: WORD_QUESTIONS };
         }
     }
@@ -376,14 +446,23 @@ pub fn next(seed: u64, answers: &[Answer], avoid: &HashSet<String>) -> Next {
     let fresh = |b: usize| bands[b].words.iter().any(|w| !asked.contains(w.w.as_str()) && !avoid.contains(&w.w));
     let band = if index < LOCATE_QUESTIONS && fresh(spread) { spread } else { next_band(answers, &asked, avoid) };
     let pool: Vec<&str> = bands[band].words.iter().map(|w| w.w.as_str()).collect();
-    match pick(&pool, &asked, avoid, h) {
+    let skip = |w: &str| mode == Mode::Strict && transparent(w);
+    match pick(&pool, &asked, avoid, &skip, h) {
         Some(w) => Next::Word { word: w.to_string(), band: Some(band), index, total: WORD_QUESTIONS },
         None => Next::Done,
     }
 }
 
 /// 估算词汇量和 90% 区间
-pub fn estimate(answers: &[Answer], _seed: u64) -> Estimate {
+pub fn estimate(answers: &[Answer], seed: u64, mode: Mode) -> Estimate {
+    if mode == Mode::Strict {
+        // 严格：认识但释义没选对（含超时、不确定）的都算不认识
+        let judged: Vec<Answer> = answers
+            .iter()
+            .map(|a| Answer { said_known: a.said_known && (a.band.is_none() || a.check == Some(true)), check: if a.band.is_some() { None } else { a.check }, ..a.clone() })
+            .collect();
+        return Estimate { stats: stats_of(answers), ..estimate(&judged, seed, Mode::Loose) };
+    }
     let real: Vec<&Answer> = answers.iter().filter(|a| a.band.is_some()).collect();
     let fakes: Vec<&Answer> = answers.iter().filter(|a| a.band.is_none()).collect();
     let fake_known = fakes.iter().filter(|a| a.said_known).count();
@@ -460,7 +539,7 @@ mod tests {
         let mut answers: Vec<Answer> = Vec::new();
         let none = HashSet::new();
         loop {
-            match next(seed, &answers, &none) {
+            match next(seed, &answers, &none, Mode::Loose) {
                 Next::Word { word, band, .. } => {
                     let said_known = match band {
                         None => kind == Kind::Over && roll(seed, &word, 1) < 0.3,
@@ -492,7 +571,7 @@ mod tests {
         let mut answers: Vec<Answer> = Vec::new();
         let none = HashSet::new();
         loop {
-            match next(seed, &answers, &none) {
+            match next(seed, &answers, &none, Mode::Loose) {
                 Next::Word { word, band, .. } => {
                     let said_known = if band.is_none() { fakes_known } else { known };
                     answers.push(Answer { word, band, said_known, check: None });
@@ -521,7 +600,7 @@ mod tests {
         let mut answers = Vec::new();
         let none = HashSet::new();
         for _ in 0..80 {
-            match next(11, &answers, &none) {
+            match next(11, &answers, &none, Mode::Loose) {
                 Next::Word { word, band, .. } => answers.push(Answer { word, band, said_known: band.is_some(), check: None }),
                 Next::Check { word, options, correct, .. } => {
                     let gloss = bank().bands.iter().flat_map(|b| &b.words).find(|i| i.w == word).unwrap().zh.clone();
@@ -540,7 +619,7 @@ mod tests {
         let first: HashSet<String> = simulate(3, 6000.0, Kind::Honest).into_iter().map(|a| a.word).collect();
         let mut answers: Vec<Answer> = Vec::new();
         loop {
-            match next(4, &answers, &first) {
+            match next(4, &answers, &first, Mode::Loose) {
                 Next::Word { word, band, .. } => {
                     assert!(!first.contains(&word), "{word} 上次考过");
                     answers.push(Answer { word, band, said_known: false, check: None });
@@ -554,23 +633,23 @@ mod tests {
     #[test]
     fn extreme_answers_stay_in_range() {
         for (known, fakes, check) in [(true, false, None), (false, false, None), (true, true, None), (true, false, Some(false)), (false, true, None)] {
-            let e = estimate(&fixed(5, known, fakes, check), 5);
+            let e = estimate(&fixed(5, known, fakes, check), 5, Mode::Loose);
             assert!(e.value <= MAX_VOCAB && e.low <= e.value && e.value <= e.high && e.high <= MAX_VOCAB, "{e:?}");
         }
-        let all = estimate(&fixed(5, true, false, None), 5);
+        let all = estimate(&fixed(5, true, false, None), 5, Mode::Loose);
         assert!(all.capped && all.value == MAX_VOCAB, "{all:?}");
-        assert_eq!(estimate(&fixed(5, false, false, None), 5).value, 0);
-        assert_eq!(estimate(&[], 5).value, 0, "没有答题记录时不崩溃");
+        assert_eq!(estimate(&fixed(5, false, false, None), 5, Mode::Loose).value, 0);
+        assert_eq!(estimate(&[], 5, Mode::Loose).value, 0, "没有答题记录时不崩溃");
     }
 
     #[test]
     fn fake_words_lower_the_estimate() {
         let mut lied = simulate(9, 6000.0, Kind::Honest);
-        let clean = estimate(&lied, 9);
+        let clean = estimate(&lied, 9, Mode::Loose);
         for a in lied.iter_mut().filter(|a| a.band.is_none()) {
             a.said_known = true;
         }
-        let e = estimate(&lied, 9);
+        let e = estimate(&lied, 9, Mode::Loose);
         assert!(e.value < clean.value && e.optimistic, "{e:?} vs {clean:?}");
         assert!(!clean.optimistic);
     }
@@ -578,11 +657,11 @@ mod tests {
     #[test]
     fn failed_checks_lower_the_estimate() {
         let mut a = simulate(13, 8000.0, Kind::Honest);
-        let clean = estimate(&a, 13);
+        let clean = estimate(&a, 13, Mode::Loose);
         for x in a.iter_mut().filter(|x| x.check.is_some()) {
             x.check = Some(false);
         }
-        assert!(estimate(&a, 13).value < clean.value);
+        assert!(estimate(&a, 13, Mode::Loose).value < clean.value);
     }
 
     /// 约 52 道真词的信息量有上限：认真作答时词汇量的标准差约 11%，所以按 ±15% 和 ±25% 分别验收
@@ -594,7 +673,7 @@ mod tests {
             let center = center_for(v);
             for kind in [Kind::Honest, Kind::Over, Kind::Under] {
                 for seed in 0..10 {
-                    let e = estimate(&simulate(seed * 31 + 1, center, kind), seed);
+                    let e = estimate(&simulate(seed * 31 + 1, center, kind), seed, Mode::Loose);
                     let err = (e.value as f64 - v).abs() / v;
                     total += 1;
                     within15 += (err <= 0.15) as u32;
@@ -617,7 +696,7 @@ mod tests {
 
     #[test]
     fn profile_falls_with_rank_and_stats_count_answers() {
-        let e = estimate(&simulate(7, center_for(6000.0), Kind::Honest), 7);
+        let e = estimate(&simulate(7, center_for(6000.0), Kind::Honest), 7, Mode::Loose);
         assert_eq!(e.profile.len(), SEGMENTS.len());
         assert_eq!(e.profile[0].from, 1);
         assert_eq!(e.profile.last().unwrap().to, MAX_VOCAB);
@@ -626,5 +705,112 @@ mod tests {
         let s = &e.stats;
         assert!(s.real >= 50 && s.fakes >= 6, "{s:?}");
         assert!(s.real_known <= s.real && s.fakes_caught <= s.fakes && s.checks_right <= s.checks);
+    }
+
+    /// 严格模式跑完整套题：真词按 `known` 回答，释义题按 `right` 回答
+    fn strict_run(seed: u64, avoid: &HashSet<String>, known: bool, right: bool) -> (Vec<Answer>, Vec<Next>) {
+        let mut answers: Vec<Answer> = Vec::new();
+        let mut seen = Vec::new();
+        loop {
+            let n = next(seed, &answers, avoid, Mode::Strict);
+            seen.push(n.clone());
+            match n {
+                Next::Word { word, band, .. } => answers.push(Answer { word, band, said_known: band.is_some() && known, check: None }),
+                Next::Check { .. } => answers.last_mut().unwrap().check = Some(right),
+                Next::Done => return (answers, seen),
+            }
+        }
+    }
+
+    #[test]
+    fn strict_checks_every_known_word() {
+        let (answers, seen) = strict_run(21, &HashSet::new(), true, true);
+        assert_eq!(answers.iter().filter(|a| a.band.is_some()).count(), (WORD_QUESTIONS - FAKE_QUESTIONS) as usize);
+        for w in seen.windows(2) {
+            if let Next::Word { band: Some(_), .. } = &w[0] {
+                assert!(matches!(&w[1], Next::Check { options, .. } if options.len() == 4), "认识的真词后面要跟四选一");
+            }
+        }
+    }
+
+    #[test]
+    fn loose_check_has_three_options() {
+        let a = simulate(7, 6000.0, Kind::Honest);
+        let mut answers: Vec<Answer> = Vec::new();
+        for x in &a {
+            answers.push(Answer { check: None, ..x.clone() });
+            if let Next::Check { options, .. } = next(7, &answers, &HashSet::new(), Mode::Loose) {
+                assert_eq!(options.len(), 3);
+                return;
+            }
+        }
+        panic!("没有出现抽查题");
+    }
+
+    #[test]
+    fn transparent_rules() {
+        for w in ["kindness", "unhappy", "happiness", "darkness"] {
+            assert!(transparent(w), "{w}");
+        }
+        // 和原词差不多常用的不算（quickly / quick），不是词缀的也不算
+        for w in ["quickly", "table", "conflagration", "business"] {
+            assert!(!transparent(w), "{w}");
+        }
+    }
+
+    #[test]
+    fn strict_skips_transparent_words() {
+        for seed in 0..5 {
+            // 只有这一段别的词都考过了，才轮到一眼看穿的派生词
+            let (answers, _) = strict_run(seed, &HashSet::new(), true, true);
+            for (i, a) in answers.iter().enumerate().filter(|(_, a)| a.band.is_some() && transparent(&a.word)) {
+                let before: HashSet<&str> = answers[..i].iter().map(|x| x.word.as_str()).collect();
+                let left = bank().bands[a.band.unwrap()].words.iter().filter(|w| !transparent(&w.w) && !before.contains(w.w.as_str())).count();
+                assert_eq!(left, 0, "{} 是一眼看穿的派生词，同段还有别的词可考", a.word);
+            }
+        }
+    }
+
+    #[test]
+    fn strict_distractors_share_affix() {
+        let gloss_word = |zh: &str| bank().bands.iter().flat_map(|b| &b.words).find(|i| i.zh == zh).map(|i| i.w.clone());
+        let mut hits = 0;
+        for seed in 0..40 {
+            let (_, seen) = strict_run(seed, &HashSet::new(), true, true);
+            for n in seen {
+                if let Next::Check { word, options, correct, .. } = n {
+                    if affix(&word) == Some("tion") {
+                        let shared = options.iter().enumerate().filter(|(i, _)| *i != correct as usize).filter_map(|(_, o)| gloss_word(o)).any(|w| w.ends_with("tion"));
+                        assert!(shared, "{word} 的干扰项没有同后缀的词：{options:?}");
+                        hits += 1;
+                    }
+                }
+            }
+        }
+        assert!(hits > 0, "没考到 -tion 结尾的词");
+    }
+
+    #[test]
+    fn strict_estimate_not_above_loose() {
+        let mut a = simulate(13, center_for(8000.0), Kind::Over);
+        for (i, x) in a.iter_mut().enumerate() {
+            if x.band.is_some() && x.said_known {
+                x.check = Some(i % 3 != 0);
+            }
+        }
+        assert!(estimate(&a, 13, Mode::Strict).value <= estimate(&a, 13, Mode::Loose).value);
+    }
+
+    #[test]
+    fn strict_wrong_check_counts_as_unknown() {
+        let (answers, _) = strict_run(5, &HashSet::new(), true, false);
+        assert_eq!(estimate(&answers, 5, Mode::Strict).value, 0);
+    }
+
+    #[test]
+    fn strict_falls_back_when_band_runs_dry() {
+        let avoid: HashSet<String> = bank().bands[0].words.iter().filter(|w| !transparent(&w.w)).map(|w| w.w.clone()).collect();
+        let (answers, _) = strict_run(3, &avoid, false, true);
+        assert_eq!(answers.len(), WORD_QUESTIONS as usize);
     }
 }

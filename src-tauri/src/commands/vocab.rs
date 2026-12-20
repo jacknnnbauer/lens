@@ -35,13 +35,13 @@ fn store(state: &AppState, value: u32) -> Result<()> {
 #[tauri::command]
 pub async fn vocab_test_next(state: State<'_, AppState>, seed: u64, answers: Vec<Answer>) -> Result<Next> {
     let avoid = state.db.with_conn(|c| vocab::recent_asked(c, AVOID_TESTS))?;
-    Ok(vocab_test::next(seed, &answers, &avoid))
+    Ok(vocab_test::next(seed, &answers, &avoid, vocab_test::Mode::Loose))
 }
 
 /// 答完了：算结果、存记录、更新阅读门槛。中途退出不会调用它，什么都不留下
 #[tauri::command]
 pub async fn vocab_test_finish(state: State<'_, AppState>, seed: u64, answers: Vec<Answer>, day: String) -> Result<Estimate> {
-    let e = vocab_test::estimate(&answers, seed);
+    let e = vocab_test::estimate(&answers, seed, vocab_test::Mode::Loose);
     let said_known: Vec<String> = answers.iter().filter(|a| a.band.is_some() && a.said_known).map(|a| a.word.clone()).collect();
     let asked: Vec<String> = answers.iter().map(|a| a.word.clone()).collect();
     let current = state.db.with_conn(|c| {

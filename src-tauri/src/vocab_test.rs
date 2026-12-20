@@ -135,7 +135,8 @@ pub fn to_rank(heads: u32) -> u32 {
     interpolate(heads, 0)
 }
 
-/// 词频排名 → 词族数
+/// 词频排名 → 词族数（测试里用来核对估算）
+#[cfg(test)]
 pub fn to_heads(rank: u32) -> u32 {
     interpolate(rank, 1)
 }

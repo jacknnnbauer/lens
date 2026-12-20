@@ -35,6 +35,7 @@ const MIGRATIONS: &[(i32, &str)] = &[
     (27, include_str!("../../migrations/0027_word_family_ai.sql")),
     (28, include_str!("../../migrations/0028_recap_ai.sql")),
     (29, include_str!("../../migrations/0029_article_previous_open.sql")),
+    (30, include_str!("../../migrations/0030_vocab_test_mode.sql")),
 ];
 
 pub fn latest_version() -> i32 {

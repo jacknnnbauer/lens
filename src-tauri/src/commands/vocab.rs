@@ -7,7 +7,7 @@ use crate::db::now_ms;
 use crate::db::vocab::{self, NewTest, Summary};
 use crate::error::Result;
 use crate::settings::Vocab;
-use crate::vocab_test::{self, Answer, Estimate, Next};
+use crate::vocab_test::{self, Answer, Estimate, Mode, Next};
 
 /// 重测时避开最近两次考过的词
 const AVOID_TESTS: usize = 2;
@@ -33,21 +33,22 @@ fn store(state: &AppState, value: u32) -> Result<()> {
 
 /// 下一题：同样的种子和作答记录总是得到同一题
 #[tauri::command]
-pub async fn vocab_test_next(state: State<'_, AppState>, seed: u64, answers: Vec<Answer>) -> Result<Next> {
+pub async fn vocab_test_next(state: State<'_, AppState>, seed: u64, answers: Vec<Answer>, mode: Option<Mode>) -> Result<Next> {
     let avoid = state.db.with_conn(|c| vocab::recent_asked(c, AVOID_TESTS))?;
-    Ok(vocab_test::next(seed, &answers, &avoid, vocab_test::Mode::Loose))
+    Ok(vocab_test::next(seed, &answers, &avoid, mode.unwrap_or_default()))
 }
 
 /// 答完了：算结果、存记录、更新阅读门槛。中途退出不会调用它，什么都不留下
 #[tauri::command]
-pub async fn vocab_test_finish(state: State<'_, AppState>, seed: u64, answers: Vec<Answer>, day: String) -> Result<Estimate> {
-    let e = vocab_test::estimate(&answers, seed, vocab_test::Mode::Loose);
+pub async fn vocab_test_finish(state: State<'_, AppState>, seed: u64, answers: Vec<Answer>, day: String, mode: Option<Mode>) -> Result<Estimate> {
+    let mode = mode.unwrap_or_default();
+    let e = vocab_test::estimate(&answers, seed, mode);
     let said_known: Vec<String> = answers.iter().filter(|a| a.band.is_some() && a.said_known).map(|a| a.word.clone()).collect();
     let asked: Vec<String> = answers.iter().map(|a| a.word.clone()).collect();
     let current = state.db.with_conn(|c| {
         vocab::insert_test(
             c,
-            &NewTest { taken_at: now_ms(), day: &day, value: e.value, low: e.low, high: e.high, bank_version: vocab_test::bank_version(), said_known: &said_known, asked: &asked },
+            &NewTest { taken_at: now_ms(), day: &day, value: e.value, low: e.low, high: e.high, bank_version: vocab_test::bank_version(), said_known: &said_known, asked: &asked, mode },
         )?;
         vocab::refresh(c, &day, &rank)
     })?;
@@ -63,6 +64,12 @@ pub async fn vocab_refresh(state: State<'_, AppState>, day: String) -> Result<Op
         store(&state, v)?;
     }
     Ok(current)
+}
+
+/// 上次测试用的模式：下次开测默认选它
+#[tauri::command]
+pub async fn vocab_last_mode(state: State<'_, AppState>) -> Result<Mode> {
+    state.db.with_conn(vocab::last_mode)
 }
 
 /// 成长曲线的数据

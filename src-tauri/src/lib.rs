@@ -503,6 +503,7 @@ pub fn run() {
             commands::vocab::vocab_test_finish,
             commands::vocab::vocab_refresh,
             commands::vocab::vocab_summary,
+            commands::vocab::vocab_last_mode,
             commands::scan::set_known_words,
             commands::scan::import_known_words,
             commands::scan::known_words_count,

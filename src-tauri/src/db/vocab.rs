@@ -9,6 +9,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::error::Result;
+use crate::vocab_test::Mode;
 
 /// 算「记牢」的记忆稳定度（天）
 pub const STABLE_DAYS: f64 = 21.0;
@@ -24,6 +25,7 @@ pub struct NewTest<'a> {
     pub said_known: &'a [String],
     /// 这次考过的全部词
     pub asked: &'a [String],
+    pub mode: Mode,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -34,6 +36,8 @@ pub struct TestPoint {
     pub value: u32,
     pub low: u32,
     pub high: u32,
+    /// loose 宽松 · strict 严格
+    pub mode: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -69,11 +73,17 @@ pub fn insert_test(conn: &Connection, t: &NewTest) -> Result<i64> {
     let mut excluded: Vec<String> = excluded.into_iter().collect();
     excluded.sort();
     conn.execute(
-        "INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        params![t.taken_at, t.day, t.value, t.low, t.high, t.bank_version, serde_json::to_string(&excluded)?, serde_json::to_string(t.asked)?],
+        "INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked, mode)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![t.taken_at, t.day, t.value, t.low, t.high, t.bank_version, serde_json::to_string(&excluded)?, serde_json::to_string(t.asked)?, t.mode.as_str()],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// 最近一次测试用的模式；没测过按宽松
+pub fn last_mode(conn: &Connection) -> Result<Mode> {
+    let mode: Option<String> = conn.query_row("SELECT mode FROM vocab_test ORDER BY taken_at DESC, id DESC LIMIT 1", [], |r| r.get(0)).optional()?;
+    Ok(if mode.as_deref() == Some("strict") { Mode::Strict } else { Mode::Loose })
 }
 
 /// 最近几次测试考过的词：重测时避开
@@ -126,9 +136,9 @@ pub fn refresh(conn: &Connection, day: &str, rank: &dyn Fn(&str) -> Option<u32>)
 
 /// 成长曲线的全部数据。`month_start_day`：本月 1 日（本地日期）
 pub fn summary(conn: &Connection, month_start_day: &str) -> Result<Option<Summary>> {
-    let mut st = conn.prepare("SELECT day, taken_at, value, low, high FROM vocab_test ORDER BY taken_at, id")?;
+    let mut st = conn.prepare("SELECT day, taken_at, value, low, high, mode FROM vocab_test ORDER BY taken_at, id")?;
     let tests: Vec<TestPoint> = st
-        .query_map([], |r| Ok(TestPoint { day: r.get(0)?, taken_at: r.get(1)?, value: r.get(2)?, low: r.get(3)?, high: r.get(4)? }))?
+        .query_map([], |r| Ok(TestPoint { day: r.get(0)?, taken_at: r.get(1)?, value: r.get(2)?, low: r.get(3)?, high: r.get(4)?, mode: r.get(5)? }))?
         .collect::<std::result::Result<_, _>>()?;
     let Some(last_test) = tests.last().cloned() else { return Ok(None) };
     let mut st = conn.prepare("SELECT day, value FROM vocab_snapshot ORDER BY day")?;
@@ -165,7 +175,7 @@ mod tests {
 
     fn test_at(c: &Connection, taken_at: i64, day: &str, value: u32, said_known: &[&str]) -> Result<i64> {
         let said: Vec<String> = said_known.iter().map(|s| s.to_string()).collect();
-        insert_test(c, &NewTest { taken_at, day, value, low: value - 100, high: value + 100, bank_version: 1, said_known: &said, asked: &said })
+        insert_test(c, &NewTest { taken_at, day, value, low: value - 100, high: value + 100, bank_version: 1, said_known: &said, asked: &said, mode: Mode::Loose })
     }
 
     fn word(c: &Connection, lemma: &str, stability: f64) -> Result<i64> {
@@ -182,6 +192,30 @@ mod tests {
 
     fn with_db(f: impl FnOnce(&Connection) -> Result<()>) -> Result<()> {
         Db::open_in_memory()?.with_conn(f)
+    }
+
+    #[test]
+    fn old_tests_read_as_loose() -> Result<()> {
+        with_db(|c| {
+            assert_eq!(last_mode(c)?, Mode::Loose, "没测过按宽松");
+            c.execute("INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked) VALUES (1, '2026-01-01', 5000, 4900, 5100, 1, '[]', '[]')", [])?;
+            assert_eq!(summary(c, "2026-01-01")?.unwrap().tests[0].mode, "loose");
+            assert_eq!(last_mode(c)?, Mode::Loose);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn strict_test_mode_is_stored() -> Result<()> {
+        with_db(|c| {
+            test_at(c, 1, "2026-01-01", 5000, &[])?;
+            let none: Vec<String> = Vec::new();
+            insert_test(c, &NewTest { taken_at: 2, day: "2026-01-02", value: 4000, low: 3900, high: 4100, bank_version: 1, said_known: &none, asked: &none, mode: Mode::Strict })?;
+            let s = summary(c, "2026-01-01")?.unwrap();
+            assert_eq!(s.tests.iter().map(|t| t.mode.as_str()).collect::<Vec<_>>(), ["loose", "strict"]);
+            assert_eq!(last_mode(c)?, Mode::Strict);
+            Ok(())
+        })
     }
 
     #[test]

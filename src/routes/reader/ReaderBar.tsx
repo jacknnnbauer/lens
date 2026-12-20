@@ -1,12 +1,9 @@
-// 阅读时的顶栏：平时只有章节名；鼠标移到顶部、键盘焦点进来、开着 Aa 面板时才出现按钮。编辑文章时一直显示编辑用的按钮。
+// 阅读时的顶栏：平时什么都不显示；鼠标移到顶部、键盘焦点进来、开着 Aa 面板时，返回、Aa、导出三个按钮直接浮在页面上（没有底色）。
+// 目录和释义两个侧栏用快捷键开关。编辑文章时一直显示编辑用的按钮。
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Hint, markHint } from "../../components/Hint";
-import { BackIcon, ContextPanelIcon, DownloadIcon, SidebarIcon } from "../../components/icons";
+import { BackIcon, DownloadIcon } from "../../components/icons";
 import { tr } from "../../i18n";
-import { useKeyLabel } from "../../keys";
-import { useReader } from "../../stores/reader";
-import { toggleSide } from "./sides";
 import styles from "./ReaderBar.module.css";
 
 /** 刚打开时先亮一会儿，让人知道按钮在这里 */
@@ -19,7 +16,6 @@ const FLOAT_REACH = 18;
 interface Props {
   /** 换一本书就重新亮一下 */
   openKey: number | undefined;
-  title: string;
   onBack: () => void;
   /** PDF 书：正在看哪种；别的书为 null */
   pdf: { view: "reflow" | "pages"; onChange: (v: "reflow" | "pages") => void } | null;
@@ -32,7 +28,7 @@ interface Props {
   editing: ReactNode | null;
 }
 
-export function ReaderBar({ openKey, title, onBack, pdf, onExport, aaOpen, onAa, aa, editing }: Props) {
+export function ReaderBar({ openKey, onBack, pdf, onExport, aaOpen, onAa, aa, editing }: Props) {
   const bar = useRef<HTMLElement>(null);
   const [near, setNear] = useState(true);
   const nearRef = useRef(true);
@@ -83,10 +79,6 @@ export function ReaderBar({ openKey, title, onBack, pdf, onExport, aaOpen, onAa,
   }, [openKey]);
 
   const shown = near || pinned.current;
-  const navOpen = useReader((s) => s.navHost !== null);
-  const panelOpen = useReader((s) => s.sideHost !== null);
-  const kNav = useKeyLabel("toggleNav");
-  const kPanel = useKeyLabel("toggleContext");
 
   return (
     <header
@@ -104,25 +96,8 @@ export function ReaderBar({ openKey, title, onBack, pdf, onExport, aaOpen, onAa,
         <button type="button" className={styles.icon} aria-label={tr("返回书库")} title={tr("返回书库")} onClick={onBack} disabled={editing !== null}>
           <BackIcon />
         </button>
-        <button
-          type="button"
-          className={styles.icon}
-          data-hint="toc"
-          aria-label={tr("目录、批注、书签")}
-          aria-pressed={navOpen}
-          title={`${tr("目录、批注、书签")}（${kNav}）`}
-          onClick={() => {
-            markHint("toc");
-            toggleSide("nav");
-          }}
-        >
-          <SidebarIcon />
-        </button>
-        <Hint id="toc" anchor="toc" show={shown && !navOpen && editing === null}>
-          {tr("目录、批注、书签都在左栏里，点这里打开。")}
-        </Hint>
       </div>
-      <span className={styles.title}>{title}</span>
+      <span />
       <div className={`${styles.group} ${styles.end}`}>
         {editing ?? (
           <>
@@ -144,9 +119,6 @@ export function ReaderBar({ openKey, title, onBack, pdf, onExport, aaOpen, onAa,
             </div>
             <button type="button" className={styles.icon} aria-label={tr("导出")} title={tr("导出 PDF / HTML：标注过的原文 + 词汇表")} onClick={() => onExport?.()} disabled={!onExport}>
               <DownloadIcon size={16} />
-            </button>
-            <button type="button" className={styles.icon} aria-label={tr("释义、生词、拆解")} aria-pressed={panelOpen} title={`${tr("释义、生词、拆解")}（${kPanel}）`} onClick={() => toggleSide("context")}>
-              <ContextPanelIcon />
             </button>
           </>
         )}

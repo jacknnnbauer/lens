@@ -11,18 +11,15 @@
   min-height: 40px;
 }
 
-/* 栏浮在正文上、不占地方，正文能多排几行；露出来时才铺底色 */
+/* 栏浮在正文上、不占地方，正文能多排几行。没有底色：露出来时也只有按钮浮在页面上，
+   栏本身不接鼠标，按钮之间的空白点得到下面的词 */
 .bar {
   margin-bottom: -40px;
-}
-
-.bar[data-shown] {
-  background: var(--sheet, var(--bg));
-}
-
-/* 收着的时候透明地盖在正文上：不接鼠标，点得到下面的词 */
-.bar:not([data-shown]) {
   pointer-events: none;
+}
+
+.bar[data-shown] .group {
+  pointer-events: auto;
 }
 
 .group {
@@ -38,21 +35,8 @@
 }
 
 .bar[data-shown] .group,
-.bar[data-shown] .title,
 .group:focus-within:has(:focus-visible) {
   opacity: 1;
-}
-
-/* 书名和按钮一起，平时收着 */
-.title {
-  opacity: 0;
-  transition: opacity 0.18s ease;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-serif);
-  font-size: 13px;
-  color: var(--sub);
 }
 
 .icon {

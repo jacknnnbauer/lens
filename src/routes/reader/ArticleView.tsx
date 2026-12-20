@@ -881,7 +881,6 @@ export function ArticleView({ id, onBack }: Props) {
       <div className={styles.wide}>
         <ReaderBar
           openKey={articleId}
-          title={tocItem?.title ?? chapterInfo?.title ?? article?.title ?? ""}
           onBack={onBack}
           pdf={book?.pdfPages ? { view: pdfView, onChange: switchPdfView } : null}
           onExport={article && scan ? () => setExporting(true) : null}

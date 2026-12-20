@@ -341,6 +341,9 @@ pub fn run() {
 
             let t_setup = std::time::Instant::now();
             let state = AppState::init(&root)?;
+            if let Err(e) = commands::vocab::upgrade_scale(&state) {
+                tracing::warn!(error = %e, "词汇量记录换算失败");
+            }
             let schema = state.db.with_conn(db::migrations::current_version)?;
             let dicts = state.dicts.len()?;
             tracing::info!(root = %state.root.display(), version = env!("CARGO_PKG_VERSION"), schema, dicts, "Lens 启动");

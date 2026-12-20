@@ -148,8 +148,10 @@ export interface VocabPrefs {
   level: number;
   /** 门槛跟随词汇量 */
   follow: boolean;
-  /** 当前词汇量；0 = 还没测过 */
+  /** 当前词汇量（词族数）；0 = 还没测过 */
   estimate: number;
+  /** 「我的词汇量」对应的生词门槛（词频排名）；0 = 旧版设置 */
+  meLevel: number;
 }
 
 export interface Online {

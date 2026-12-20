@@ -12,7 +12,6 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-pub const MAX_VOCAB: u32 = 40_000;
 /// 词题总数（含假词）
 pub const WORD_QUESTIONS: u32 = 60;
 /// 开头这么多题覆盖各频段，粗略定位水平
@@ -89,6 +88,8 @@ pub struct Bank {
     pub version: u32,
     pub bands: Vec<Band>,
     pub fakes: Vec<String>,
+    /// 换算表：[词族数, 词频排名]，词族数递增。派生词、复合词并进常用的那个词，不单独算
+    pub scale: Vec<[u32; 2]>,
 }
 
 pub fn bank() -> &'static Bank {
@@ -102,6 +103,36 @@ pub fn bank() -> &'static Bank {
 
 pub fn bank_version() -> u32 {
     bank().version
+}
+
+/// 这套题能测的上限（词族数）
+pub fn max_vocab() -> u32 {
+    bank().bands.last().map_or(0, |b| b.to)
+}
+
+/// 在换算表里按 `from` 那一列线性插值到另一列；超出表尾的取表尾
+fn interpolate(x: u32, from: usize) -> u32 {
+    let to = 1 - from;
+    let mut prev = [0u32, 0u32];
+    for p in &bank().scale {
+        if x <= p[from] {
+            let span = (p[from] - prev[from]).max(1) as f64;
+            let t = (x - prev[from]) as f64 / span;
+            return (prev[to] as f64 + t * (p[to] - prev[to]) as f64).round() as u32;
+        }
+        prev = *p;
+    }
+    prev[to]
+}
+
+/// 词族数 → 词频排名：词汇量换成阅读的生词门槛
+pub fn to_rank(heads: u32) -> u32 {
+    interpolate(heads, 0)
+}
+
+/// 词频排名 → 词族数
+pub fn to_heads(rank: u32) -> u32 {
+    interpolate(rank, 1)
 }
 
 /// 一道词题的作答。`band` = None 表示假词；`check` = 释义抽查的结果（没抽查是 None，选「不确定」算答错）
@@ -138,8 +169,10 @@ pub struct Estimate {
     pub stats: Stats,
 }
 
-/// 结果页「词汇分布」的分段（排名区间）
-pub const SEGMENTS: [(u32, u32); 5] = [(1, 2000), (2001, 5000), (5001, 10_000), (10_001, 20_000), (20_001, MAX_VOCAB)];
+/// 结果页「词汇分布」的分段（词族数区间），最后一段到这套题能测的上限
+pub fn segments() -> [(u32, u32); 5] {
+    [(1, 2000), (2001, 5000), (5001, 8000), (8001, 11_000), (11_001, max_vocab())]
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -191,7 +224,7 @@ fn profile_of(post: &[f64]) -> Vec<Segment> {
             *k += p * ck;
         }
     }
-    SEGMENTS
+    segments()
         .iter()
         .map(|&(from, to)| {
             let (mut sum, mut len) = (0.0, 0.0);
@@ -461,7 +494,11 @@ pub fn estimate(answers: &[Answer], seed: u64, mode: Mode) -> Estimate {
             .iter()
             .map(|a| Answer { said_known: a.said_known && (a.band.is_none() || a.check == Some(true)), check: if a.band.is_some() { None } else { a.check }, ..a.clone() })
             .collect();
-        return Estimate { stats: stats_of(answers), ..estimate(&judged, seed, Mode::Loose) };
+        let strict = estimate(&judged, seed, Mode::Loose);
+        // 同样的作答按宽松算出来更低（释义错得多，宽松会整体打折），就取低的：严格版不会比宽松版宽
+        let loose = estimate(answers, seed, Mode::Loose);
+        let best = if loose.value < strict.value { loose } else { strict };
+        return Estimate { stats: stats_of(answers), ..best };
     }
     let real: Vec<&Answer> = answers.iter().filter(|a| a.band.is_some()).collect();
     let fakes: Vec<&Answer> = answers.iter().filter(|a| a.band.is_none()).collect();
@@ -471,7 +508,7 @@ pub fn estimate(answers: &[Answer], seed: u64, mode: Mode) -> Estimate {
     let none_known = !real.iter().any(|a| a.said_known);
     let stats = stats_of(answers);
     if none_known {
-        let profile = SEGMENTS.iter().map(|&(from, to)| Segment { from, to, known: 0.0 }).collect();
+        let profile = segments().iter().map(|&(from, to)| Segment { from, to, known: 0.0 }).collect();
         return Estimate { value: 0, low: 0, high: 0, capped: false, optimistic, profile, stats };
     }
     let post = posterior(answers);
@@ -485,15 +522,15 @@ pub fn estimate(answers: &[Answer], seed: u64, mode: Mode) -> Estimate {
                 return *v;
             }
         }
-        MAX_VOCAB as f64
+        max_vocab() as f64
     };
     // 全都认识、假词也没上当：已经到了这套题能测的上限
     let top = real.iter().all(|a| a.said_known) && fake_known == 0;
-    let value = if top { MAX_VOCAB } else { quantile(0.5).round().clamp(0.0, MAX_VOCAB as f64) as u32 };
+    let value = if top { max_vocab() } else { quantile(0.5).round().clamp(0.0, max_vocab() as f64) as u32 };
     let low = (quantile(0.05).round() as u32).min(value);
-    let high = (quantile(0.95).round() as u32).clamp(value, MAX_VOCAB);
+    let high = (quantile(0.95).round() as u32).clamp(value, max_vocab());
     let profile = profile_of(&post);
-    Estimate { value, low, high, capped: value >= MAX_VOCAB, optimistic, profile, stats }
+    Estimate { value, low, high, capped: value >= max_vocab(), optimistic, profile, stats }
 }
 
 #[cfg(test)]
@@ -518,7 +555,7 @@ mod tests {
     }
 
     fn truth(center: f64) -> f64 {
-        (1..=MAX_VOCAB).step_by(10).map(|r| p_know(r as f64, center) * 10.0).sum()
+        (1..=max_vocab()).step_by(10).map(|r| p_know(r as f64, center) * 10.0).sum()
     }
 
     fn center_for(v: f64) -> f64 {
@@ -634,10 +671,10 @@ mod tests {
     fn extreme_answers_stay_in_range() {
         for (known, fakes, check) in [(true, false, None), (false, false, None), (true, true, None), (true, false, Some(false)), (false, true, None)] {
             let e = estimate(&fixed(5, known, fakes, check), 5, Mode::Loose);
-            assert!(e.value <= MAX_VOCAB && e.low <= e.value && e.value <= e.high && e.high <= MAX_VOCAB, "{e:?}");
+            assert!(e.value <= max_vocab() && e.low <= e.value && e.value <= e.high && e.high <= max_vocab(), "{e:?}");
         }
         let all = estimate(&fixed(5, true, false, None), 5, Mode::Loose);
-        assert!(all.capped && all.value == MAX_VOCAB, "{all:?}");
+        assert!(all.capped && all.value == max_vocab(), "{all:?}");
         assert_eq!(estimate(&fixed(5, false, false, None), 5, Mode::Loose).value, 0);
         assert_eq!(estimate(&[], 5, Mode::Loose).value, 0, "没有答题记录时不崩溃");
     }
@@ -669,7 +706,7 @@ mod tests {
     fn simulated_learners_are_accurate() {
         let (mut total, mut within15, mut within25, mut covered) = (0, 0, 0, 0);
         let (mut honest, mut honest15) = (0, 0);
-        for v in [2000.0, 5000.0, 8000.0, 12000.0, 20000.0] {
+        for v in [1500.0, 3000.0, 5000.0, 8000.0, 11000.0] {
             let center = center_for(v);
             for kind in [Kind::Honest, Kind::Over, Kind::Under] {
                 for seed in 0..10 {
@@ -697,9 +734,9 @@ mod tests {
     #[test]
     fn profile_falls_with_rank_and_stats_count_answers() {
         let e = estimate(&simulate(7, center_for(6000.0), Kind::Honest), 7, Mode::Loose);
-        assert_eq!(e.profile.len(), SEGMENTS.len());
+        assert_eq!(e.profile.len(), segments().len());
         assert_eq!(e.profile[0].from, 1);
-        assert_eq!(e.profile.last().unwrap().to, MAX_VOCAB);
+        assert_eq!(e.profile.last().unwrap().to, max_vocab());
         assert!(e.profile.windows(2).all(|w| w[0].known >= w[1].known), "{:?}", e.profile);
         assert!(e.profile[0].known > 0.9 && e.profile.last().unwrap().known < 0.3, "{:?}", e.profile);
         let s = &e.stats;
@@ -812,5 +849,30 @@ mod tests {
         let avoid: HashSet<String> = bank().bands[0].words.iter().filter(|w| !transparent(&w.w)).map(|w| w.w.clone()).collect();
         let (answers, _) = strict_run(3, &avoid, false, true);
         assert_eq!(answers.len(), WORD_QUESTIONS as usize);
+    }
+
+    #[test]
+    fn scale_maps_families_to_ranks_and_back() {
+        assert_eq!(to_rank(0), 0);
+        assert_eq!(to_heads(0), 0);
+        let max = max_vocab();
+        assert!(to_rank(max) > max, "词频排名里还数了派生词、复合词，比词族多");
+        let mut last = 0;
+        for h in (500..=max).step_by(500) {
+            let r = to_rank(h);
+            assert!(r >= last && r >= h, "{h} → {r}");
+            last = r;
+            assert!(to_heads(r).abs_diff(h) <= 2, "{h} → {r} → {}", to_heads(r));
+        }
+        assert_eq!(to_heads(1_000_000), max, "超出词频表的都算在上限");
+    }
+
+    #[test]
+    fn bank_has_no_transparent_compounds() {
+        let words: Vec<&str> = bank().bands.iter().flat_map(|b| b.words.iter().map(|w| w.w.as_str())).collect();
+        for w in ["streetlight", "headcount", "weightlifter", "pickpocket", "nosebleed", "kindness", "unhappy"] {
+            assert!(!words.contains(&w), "{w}");
+        }
+        assert!(bank().bands.iter().all(|b| b.words.len() >= 40), "每段至少 40 个词");
     }
 }

@@ -349,13 +349,15 @@ pub struct Vocab {
     pub level: u32,
     /// 门槛跟随词汇量（手动选过别的档位后为 false）
     pub follow: bool,
-    /// 当前词汇量；0 = 还没测过
+    /// 当前词汇量（词族数）；0 = 还没测过
     pub estimate: u32,
+    /// 「我的词汇量」对应的生词门槛（词频排名）；0 = 旧版设置，还没换算
+    pub me_level: u32,
 }
 
 impl Default for Vocab {
     fn default() -> Self {
-        Self { level: 0, follow: true, estimate: 0 }
+        Self { level: 0, follow: true, estimate: 0, me_level: 0 }
     }
 }
 

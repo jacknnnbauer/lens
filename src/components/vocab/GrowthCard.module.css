@@ -76,6 +76,33 @@
   transform: translate(-50%, -50%);
 }
 
+.line[data-mode="loose"] {
+  opacity: 0.55;
+}
+
+.dot[data-mode="strict"] {
+  background: var(--accent);
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend .dot {
+  position: static;
+  transform: none;
+}
+
 .ranges {
   display: flex;
   gap: 4px;

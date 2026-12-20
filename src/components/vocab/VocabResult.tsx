@@ -1,7 +1,7 @@
 // 词汇量测试的结果卡片：数字和误差范围、在参照刻度上的位置、阶段评价、各词频段的认识情况、答题表现。
 
 import { tr } from "../../i18n";
-import type { VocabEstimate } from "../../ipc/vocabTest";
+import type { VocabEstimate, VocabMode } from "../../ipc/vocabTest";
 import { useSettings } from "../../stores/settings";
 import { chooseLevel } from "../../routes/reader/levelPrefs";
 import { learnerCurve, levelInfo, MILESTONES, percentileText, scalePos } from "./levelInfo";
@@ -65,7 +65,7 @@ function Scale({ value }: { value: number }) {
   );
 }
 
-export function VocabResult({ result, onClose, closeLabel }: { result: VocabEstimate; onClose: () => void; closeLabel: string }) {
+export function VocabResult({ result, mode, onClose, closeLabel }: { result: VocabEstimate; mode: VocabMode; onClose: () => void; closeLabel: string }) {
   const vocab = useSettings((s) => s.settings?.vocab);
   const update = useSettings((s) => s.update);
   const info = levelInfo(result.value);
@@ -74,6 +74,7 @@ export function VocabResult({ result, onClose, closeLabel }: { result: VocabEsti
     <div className={styles.card}>
       <header className={styles.head}>
         <p className={styles.eyebrow}>{tr("你的词汇量")}</p>
+        <p className={styles.mode}>{mode === "strict" ? tr("严格测试：3 秒内认出、并选对词义的词") : tr("宽松测试：看着眼熟、大致知道意思的词")}</p>
         <p className={styles.value}>{result.capped ? `${fmt(result.value)}+` : hundreds(result.value)}</p>
         {!result.capped && result.value > 0 && <p className={styles.interval}>{tr("误差范围 {low} – {high}", { low: hundreds(result.low), high: hundreds(result.high) })}</p>}
         <p className={styles.badge}>{tr(info.title)}</p>

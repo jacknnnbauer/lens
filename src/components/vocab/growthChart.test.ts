@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildChart, daysBetween } from "./growthChart";
 
-const test = (day: string, value: number) => ({ day, takenAt: 0, value, low: value - 100, high: value + 100 });
+const test = (day: string, value: number, mode: "loose" | "strict" = "loose") => ({ day, takenAt: 0, value, low: value - 100, high: value + 100, mode });
 
 describe("成长曲线", () => {
   it("没有快照的日子沿用前一天的数字", () => {
@@ -45,8 +45,8 @@ describe("成长曲线", () => {
       "2026-01-03",
     );
     expect(c.dots).toEqual([
-      { x: 0, y: 5000, value: 5000 },
-      { x: 2, y: 5600, value: 5600 },
+      { x: 0, y: 5000, value: 5000, mode: "loose" },
+      { x: 2, y: 5600, value: 5600, mode: "loose" },
     ]);
   });
 
@@ -58,5 +58,19 @@ describe("成长曲线", () => {
 
   it("算两个日期相隔的天数", () => {
     expect(daysBetween("2026-01-31", "2026-03-01")).toBe(29);
+  });
+
+  it("换了测试模式，折线在那天断开，圆点各带模式", () => {
+    const c = buildChart(
+      [
+        { day: "2026-01-01", value: 15000 },
+        { day: "2026-01-03", value: 8000 },
+      ],
+      [test("2026-01-01", 15000), test("2026-01-03", 8000, "strict")],
+      "all",
+      "2026-01-04",
+    );
+    expect(c.points.map((p) => p.mode)).toEqual(["loose", "loose", "strict", "strict"]);
+    expect(c.dots.map((d) => d.mode)).toEqual(["loose", "strict"]);
   });
 });

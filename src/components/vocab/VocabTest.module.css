@@ -140,3 +140,90 @@
   font: 11px var(--font-mono);
   opacity: 0.65;
 }
+
+/* 严格模式：倒计时细条 + 剩余秒数 */
+.countdown {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(240px, 100%);
+}
+
+.clock {
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.clock span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.clockRun {
+  animation: drain linear forwards;
+}
+
+@keyframes drain {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0;
+  }
+}
+
+.secs {
+  min-width: 1ch;
+  font: 12px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
+/* 开测前选模式 */
+.pickTitle {
+  flex: 1;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.mode strong {
+  font-size: 16px;
+}
+
+.mode span {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sub);
+}
+
+.mode[aria-checked="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.mode:hover {
+  background: var(--raised);
+}

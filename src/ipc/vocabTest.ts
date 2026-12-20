@@ -2,6 +2,9 @@
 
 import { invoke } from "@tauri-apps/api/core";
 
+/** loose 宽松 · strict 严格（限时、认识的都要选对词义） */
+export type VocabMode = "loose" | "strict";
+
 export interface VocabAnswer {
   word: string;
   /** 词频段；null = 假词 */
@@ -13,7 +16,7 @@ export interface VocabAnswer {
 
 export type VocabNext =
   | { kind: "word"; word: string; band: number | null; index: number; total: number }
-  | { kind: "check"; word: string; options: [string, string, string]; correct: number; index: number; total: number }
+  | { kind: "check"; word: string; options: string[]; correct: number; index: number; total: number }
   | { kind: "done" };
 
 export interface VocabEstimate {
@@ -33,6 +36,7 @@ export interface VocabTestPoint {
   value: number;
   low: number;
   high: number;
+  mode: VocabMode;
 }
 
 export interface VocabDayPoint {
@@ -55,8 +59,10 @@ export function localDay(d: Date = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-export const vocabTestNext = (seed: number, answers: VocabAnswer[]) => invoke<VocabNext>("vocab_test_next", { seed, answers });
-export const vocabTestFinish = (seed: number, answers: VocabAnswer[]) => invoke<VocabEstimate>("vocab_test_finish", { seed, answers, day: localDay() });
+export const vocabTestNext = (seed: number, answers: VocabAnswer[], mode: VocabMode) => invoke<VocabNext>("vocab_test_next", { seed, answers, mode });
+export const vocabTestFinish = (seed: number, answers: VocabAnswer[], mode: VocabMode) =>
+  invoke<VocabEstimate>("vocab_test_finish", { seed, answers, day: localDay(), mode });
+export const vocabLastMode = () => invoke<VocabMode>("vocab_last_mode");
 export const vocabRefresh = () => invoke<number | null>("vocab_refresh", { day: localDay() });
 export function vocabSummary(): Promise<VocabSummary | null> {
   const now = new Date();

@@ -24,17 +24,32 @@ function Curve({ chart }: { chart: Chart }) {
   const span = Math.max(1, chart.points.length - 1);
   const x = (v: number) => PAD + (v / span) * (W - PAD * 2);
   const y = (v: number) => H - PAD - ((v - chart.min) / (chart.max - chart.min)) * (H - PAD * 2);
-  const line = chart.points.map((p) => `${x(p.x).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ");
+  // 换了测试模式（宽松 ↔ 严格）的地方折线断开：两种测法的数字不能连起来看
+  const runs: Chart["points"][] = [];
+  for (const p of chart.points) {
+    const run = runs[runs.length - 1];
+    if (run && run[0].mode === p.mode) run.push(p);
+    else runs.push([p]);
+  }
   return (
     <div className={styles.chart} role="img" aria-label={tr("词汇量成长曲线")}>
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-        <polyline className={styles.line} points={line} vectorEffect="non-scaling-stroke" />
+        {runs.map((run) => (
+          <polyline
+            key={run[0].x}
+            className={styles.line}
+            data-mode={run[0].mode}
+            points={run.map((p) => `${x(p.x).toFixed(1)},${y(p.y).toFixed(1)}`).join(" ")}
+            vectorEffect="non-scaling-stroke"
+          />
+        ))}
       </svg>
       {/* 曲线会随卡片宽度拉伸，圆点单独画，才不会变成椭圆 */}
       {chart.dots.map((d) => (
         <i
           key={d.x}
           className={styles.dot}
+          data-mode={d.mode}
           style={{ left: `${(x(d.x) / W) * 100}%`, top: `${(y(d.y) / H) * 100}%` }}
           title={tr("测试结果 {n}", { n: d.value.toLocaleString() })}
         />
@@ -109,6 +124,16 @@ export function GrowthCard({ active }: { active: boolean }) {
       </div>
       {since >= RETEST_DAYS && <p className={styles.tip}>{tr("距上次测试已经很久了，可以重测一次校准。")}</p>}
       <Curve chart={chart} />
+      {data.tests.some((t) => t.mode === "strict") && data.tests.some((t) => t.mode === "loose") && (
+        <p className={styles.legend}>
+          <span>
+            <i className={styles.dot} data-mode="strict" /> {tr("严格测试")}
+          </span>
+          <span>
+            <i className={styles.dot} data-mode="loose" /> {tr("宽松测试")}
+          </span>
+        </p>
+      )}
       <div role="group" aria-label={tr("时间范围")} className={styles.ranges}>
         {RANGES.map(([r, name]) => (
           <button key={String(r)} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>

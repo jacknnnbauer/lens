@@ -3,19 +3,21 @@
 import { useState } from "react";
 import { tr } from "../../i18n";
 import { createArticle } from "../../ipc/articles";
-import type { VocabEstimate } from "../../ipc/vocabTest";
+import type { VocabEstimate, VocabMode } from "../../ipc/vocabTest";
 import { useReader } from "../../stores/reader";
 import { useRoute } from "../../stores/route";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import { nextStep, type Step, type StepEvent } from "./onboardingFlow";
 import { SAMPLE_BODY, SAMPLE_TITLE } from "./sampleArticle";
+import { ModePicker } from "./ModePicker";
 import { VocabResult, VocabTest } from "./VocabTest";
 import styles from "./Onboarding.module.css";
 
 export function Onboarding({ onFinish }: { onFinish: () => void }) {
   const [step, setStep] = useState<Step>("welcome");
   const [result, setResult] = useState<VocabEstimate | null>(null);
+  const [mode, setMode] = useState<VocabMode | null>(null);
 
   const finish = () => {
     useSettings.getState().update({ general: { introDone: true } });
@@ -55,8 +57,10 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
           </div>
         </div>
       )}
-      {step === "test" && (
+      {step === "test" && !mode && <ModePicker onStart={setMode} onCancel={() => advance("skipTest")} />}
+      {step === "test" && mode && (
         <VocabTest
+          mode={mode}
           onDone={(r) => {
             setResult(r);
             advance("tested");
@@ -64,7 +68,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
           onCancel={() => advance("skipTest")}
         />
       )}
-      {step === "result" && result && <VocabResult result={result} onClose={() => advance("continue")} closeLabel={tr("下一步")} />}
+      {step === "result" && result && <VocabResult result={result} mode={mode ?? "loose"} onClose={() => advance("continue")} closeLabel={tr("下一步")} />}
       {step === "read" && (
         <div className={styles.panel}>
           <h1>{tr("试读一段")}</h1>

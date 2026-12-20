@@ -122,7 +122,7 @@ function Level() {
   const update = useSettings((s) => s.update);
   const level = effectiveLevel(vocab?.level ?? 0);
   const [customOpen, setCustomOpen] = useState(false);
-  const pick = (choice: "me" | number) => update({ vocab: chooseLevel(choice, vocab?.meLevel || vocab?.estimate || 0) });
+  const pick = (choice: "me" | number) => update({ vocab: chooseLevel(choice, vocab?.estimate ?? 0) });
   const me = !!vocab?.follow && vocab.estimate > 0;
   return (
     <div className={styles.row}>

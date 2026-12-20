@@ -105,9 +105,14 @@ pub fn bank_version() -> u32 {
     bank().version
 }
 
-/// 这套题能测的上限（词族数）
-pub fn max_vocab() -> u32 {
+/// 这套题能测的上限（词族数）：题库按词族分段，估算也在词族数上做
+pub fn max_heads() -> u32 {
     bank().bands.last().map_or(0, |b| b.to)
+}
+
+/// 这套题能测的上限（单词数，也就是词频排名）：显示给用户的词汇量都按单词数
+pub fn max_vocab() -> u32 {
+    to_rank(max_heads())
 }
 
 /// 在换算表里按 `from` 那一列线性插值到另一列；超出表尾的取表尾
@@ -169,9 +174,9 @@ pub struct Estimate {
     pub stats: Stats,
 }
 
-/// 结果页「词汇分布」的分段（词族数区间），最后一段到这套题能测的上限
+/// 结果页「词汇分布」的分段（单词数区间），最后一段到这套题能测的上限
 pub fn segments() -> [(u32, u32); 5] {
-    [(1, 2000), (2001, 5000), (5001, 8000), (8001, 11_000), (11_001, max_vocab())]
+    [(1, 2000), (2001, 5000), (5001, 10_000), (10_001, 20_000), (20_001, max_vocab())]
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -215,7 +220,7 @@ fn stats_of(answers: &[Answer]) -> Stats {
     s
 }
 
-/// 按后验把各题库段的认识率平均，再按排名区间重叠的长度摊到结果页的分段上
+/// 按后验把各题库段的认识率平均，再按单词数区间重叠的长度摊到结果页的分段上
 fn profile_of(post: &[f64]) -> Vec<Segment> {
     let bands = &bank().bands;
     let mut know = vec![0.0; bands.len()];
@@ -229,8 +234,8 @@ fn profile_of(post: &[f64]) -> Vec<Segment> {
         .map(|&(from, to)| {
             let (mut sum, mut len) = (0.0, 0.0);
             for (b, k) in bands.iter().zip(&know) {
-                let lo = b.from.max(from);
-                let hi = b.to.min(to);
+                let lo = to_rank(b.from).max(from);
+                let hi = to_rank(b.to).min(to);
                 if lo <= hi {
                     let n = (hi - lo + 1) as f64;
                     sum += k * n;
@@ -522,15 +527,17 @@ pub fn estimate(answers: &[Answer], seed: u64, mode: Mode) -> Estimate {
                 return *v;
             }
         }
-        max_vocab() as f64
+        max_heads() as f64
     };
     // 全都认识、假词也没上当：已经到了这套题能测的上限
     let top = real.iter().all(|a| a.said_known) && fake_known == 0;
-    let value = if top { max_vocab() } else { quantile(0.5).round().clamp(0.0, max_vocab() as f64) as u32 };
+    let max = max_heads();
+    let value = if top { max } else { quantile(0.5).round().clamp(0.0, max as f64) as u32 };
     let low = (quantile(0.05).round() as u32).min(value);
-    let high = (quantile(0.95).round() as u32).clamp(value, max_vocab());
+    let high = (quantile(0.95).round() as u32).clamp(value, max);
     let profile = profile_of(&post);
-    Estimate { value, low, high, capped: value >= max_vocab(), optimistic, profile, stats }
+    // 在词族数上估算，显示换成单词数：和考纲、阅读的生词门槛同一把尺子
+    Estimate { value: to_rank(value), low: to_rank(low), high: to_rank(high), capped: value >= max, optimistic, profile, stats }
 }
 
 #[cfg(test)]
@@ -555,7 +562,7 @@ mod tests {
     }
 
     fn truth(center: f64) -> f64 {
-        (1..=max_vocab()).step_by(10).map(|r| p_know(r as f64, center) * 10.0).sum()
+        (1..=max_heads()).step_by(10).map(|r| p_know(r as f64, center) * 10.0).sum()
     }
 
     fn center_for(v: f64) -> f64 {
@@ -711,11 +718,13 @@ mod tests {
             for kind in [Kind::Honest, Kind::Over, Kind::Under] {
                 for seed in 0..10 {
                     let e = estimate(&simulate(seed * 31 + 1, center, kind), seed, Mode::Loose);
-                    let err = (e.value as f64 - v).abs() / v;
+                    // 模拟的真实值按词族数给，估算结果按单词数显示：换回词族数再比
+                    let (value, low, high) = (to_heads(e.value) as f64, to_heads(e.low) as f64, to_heads(e.high) as f64);
+                    let err = (value - v).abs() / v;
                     total += 1;
                     within15 += (err <= 0.15) as u32;
                     within25 += (err <= 0.25) as u32;
-                    covered += (e.low as f64 <= v && v <= e.high as f64) as u32;
+                    covered += (low - 2.0 <= v && v <= high + 2.0) as u32;
                     if kind == Kind::Honest {
                         honest += 1;
                         honest15 += (err <= 0.15) as u32;
@@ -855,7 +864,7 @@ mod tests {
     fn scale_maps_families_to_ranks_and_back() {
         assert_eq!(to_rank(0), 0);
         assert_eq!(to_heads(0), 0);
-        let max = max_vocab();
+        let max = max_heads();
         assert!(to_rank(max) > max, "词频排名里还数了派生词、复合词，比词族多");
         let mut last = 0;
         for h in (500..=max).step_by(500) {

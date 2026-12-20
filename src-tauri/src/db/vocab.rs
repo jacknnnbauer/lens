@@ -73,8 +73,8 @@ pub fn insert_test(conn: &Connection, t: &NewTest) -> Result<i64> {
     let mut excluded: Vec<String> = excluded.into_iter().collect();
     excluded.sort();
     conn.execute(
-        "INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked, mode, scale)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 2)",
+        "INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked, mode)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         params![t.taken_at, t.day, t.value, t.low, t.high, t.bank_version, serde_json::to_string(&excluded)?, serde_json::to_string(t.asked)?, t.mode.as_str()],
     )?;
     Ok(conn.last_insert_rowid())
@@ -122,32 +122,13 @@ pub fn gained(conn: &Connection, rank: &dyn Fn(&str) -> Option<u32>) -> Result<u
     Ok(learned.len() as u32)
 }
 
-/// 旧版按词频排名记的测试结果和快照换成词族数；返回有没有换算过。
-/// 快照里学会的词数照旧，只换算来自测试的那部分
-pub fn upgrade_scale(conn: &Connection, to_heads: &dyn Fn(u32) -> u32) -> Result<bool> {
-    let mut changed = false;
-    let tests: Vec<(i64, u32, u32, u32)> =
-        conn.prepare("SELECT id, value, low, high FROM vocab_test WHERE scale = 1")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<std::result::Result<_, _>>()?;
-    for (id, value, low, high) in tests {
-        conn.execute("UPDATE vocab_test SET value = ?2, low = ?3, high = ?4, scale = 2 WHERE id = ?1", params![id, to_heads(value), to_heads(low), to_heads(high)])?;
-        changed = true;
-    }
-    let days: Vec<(String, u32, u32)> =
-        conn.prepare("SELECT day, value, gained FROM vocab_snapshot WHERE scale = 1")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<std::result::Result<_, _>>()?;
-    for (day, value, gained) in days {
-        conn.execute("UPDATE vocab_snapshot SET value = ?2, scale = 2 WHERE day = ?1", params![day, to_heads(value.saturating_sub(gained)) + gained])?;
-        changed = true;
-    }
-    Ok(changed)
-}
-
 /// 更新当天的快照，返回当前词汇量；还没测过时返回 None
 pub fn refresh(conn: &Connection, day: &str, rank: &dyn Fn(&str) -> Option<u32>) -> Result<Option<u32>> {
     let Some((_, value, _)) = latest(conn)? else { return Ok(None) };
     let gain = gained(conn, rank)?;
     conn.execute(
-        "INSERT INTO vocab_snapshot (day, value, gained, scale) VALUES (?1, ?2, ?3, 2)
-         ON CONFLICT (day) DO UPDATE SET value = excluded.value, gained = excluded.gained, scale = 2",
+        "INSERT INTO vocab_snapshot (day, value, gained) VALUES (?1, ?2, ?3)
+         ON CONFLICT (day) DO UPDATE SET value = excluded.value, gained = excluded.gained",
         params![day, value + gain, gain],
     )?;
     Ok(Some(value + gain))
@@ -220,27 +201,6 @@ mod tests {
             c.execute("INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked) VALUES (1, '2026-01-01', 5000, 4900, 5100, 1, '[]', '[]')", [])?;
             assert_eq!(summary(c, "2026-01-01")?.unwrap().tests[0].mode, "loose");
             assert_eq!(last_mode(c)?, Mode::Loose);
-            Ok(())
-        })
-    }
-
-    #[test]
-    fn old_records_move_to_family_scale_once() -> Result<()> {
-        with_db(|c| {
-            c.execute("INSERT INTO vocab_test (taken_at, day, value, low, high, bank_version, excluded, asked) VALUES (1, '2026-01-01', 30000, 28000, 32000, 1, '[]', '[]')", [])?;
-            c.execute("INSERT INTO vocab_snapshot (day, value, gained) VALUES ('2026-01-02', 30010, 10)", [])?;
-            let half = |v: u32| v / 2;
-            assert!(upgrade_scale(c, &half)?);
-            let t = &summary(c, "2026-01-01")?.unwrap();
-            assert_eq!((t.tests[0].value, t.tests[0].low, t.tests[0].high), (15000, 14000, 16000));
-            assert_eq!((t.days[0].value, t.current, t.gained), (15010, 15010, 10), "学会的词照数，只换算测试的那部分");
-            assert!(!upgrade_scale(c, &half)?, "只换算一次");
-            assert_eq!(summary(c, "2026-01-01")?.unwrap().tests[0].value, 15000);
-            // 新记录本来就是词族数
-            test_at(c, 5, "2026-01-03", 9000, &[])?;
-            refresh(c, "2026-01-03", &rank)?;
-            assert!(!upgrade_scale(c, &half)?);
-            assert_eq!(summary(c, "2026-01-01")?.unwrap().last_test.value, 9000);
             Ok(())
         })
     }

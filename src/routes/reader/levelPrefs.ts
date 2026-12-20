@@ -19,8 +19,8 @@ export function effectiveLevel(level: number): number {
   return level > 0 ? level : DEFAULT_LEVEL;
 }
 
-/** 下拉框的选择：`me` = 我的词汇量（跟随测试结果，门槛用它换算出的词频排名 `meLevel`），数字 = 固定门槛 */
-export function chooseLevel(choice: "me" | number, meLevel: number): LevelPref {
-  if (choice === "me") return { level: meLevel, follow: true };
+/** 下拉框的选择：`me` = 我的词汇量（跟随测试结果），数字 = 固定门槛 */
+export function chooseLevel(choice: "me" | number, estimate: number): LevelPref {
+  if (choice === "me") return { level: estimate, follow: true };
   return { level: Math.min(MAX_LEVEL, Math.max(1, Math.round(choice))), follow: false };
 }

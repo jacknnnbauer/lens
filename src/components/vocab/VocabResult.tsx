@@ -68,8 +68,7 @@ function Scale({ value }: { value: number }) {
 export function VocabResult({ result, mode, onClose, closeLabel }: { result: VocabEstimate; mode: VocabMode; onClose: () => void; closeLabel: string }) {
   const vocab = useSettings((s) => s.settings?.vocab);
   const update = useSettings((s) => s.update);
-  // 测到了这套题的上限：真实词汇量只会更大，按最高一档解读
-  const info = levelInfo(result.capped ? Number.MAX_SAFE_INTEGER : result.value);
+  const info = levelInfo(result.value);
   const s = result.stats;
   return (
     <div className={styles.card}>
@@ -137,7 +136,7 @@ export function VocabResult({ result, mode, onClose, closeLabel }: { result: Voc
         {vocab?.follow ? (
           <p className={styles.note}>{tr("已设为阅读的生词门槛，排名在这之后的词会被标出来。")}</p>
         ) : (
-          <button type="button" className={styles.ghost} onClick={() => update({ vocab: chooseLevel("me", vocab?.meLevel || vocab?.estimate || result.value) })}>
+          <button type="button" className={styles.ghost} onClick={() => update({ vocab: chooseLevel("me", vocab?.estimate ?? result.value) })}>
             {tr("设为阅读门槛")}
           </button>
         )}

@@ -61,3 +61,11 @@ describe("deferResources", () => {
     );
   });
 });
+
+describe("deferResources srcset", () => {
+  it("parks_srcset_too", () => {
+    expect(deferResources(`<img src="${BASE}res/d/a.png" srcset="${BASE}res/d/a.png 1x, ${BASE}res/d/b.png 2x">`, BASE)).toBe(
+      `<img data-lens-srcset="${BASE}res/d/a.png 1x, ${BASE}res/d/b.png 2x" data-lens-src="${BASE}res/d/a.png">`,
+    );
+  });
+});

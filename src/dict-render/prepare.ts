@@ -9,6 +9,7 @@
 import DOMPurify from "dompurify";
 import type { EntryBody } from "../ipc/types";
 import { isLensUrl, lensUrl } from "./lensUrl";
+import { absolutizeUrls } from "./scopeCss";
 
 export interface PreparedEntry {
   html: string;
@@ -83,11 +84,48 @@ function rewriteUrl(el: Element, attr: string, dictId: string, scripts: boolean)
   el.setAttribute(attr, lensUrl(dictId, path));
 }
 
+/**
+ * srcset（按屏幕清晰度选图）里每个候选地址都要改写：高分屏优先用它，漏改的话图片就找不到。
+ * 外网地址去掉；全去掉了就返回 null。
+ */
+function rewriteSrcset(value: string, dictId: string): string | null {
+  const out: string[] = [];
+  // 地址里可以有逗号（data:），但没有空白；地址后面到逗号为止是 1x / 2x / 300w
+  const re = /[\s,]*(\S+)([^,]*)/g;
+  for (let m = re.exec(value); m; m = re.exec(value)) {
+    let url = m[1];
+    let size = m[2].trim();
+    if (url.endsWith(",")) {
+      url = url.replace(/,+$/, "");
+      size = "";
+      re.lastIndex = m.index + m[0].indexOf(m[1]) + m[1].length;
+    }
+    if (!url) continue;
+    if (/^data:image\//i.test(url) || isLensUrl(url)) out.push(size ? `${url} ${size}` : url);
+    else if (!/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(url)) {
+      const u = lensUrl(dictId, url.split(/[?#]/)[0]);
+      out.push(size ? `${u} ${size}` : u);
+    }
+  }
+  return out.length ? out.join(", ") : null;
+}
+
 function rewrite(root: ParentNode, dictId: string, scripts = false): void {
   for (const el of Array.from(root.querySelectorAll("*"))) {
     for (const attr of ["src", "href", "xlink:href", "poster"]) {
       if (el.hasAttribute(attr)) rewriteUrl(el, attr, dictId, scripts);
     }
+    const srcset = el.getAttribute("srcset");
+    if (srcset !== null) {
+      const next = rewriteSrcset(srcset, dictId);
+      if (next === null) el.removeAttribute("srcset");
+      else el.setAttribute("srcset", next);
+    }
+    // 行内样式里的 url() 相对词典根目录，不是相对 Lens 的页面
+    const style = el.getAttribute("style");
+    if (style && /url\(/i.test(style)) el.setAttribute("style", absolutizeUrls(style, lensUrl(dictId, ""), lensUrl(dictId, "")).replace(/"/g, "'"));
+    // <style> 块：普通词条由 DictBody 改写（见 scopeCss），iframe 版在这里改
+    if (scripts && el.tagName.toLowerCase() === "style") el.textContent = absolutizeUrls(el.textContent ?? "", lensUrl(dictId, ""), lensUrl(dictId, ""));
     if (el.tagName.toLowerCase() === "link") {
       const rel = (el.getAttribute("rel") ?? "").toLowerCase();
       if (!rel.split(/\s+/).includes("stylesheet") || !el.getAttribute("href")) el.remove();

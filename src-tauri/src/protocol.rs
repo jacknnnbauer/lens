@@ -106,6 +106,33 @@ pub fn mime_for(path: &str) -> &'static str {
     }
 }
 
+/// 词典样式表里以 `/` 开头的地址指词典根目录（MDict 的习惯），浏览器却按协议根解析，字体、图标就找不到。
+/// 改成相对这份样式表的地址：`static/css/a.css` 里的 `/static/fonts/x.woff` → `../../static/fonts/x.woff`。
+fn relative_css_urls(css: &str, path: &str) -> String {
+    let up = "../".repeat(path.replace('\\', "/").split('/').filter(|s| !s.is_empty() && *s != ".").count().saturating_sub(1));
+    let up = if up.is_empty() { "./".to_string() } else { up };
+    let mut out = String::with_capacity(css.len() + 256);
+    let mut rest = css;
+    loop {
+        let lower = rest.to_ascii_lowercase();
+        let url = lower.find("url(").map(|i| i + 4);
+        let import = lower.find("@import").map(|i| i + 7);
+        let Some(at) = url.into_iter().chain(import).min() else { break };
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let trimmed = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'');
+        out.push_str(&rest[..rest.len() - trimmed.len()]);
+        rest = trimmed;
+        // `//` 开头是外网地址，不动
+        if rest.starts_with('/') && !rest.starts_with("//") {
+            out.push_str(&up);
+            rest = &rest[1..];
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// 解析 `/res/<dictId>/<路径>`，各段做 percent 解码。
 pub fn parse_path(uri_path: &str) -> Option<(String, String)> {
     let mut parts = uri_path.trim_start_matches('/').splitn(3, '/');
@@ -142,6 +169,10 @@ fn load(app: &AppHandle, dict_id: &str, path: &str) -> Result<Option<Arc<Vec<u8>
     let Some(bytes) = bytes else { return Ok(None) };
     // WebView2 不支持 Speex，转成 WAV（缓存的是转码结果）
     let bytes = if is_spx(path) { audio::spx_to_wav(&bytes)? } else { bytes };
+    let bytes = match std::str::from_utf8(&bytes) {
+        Ok(css) if path.to_ascii_lowercase().ends_with(".css") => relative_css_urls(css, path).into_bytes(),
+        _ => bytes,
+    };
     let bytes = Arc::new(bytes);
     state.res_cache.put(key, bytes.clone());
     Ok(Some(bytes))
@@ -259,6 +290,17 @@ mod tests {
         assert!(c.get("d\u{0}0").is_some());
         c.evict_dict("d");
         assert!(c.get("d\u{0}0").is_none());
+    }
+
+    #[test]
+    fn rooted_css_urls_point_into_the_dictionary() {
+        let css = "@import '/css/reset.css'; @import url(/a.css); @font-face { src: url('/static/fonts/A.woff') } .b { background: URL( \"/i.png\" ) } .c { background: url(img/x.png) url(//cdn/x.png) url(data:image/png;base64,/9j/) }";
+        assert_eq!(
+            relative_css_urls(css, "static/css/style.css"),
+            "@import '../../css/reset.css'; @import url(../../a.css); @font-face { src: url('../../static/fonts/A.woff') } .b { background: URL( \"../../i.png\" ) } .c { background: url(img/x.png) url(//cdn/x.png) url(data:image/png;base64,/9j/) }"
+        );
+        assert_eq!(relative_css_urls("a{background:url(/i.png)}", "\\a.css"), "a{background:url(./i.png)}");
+        assert_eq!(relative_css_urls("a{content:'中文'}", "a.css"), "a{content:'中文'}");
     }
 
     #[test]

@@ -76,6 +76,12 @@ export function deferResources(html: string, base: string): string {
     e.setAttribute("data-lens-style", v);
     e.removeAttribute("style");
   });
+  body.querySelectorAll("[srcset]").forEach((e) => {
+    const v = e.getAttribute("srcset") ?? "";
+    if (!v.includes(base)) return;
+    e.removeAttribute("srcset");
+    e.setAttribute("data-lens-srcset", v);
+  });
   for (const attr of ["src", "poster"]) {
     body.querySelectorAll(`[${attr}]:not(script)`).forEach((e) => {
       if (!isLens(e.getAttribute(attr))) return;

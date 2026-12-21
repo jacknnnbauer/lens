@@ -153,7 +153,7 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
       e.setAttribute("style", e.getAttribute("data-lens-style") ?? "");
       e.removeAttribute("data-lens-style");
     });
-    for (const attr of ["src", "poster"]) {
+    for (const attr of ["srcset", "src", "poster"]) {
       document.querySelectorAll<HTMLElement>(`[data-lens-${attr}]:not(script)`).forEach((e) => {
         e.setAttribute(attr, e.getAttribute(`data-lens-${attr}`) ?? "");
         e.removeAttribute(`data-lens-${attr}`);
@@ -197,7 +197,10 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     "error",
     (e) => {
       const t = e.target as HTMLElement | null;
-      if (t && t.tagName === "IMG") t.style.display = "none";
+      if (!t || t.tagName !== "IMG") return;
+      // 高清图缺了先退回普通图
+      if (t.hasAttribute("srcset")) t.removeAttribute("srcset");
+      else t.style.display = "none";
     },
     true,
   );

@@ -120,3 +120,25 @@ describe("prepareEntry", () => {
     );
   });
 });
+
+describe("srcset and inline css addresses", () => {
+  const flag = `<img src="static/img/uk.png" srcset="static/img/uk.png 1x,\n   /static/img/uk@2x.png 2x">`;
+  it("rewrites_every_srcset_candidate_so_high_dpi_screens_find_the_picture", () => {
+    const want = `${lensUrl("d1", "static/img/uk.png")} 1x, ${lensUrl("d1", "static/img/uk@2x.png")} 2x`;
+    expect(dom(flag).querySelector("img")?.getAttribute("srcset")).toBe(want);
+    const frame = prepareEntry({ type: "html", content: `<script>1</script>${flag}` }, "d1").frame ?? "";
+    expect(new DOMParser().parseFromString(frame, "text/html").querySelector("img")?.getAttribute("srcset")).toBe(want);
+  });
+  it("drops_remote_srcset_candidates_and_keeps_data_images", () => {
+    const get = (v: string) => dom(`<img src="a.png" srcset="${v}">`).querySelector("img")?.getAttribute("srcset");
+    expect(get("https://x.com/a.png 2x")).toBeNull();
+    expect(get("https://x.com/a.png 2x, b.png")).toBe(lensUrl("d1", "b.png"));
+    expect(get("data:image/png;base64,AA 1x, b.png 2x")).toBe(`data:image/png;base64,AA 1x, ${lensUrl("d1", "b.png")} 2x`);
+  });
+  it("resolves_urls_in_inline_styles_against_the_dictionary", () => {
+    const el = dom(`<p style="background: url(/img/a.png)">x</p>`).querySelector("p");
+    expect(el?.getAttribute("style")).toContain(lensUrl("d1", "img/a.png"));
+    const frame = prepareEntry({ type: "html", content: `<script>1</script><style>p{background:url(/img/a.png)}</style>` }, "d1").frame;
+    expect(frame).toContain(lensUrl("d1", "img/a.png"));
+  });
+});

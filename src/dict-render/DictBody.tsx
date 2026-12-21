@@ -157,11 +157,13 @@ function ShadowBody({ html, onEntry, dictId }: Props) {
 
     // 词典 mdd 里缺的图片（发音小喇叭等）不显示破图标
     const hideBroken = (img: HTMLImageElement) => {
-      img.style.display = "none";
+      // 高清图缺了先退回普通图
+      if (img.hasAttribute("srcset")) img.removeAttribute("srcset");
+      else img.style.display = "none";
     };
     root.querySelectorAll("img").forEach((img) => {
       if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) hideBroken(img);
-      else img.addEventListener("error", () => hideBroken(img), { once: true });
+      if (img.style.display !== "none") img.addEventListener("error", () => hideBroken(img));
     });
 
     const onClick = (ev: Event) => {

@@ -33,7 +33,7 @@ import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import type { CopyFormat } from "../../copy/convert";
 import { copyCard, copyMerged, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
-import { burstCounter, playCardShow, stopCardShow } from "./cardShow";
+import { burstCounter, startCardShow, stopCardShow } from "./cardShow";
 import { riseIn } from "./riseIn";
 import { scrollRoot, scrollToTop } from "../../windows/main/scroll";
 import styles from "./LookupPage.module.css";
@@ -249,7 +249,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
       const { done: ready, handle: h, cards: found } = useLookup.getState();
       const list = Array.from(document.querySelectorAll<HTMLElement>("article[id^='dict-']"));
       if (!ready || !h || list.length < 3) return;
-      playCardShow(list, found.find((c) => c.status === "hit")?.entries[0]?.headword || h.normalized || h.query);
+      void startCardShow(list, found.find((c) => c.status === "hit")?.entries[0]?.headword || h.normalized || h.query);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;

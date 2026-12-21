@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { burstCounter, fanAngles, flipAxis, pickShow, stagger, interrupts, turnFrames } from "./cardShow";
-import { cropArt, logoArt, logoLayout, type Box } from "./logoArt";
+import { burstCounter, fanAngles, flipAxis, pickShow, stagger, interrupts, scrollNeeded, turnFrames } from "./cardShow";
+import { cropArt, glassArt, logoArt, logoLayout } from "./logoArt";
 
 describe("burstCounter", () => {
   it("fires on the 5th hit within 3 seconds and starts over", () => {
@@ -60,62 +60,52 @@ describe("card wall", () => {
 });
 
 describe("logoLayout", () => {
-  const inside = (l: ReturnType<typeof logoLayout>, w: number, h: number) => {
-    // 镜圈（连外沿）整个落在画面里
-    expect(l.cy - l.r * 1.1).toBeGreaterThanOrEqual(0);
-    expect(l.cy + l.r * 1.1).toBeLessThanOrEqual(h);
-    expect(l.cx - l.r * 1.1).toBeGreaterThanOrEqual(0);
-    expect(l.cx + l.r * 1.1).toBeLessThanOrEqual(w);
-  };
-
-  it("single_column_puts_the_word_inside_one_card", () => {
-    const cards: Box[] = [
-      { x: 0, y: 0, w: 720, h: 138 },
-      { x: 0, y: 150, w: 720, h: 138 },
-      { x: 0, y: 300, w: 720, h: 104 },
-      { x: 0, y: 416, w: 720, h: 138 },
-    ];
-    const l = logoLayout(cards, 720, 554, "serendipity");
-    inside(l, 720, 554);
-    const c = cards.find((b) => l.cy - l.font / 2 >= b.y && l.cy + l.font / 2 <= b.y + b.h);
-    expect(c).toBeDefined();
+  it("the_glass_sits_in_the_middle_with_its_handle_inside_the_picture", () => {
+    for (const [w, h] of [[720, 554], [1923, 1000], [1126, 800], [300, 30]]) {
+      const l = logoLayout(w, h, "truck");
+      expect([l.cx, l.cy]).toEqual([w / 2, h / 2]);
+      expect(l.r).toBeGreaterThan(0);
+      if (h < 100) continue;
+      expect(l.cx + l.r * 1.46).toBeLessThanOrEqual(w);
+      expect(l.cy + l.r * 1.46).toBeLessThanOrEqual(h);
+    }
   });
 
-  it("wall_puts_the_word_inside_the_middle_column", () => {
-    const cards: Box[] = [0, 1, 2, 3, 4].map((i) => ({ x: i * 388, y: 0, w: 371, h: 1000 }));
-    const l = logoLayout(cards, 1923, 1000, "truck");
-    inside(l, 1923, 1000);
-    expect(l.cx).toBeCloseTo(776 + 185.5);
-    // 五个拉丁字母大约半个字宽一个，不能超出这一列
-    expect(l.font * 5 * 0.5).toBeLessThan(371);
-  });
-
-  it("long_phrases_and_chinese_still_fit", () => {
-    const cards: Box[] = [0, 1, 2].map((i) => ({ x: i * 380, y: 0, w: 366, h: 800 }));
-    const latin = logoLayout(cards, 1126, 800, "keep one's nose to the grindstone");
-    expect(latin.font * 33 * 0.5).toBeLessThan(366);
-    const han = logoLayout(cards, 1126, 800, "机缘巧合之下");
-    expect(han.font * 6).toBeLessThan(366);
-  });
-
-  it("works_when_only_a_sliver_is_visible", () => {
-    const l = logoLayout([{ x: 0, y: 0, w: 300, h: 30 }], 300, 30, "a");
-    expect(l.r).toBeGreaterThan(0);
-    expect(l.font).toBeGreaterThan(0);
+  it("long_phrases_and_chinese_fit_the_glass", () => {
+    const latin = logoLayout(1126, 800, "keep one's nose to the grindstone");
+    expect(latin.font * 33 * 0.5).toBeLessThan(latin.r * 1.88);
+    const han = logoLayout(1126, 800, "机缘巧合之下");
+    expect(han.font * 6).toBeLessThan(han.r * 1.88);
   });
 });
 
-describe("logoArt", () => {
+describe("glassArt", () => {
   it("marks_the_parts_that_move", () => {
-    const svg = logoArt([{ x: 0, y: 0, w: 700, h: 400 }], 700, 400, "word");
+    const svg = glassArt(200, 80, "word");
     const count = (part: string) => svg.split(`data-part="${part}"`).length - 1;
-    expect([count("glass"), count("line"), count("word"), count("glint")]).toEqual([1, 4, 1, 1]);
+    expect([count("line"), count("word"), count("glint")]).toEqual([4, 1, 1]);
   });
 
   it("escapes_the_word", () => {
-    const svg = logoArt([{ x: 0, y: 0, w: 700, h: 400 }], 700, 400, `<b>&"`);
+    const svg = glassArt(200, 80, `<b>&"`);
     expect(svg).toContain("&lt;b&gt;&amp;&quot;");
     expect(svg).not.toContain("<b>");
+  });
+});
+
+describe("cropArt", () => {
+  it("draws_only_the_card_s_own_part", () => {
+    expect(cropArt(logoArt(1580, 800), { x: 320, y: 0, w: 300, h: 800 })).toContain('width="300" height="800" viewBox="320 0 300 800"');
+  });
+});
+
+describe("scrollNeeded", () => {
+  it("brings_cards_that_start_low_up_to_the_top", () => {
+    expect(scrollNeeded(640, 40)).toBe(586);
+  });
+  it("stays_put_when_the_cards_already_fill_the_view", () => {
+    expect(scrollNeeded(70, 40)).toBe(0);
+    expect(scrollNeeded(-900, 40)).toBe(0);
   });
 });
 
@@ -148,25 +138,5 @@ describe("turnFrames", () => {
       ["y 360deg", 1],
     ]);
     expect(turnFrames("X", 0.2).rotate[1].rotate).toBe("x -180deg");
-  });
-});
-
-describe("cropArt", () => {
-  const boxes: Box[] = [
-    { x: 0, y: 0, w: 300, h: 800 },
-    { x: 320, y: 0, w: 300, h: 800 },
-    { x: 640, y: 0, w: 300, h: 800 },
-    { x: 960, y: 0, w: 300, h: 800 },
-    { x: 1280, y: 0, w: 300, h: 800 },
-  ];
-  const { cx, cy, r } = logoLayout(boxes, 1580, 800, "word");
-  const art = logoArt(boxes, 1580, 800, "word");
-  it("draws_only_the_card_s_own_part", () => {
-    expect(cropArt(art, boxes[1], cx, cy, r)).toContain('width="300" height="800" viewBox="320 0 300 800"');
-  });
-  it("cards_the_glass_never_reaches_carry_no_moving_parts", () => {
-    const moving = boxes.map((b) => cropArt(art, b, cx, cy, r).includes("data-part"));
-    expect(moving[boxes.findIndex((b) => cx >= b.x && cx <= b.x + b.w)]).toBe(true);
-    expect(moving[0]).toBe(false);
   });
 });

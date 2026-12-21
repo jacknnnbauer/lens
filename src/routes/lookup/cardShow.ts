@@ -1,11 +1,11 @@
 // 词典卡片的动画：连按 5 次 Enter 或连点 5 次空白处，露出来的卡片随机来一段（单栏和卡片墙都行）。
-// 拼图翻牌（背面合成一整幅放大的标志）、洗牌开扇（收成一叠、摊开、逐张抽一下、发回）、镜片滑过（放大经过的文字）。
-// 只动替身，不改顺序、内容和滚动位置；动画中按键、点击、滚动立刻还原。减少动画时只轻轻跳一下。
+// 拼图翻牌（背面合成一整页书，正中压一枚放大镜）、洗牌开扇（收成一叠、摊开、逐张抽一下、发回）、镜片滑过（放大经过的文字）。
+// 卡片还没到屏幕上方时先滚过去。只动替身，不改顺序和内容；动画中按键、点击、滚动立刻还原。减少动画时只轻轻跳一下。
 
 import { motionReduced } from "../../theme/motion";
 import { useAppliedTheme } from "../../theme/useApplyTheme";
-import { viewTop } from "../../windows/main/scroll";
-import { cropArt, logoArt, logoLayout, logoMotion, type Box } from "./logoArt";
+import { scrollRoot, viewTop } from "../../windows/main/scroll";
+import { cropArt, GLASS, glassArt, logoArt, logoLayout, logoMotion } from "./logoArt";
 
 export type ShowKind = "flip" | "fan" | "lens";
 const KINDS: ShowKind[] = ["flip", "fan", "lens"];
@@ -131,6 +131,52 @@ export function interrupts(e: { type: string; key?: string }, sinceMs: number, r
   return !(burst && sinceMs < 800);
 }
 
+/** 要往下滚多少，第一张卡片才到屏幕上方；差不多到了、或已经滚过了就是 0 */
+export const scrollNeeded = (cardTop: number, top: number): number => (cardTop - top > 40 ? cardTop - top - 14 : 0);
+
+const GLIDE_MS = 420;
+let gliding = false;
+
+/** 先把卡片滚到屏幕上方（上面有词汇网络等内容时），再播一段动画。途中按键、点击、滚轮就停下，不播了 */
+export async function startCardShow(cards: HTMLElement[], word: string): Promise<void> {
+  if (running || gliding) return;
+  const root = scrollRoot();
+  const by = motionReduced() ? 0 : scrollNeeded(Math.min(...cards.map((c) => c.getBoundingClientRect().top)), viewTop());
+  if (by > 0) {
+    gliding = true;
+    const went = await glideBy(root, by);
+    gliding = false;
+    if (!went) return;
+  }
+  const there = cards.filter((c) => c.isConnected);
+  if (there.length === cards.length) playCardShow(there, word);
+}
+
+function glideBy(root: HTMLElement, by: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const from = root.scrollTop;
+    const began = performance.now();
+    const kinds = ["keydown", "pointerdown", "wheel", "resize"];
+    let frame = 0;
+    const end = (ok: boolean) => {
+      cancelAnimationFrame(frame);
+      for (const t of kinds) window.removeEventListener(t, onInput, true);
+      resolve(ok);
+    };
+    const onInput = (e: Event) => {
+      if (interrupts(e as KeyboardEvent, performance.now() - began, true)) end(false);
+    };
+    for (const t of kinds) window.addEventListener(t, onInput, { capture: true, passive: true });
+    const step = (now: number) => {
+      const k = Math.min(1, Math.max(0, now - began) / GLIDE_MS);
+      root.scrollTop = from + by * (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
+      if (k < 1) frame = requestAnimationFrame(step);
+      else end(true);
+    };
+    frame = requestAnimationFrame(step);
+  });
+}
+
 /** 播一段动画；正在播、或没有卡片露出来时不播（返回 null） */
 export function playCardShow(cards: HTMLElement[], word: string, kind: ShowKind = pickShow(last)): ShowKind | null {
   if (running) return null;
@@ -249,11 +295,10 @@ function buildFlip(stage: HTMLElement, top0: number, shown: Shown[], word: strin
   const top = Math.min(...shown.map((s) => s.y));
   const w = Math.max(...shown.map((s) => s.x + s.w)) - left;
   const h = Math.max(...shown.map((s) => s.y + s.h)) - top;
-  const boxes: Box[] = shown.map((s) => ({ x: s.x - left, y: s.y - top, w: s.w, h: s.h }));
-  const art = logoArt(boxes, w, h, word);
-  const { cx, cy, r } = logoLayout(boxes, w, h, word);
+  const art = logoArt(w, h);
+  const { cx, cy, r, font } = logoLayout(w, h, word);
 
-  const cards = shown.map((s, i) => {
+  const cards = shown.map((s) => {
     const card = document.createElement("div");
     css(card, { position: "absolute", left: `${s.x}px`, top: `${s.y - top0}px`, width: `${s.w}px`, height: `${s.h}px`, transformStyle: "preserve-3d", willChange: "rotate, translate" });
     const axis = flipAxis(s.w, s.h);
@@ -269,17 +314,25 @@ function buildFlip(stage: HTMLElement, top0: number, shown: Shown[], word: strin
     face().appendChild(copy);
     const back = face();
     back.style.transform = `rotate${axis}(180deg)`;
-    back.innerHTML = cropArt(art, boxes[i], cx, cy, r);
+    back.innerHTML = cropArt(art, { x: s.x - left, y: s.y - top, w: s.w, h: s.h });
     stage.appendChild(card);
     return { card, axis, order: s.x - left + (s.y - top) };
   });
+
+  // 放大镜单独一层，盖在所有卡片上面：正好居中，也不会被卡片之间的缝切开
+  const glass = document.createElement("div");
+  const at = r * GLASS.pad;
+  css(glass, { position: "absolute", left: `${left + cx - at}px`, top: `${top - top0 + cy - at}px`, transformOrigin: `${at}px ${at}px`, opacity: "0", willChange: "transform, opacity" });
+  glass.innerHTML = glassArt(r, font, word);
+  stage.appendChild(glass);
 
   return (anims) => {
     // 翻过去以后留出时间放标志自己的动画
     const D = 4700;
     const turn = 900 / D;
     const gap = stagger(cards.length, 95, 700);
-    anims.push(...logoMotion(stage, r, 850 + gap * (cards.length - 1) * 0.3));
+    // 最后一张快翻好时滑进来，第一张往回翻之前离开
+    anims.push(...logoMotion(glass, r, 620 + gap * (cards.length - 1), 60 + D - 900));
     // 从左上往右下依次翻
     [...cards]
       .sort((a, b) => a.order - b.order)

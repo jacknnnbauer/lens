@@ -5,7 +5,7 @@
 import { motionReduced } from "../../theme/motion";
 import { useAppliedTheme } from "../../theme/useApplyTheme";
 import { viewTop } from "../../windows/main/scroll";
-import { logoArt, logoLayout, logoMotion, type Box } from "./logoArt";
+import { cropArt, logoArt, logoLayout, logoMotion, type Box } from "./logoArt";
 
 export type ShowKind = "flip" | "fan" | "lens";
 const KINDS: ShowKind[] = ["flip", "fan", "lens"];
@@ -46,12 +46,35 @@ export const flipAxis = (w: number, h: number): "X" | "Y" => (h > w ? "Y" : "X")
 /** 相邻两张隔多久：卡片多时压缩，总共不超过 total */
 export const stagger = (n: number, step: number, total: number): number => (n <= 1 ? 0 : Math.min(step, total / (n - 1)));
 
+/** 翻过去、停住、翻回来（turn 是翻一次占全程的比例）。转动和抬起分开：
+ *  每次转动从头到尾一条曲线，中途立起来时速度最快；拆成两段的话会在那儿顿一下 */
+export function turnFrames(axis: "X" | "Y", turn: number) {
+  const at = (deg: number) => `${axis.toLowerCase()} ${axis === "X" ? -deg || 0 : deg}deg`;
+  const home = 1 - turn;
+  return {
+    rotate: [
+      { rotate: at(0), offset: 0, easing: TURN },
+      { rotate: at(180), offset: turn },
+      { rotate: at(180), offset: home, easing: TURN },
+      { rotate: at(360), offset: 1 },
+    ],
+    lift: [
+      { translate: "0 0 0px", offset: 0, easing: LIFT },
+      { translate: "0 0 70px", offset: turn / 2, easing: LIFT },
+      { translate: "0 0 0px", offset: turn },
+      { translate: "0 0 0px", offset: home, easing: LIFT },
+      { translate: "0 0 70px", offset: home + turn / 2, easing: LIFT },
+      { translate: "0 0 0px", offset: 1 },
+    ],
+  };
+}
+
 const RADIUS = 14;
 /** 带脚本的词典在沙盒 iframe 里，替身要重新加载；最多等这么久 */
 const FRAME_WAIT_MS = 900;
 const SPRING = "linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017 20.5%, 1.044 24.6%, 1.043 29%, 1.014 38.7%, .998 50%, 1)";
-const TURN_IN = "cubic-bezier(.5, 0, .2, 1)";
-const TURN_OUT = "cubic-bezier(.2, .6, .2, 1)";
+const TURN = "cubic-bezier(.45, .05, .25, 1)";
+const LIFT = "cubic-bezier(.37, 0, .63, 1)";
 const SHADOW = "color-mix(in srgb, #0b1020 24%, transparent)";
 
 /** 一张卡片露出来的那一截（视口坐标） */
@@ -129,19 +152,25 @@ export function playCardShow(cards: HTMLElement[], word: string, kind: ShowKind 
   const onInput = (e: Event) => {
     if (interrupts(e as KeyboardEvent, performance.now() - began, `${window.innerWidth}x${window.innerHeight}` !== size)) stop();
   };
+  const reveal: Array<() => void> = [];
   const stop = () => {
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(frame);
     for (const a of anims) a.cancel();
-    for (const f of undo.reverse()) f();
+    for (const f of [...reveal, ...undo]) f();
     for (const t of ["keydown", "pointerdown", "wheel", "resize"]) window.removeEventListener(t, onInput, true);
     running = null;
   };
   running = stop;
   // 播完自己收尾；中途按键、点击、滚动、改窗口大小立刻还原
   for (const t of ["keydown", "pointerdown", "wheel", "resize"]) window.addEventListener(t, onInput, { capture: true, passive: true });
-  const settle = () => void Promise.all(anims.map((a) => a.finished)).then(stop, () => undefined);
+  // 自然播完时先在舞台底下把真卡片画好，过两帧再撤舞台，交接时不闪不顿
+  const finish = () => {
+    for (const f of reveal) f();
+    requestAnimationFrame(() => requestAnimationFrame(stop));
+  };
+  const settle = () => void Promise.all(anims.map((a) => a.finished)).then(finish, () => undefined);
 
   if (motionReduced()) {
     for (const s of shown) anims.push(s.el.animate([{ transform: "none" }, { transform: "translateY(-4px)" }, { transform: "none" }], { duration: 300, easing: "ease-out" }));
@@ -170,7 +199,7 @@ export function playCardShow(cards: HTMLElement[], word: string, kind: ShowKind 
       for (const { el } of shown) {
         const prev = el.style.visibility;
         el.style.visibility = "hidden";
-        undo.push(() => {
+        reveal.push(() => {
           el.style.visibility = prev;
         });
       }
@@ -178,7 +207,7 @@ export function playCardShow(cards: HTMLElement[], word: string, kind: ShowKind 
     if (!step) return settle();
     const t0 = performance.now();
     const tick = (now: number) => {
-      if (!step(Math.max(0, now - t0))) return stop();
+      if (!step(Math.max(0, now - t0))) return finish();
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -221,12 +250,12 @@ function buildFlip(stage: HTMLElement, top0: number, shown: Shown[], word: strin
   const w = Math.max(...shown.map((s) => s.x + s.w)) - left;
   const h = Math.max(...shown.map((s) => s.y + s.h)) - top;
   const boxes: Box[] = shown.map((s) => ({ x: s.x - left, y: s.y - top, w: s.w, h: s.h }));
-  const art = document.createElement("div");
-  art.innerHTML = logoArt(boxes, w, h, word);
+  const art = logoArt(boxes, w, h, word);
+  const { cx, cy, r } = logoLayout(boxes, w, h, word);
 
-  const cards = shown.map((s) => {
+  const cards = shown.map((s, i) => {
     const card = document.createElement("div");
-    css(card, { position: "absolute", left: `${s.x}px`, top: `${s.y - top0}px`, width: `${s.w}px`, height: `${s.h}px`, transformStyle: "preserve-3d", willChange: "transform" });
+    css(card, { position: "absolute", left: `${s.x}px`, top: `${s.y - top0}px`, width: `${s.w}px`, height: `${s.h}px`, transformStyle: "preserve-3d", willChange: "rotate, translate" });
     const axis = flipAxis(s.w, s.h);
     const radius = `${s.cutTop ? 0 : RADIUS}px ${s.cutTop ? 0 : RADIUS}px ${s.cutBottom ? 0 : RADIUS}px ${s.cutBottom ? 0 : RADIUS}px`;
     const face = (): HTMLElement => {
@@ -240,9 +269,7 @@ function buildFlip(stage: HTMLElement, top0: number, shown: Shown[], word: strin
     face().appendChild(copy);
     const back = face();
     back.style.transform = `rotate${axis}(180deg)`;
-    const slice = art.cloneNode(true) as HTMLElement;
-    css(slice, { position: "absolute", left: `${left - s.x}px`, top: `${top - s.y}px`, width: `${w}px`, height: `${h}px` });
-    back.appendChild(slice);
+    back.innerHTML = cropArt(art, boxes[i], cx, cy, r);
     stage.appendChild(card);
     return { card, axis, order: s.x - left + (s.y - top) };
   });
@@ -250,28 +277,17 @@ function buildFlip(stage: HTMLElement, top0: number, shown: Shown[], word: strin
   return (anims) => {
     // 翻过去以后留出时间放标志自己的动画
     const D = 4700;
-    const turn = 850 / D;
-    const home = 1 - turn;
+    const turn = 900 / D;
     const gap = stagger(cards.length, 95, 700);
-    anims.push(...logoMotion(stage, logoLayout(boxes, w, h, word).r, 850 + gap * (cards.length - 1) * 0.3));
+    anims.push(...logoMotion(stage, r, 850 + gap * (cards.length - 1) * 0.3));
     // 从左上往右下依次翻
     [...cards]
       .sort((a, b) => a.order - b.order)
       .forEach(({ card, axis }, i) => {
-        const at = (deg: number, z = 0) => `translateZ(${z}px) rotate${axis}(${axis === "X" ? -deg : deg}deg)`;
-        anims.push(
-          card.animate(
-            [
-              { transform: at(0), easing: TURN_IN },
-              { transform: at(95, 70), offset: turn / 2, easing: TURN_OUT },
-              { transform: at(180), offset: turn },
-              { transform: at(180), offset: home, easing: TURN_IN },
-              { transform: at(275, 70), offset: home + turn / 2, easing: TURN_OUT },
-              { transform: at(360) },
-            ],
-            { duration: D, delay: i * gap, fill: "both" },
-          ),
-        );
+        const { rotate, lift } = turnFrames(axis, turn);
+        // 晚一点点起步：替身先完整画上屏，头几帧才不丢
+        const timing = { duration: D, delay: 60 + i * gap, fill: "both" as const };
+        anims.push(card.animate(rotate, timing), card.animate(lift, timing));
       });
   };
 }

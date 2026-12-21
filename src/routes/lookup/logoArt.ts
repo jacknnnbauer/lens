@@ -78,6 +78,16 @@ export function logoArt(cards: Box[], w: number, h: number, word: string): strin
   );
 }
 
+/** 从整幅图里裁出一张卡片背面要画的那块：只画自己那么大；放大镜滑进来也碰不到的卡片，把会动的部分拿掉，省得跟着重画 */
+export function cropArt(svg: string, b: Box, cx: number, cy: number, r: number): string {
+  const own = svg.replace(/width="[^"]*" height="[^"]*" viewBox="[^"]*"/, `width="${b.w}" height="${b.h}" viewBox="${b.x} ${b.y} ${b.w} ${b.h}"`);
+  // 镜片从右下滑进来，手柄也在右下，所以右、下两边多留
+  const reached = b.x < cx + r * 2.8 && b.x + b.w > cx - r * 1.2 && b.y < cy + r * 2.8 && b.y + b.h > cy - r * 1.2;
+  if (reached) return own;
+  const at = own.indexOf('<g data-part="glass"');
+  return at < 0 ? own : own.slice(0, at) + "</svg>";
+}
+
 /** 标志自己的动画：放大镜从右下斜着滑进来、转正停住，字行展开、单词放大到位，最后一道反光扫过。
  *  每张卡片背面各有一份图，都用同一条时间线（从 startMs 起），拼起来才对得上 */
 export function logoMotion(root: ParentNode, r: number, startMs: number): Animation[] {

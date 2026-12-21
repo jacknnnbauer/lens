@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { burstCounter, fanAngles, flipAxis, pickShow, stagger, interrupts } from "./cardShow";
-import { logoArt, logoLayout, type Box } from "./logoArt";
+import { burstCounter, fanAngles, flipAxis, pickShow, stagger, interrupts, turnFrames } from "./cardShow";
+import { cropArt, logoArt, logoLayout, type Box } from "./logoArt";
 
 describe("burstCounter", () => {
   it("fires on the 5th hit within 3 seconds and starts over", () => {
@@ -135,5 +135,38 @@ describe("interrupts", () => {
   it("a_resize_event_only_counts_when_the_size_changed", () => {
     expect(interrupts({ type: "resize" }, 900, false)).toBe(false);
     expect(interrupts({ type: "resize" }, 130, true)).toBe(true);
+  });
+});
+
+describe("turnFrames", () => {
+  it("each_half_turn_is_one_stretch_so_it_never_pauses_on_edge", () => {
+    const { rotate } = turnFrames("Y", 0.2);
+    expect(rotate.map((k) => [k.rotate, k.offset])).toEqual([
+      ["y 0deg", 0],
+      ["y 180deg", 0.2],
+      ["y 180deg", 0.8],
+      ["y 360deg", 1],
+    ]);
+    expect(turnFrames("X", 0.2).rotate[1].rotate).toBe("x -180deg");
+  });
+});
+
+describe("cropArt", () => {
+  const boxes: Box[] = [
+    { x: 0, y: 0, w: 300, h: 800 },
+    { x: 320, y: 0, w: 300, h: 800 },
+    { x: 640, y: 0, w: 300, h: 800 },
+    { x: 960, y: 0, w: 300, h: 800 },
+    { x: 1280, y: 0, w: 300, h: 800 },
+  ];
+  const { cx, cy, r } = logoLayout(boxes, 1580, 800, "word");
+  const art = logoArt(boxes, 1580, 800, "word");
+  it("draws_only_the_card_s_own_part", () => {
+    expect(cropArt(art, boxes[1], cx, cy, r)).toContain('width="300" height="800" viewBox="320 0 300 800"');
+  });
+  it("cards_the_glass_never_reaches_carry_no_moving_parts", () => {
+    const moving = boxes.map((b) => cropArt(art, b, cx, cy, r).includes("data-part"));
+    expect(moving[boxes.findIndex((b) => cx >= b.x && cx <= b.x + b.w)]).toBe(true);
+    expect(moving[0]).toBe(false);
   });
 });

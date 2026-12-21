@@ -5,7 +5,7 @@
 import { motionReduced } from "../../theme/motion";
 import { useAppliedTheme } from "../../theme/useApplyTheme";
 import { viewTop } from "../../windows/main/scroll";
-import { logoArt, type Box } from "./logoArt";
+import { logoArt, logoLayout, logoMotion, type Box } from "./logoArt";
 
 export type ShowKind = "flip" | "fan" | "lens";
 const KINDS: ShowKind[] = ["flip", "fan", "lens"];
@@ -236,10 +236,12 @@ function buildFlip(stage: HTMLElement, top0: number, shown: Shown[], word: strin
   });
 
   return (anims) => {
-    const D = 3500;
+    // 翻过去以后留出时间放标志自己的动画
+    const D = 4700;
     const turn = 850 / D;
     const home = 1 - turn;
     const gap = stagger(cards.length, 95, 700);
+    anims.push(...logoMotion(stage, logoLayout(boxes, w, h, word).r, 850 + gap * (cards.length - 1) * 0.3));
     // 从左上往右下依次翻
     [...cards]
       .sort((a, b) => a.order - b.order)

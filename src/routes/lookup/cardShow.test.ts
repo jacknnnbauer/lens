@@ -106,6 +106,12 @@ describe("logoLayout", () => {
 });
 
 describe("logoArt", () => {
+  it("marks_the_parts_that_move", () => {
+    const svg = logoArt([{ x: 0, y: 0, w: 700, h: 400 }], 700, 400, "word");
+    const count = (part: string) => svg.split(`data-part="${part}"`).length - 1;
+    expect([count("glass"), count("line"), count("word"), count("glint")]).toEqual([1, 4, 1, 1]);
+  });
+
   it("escapes_the_word", () => {
     const svg = logoArt([{ x: 0, y: 0, w: 700, h: 400 }], 700, 400, `<b>&"`);
     expect(svg).toContain("&lt;b&gt;&amp;&quot;");

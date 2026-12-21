@@ -204,6 +204,14 @@ export const en: Record<string, string> = {
 
   // ── 词典库 ──
   "选择词典文件": "Choose dictionary files",
+  "导入": "Import",
+  "词典文件…": "Dictionary files…",
+  "整个文件夹…": "A whole folder…",
+  "选一个或多个 .mdx / .ifo / .json": "One or more .mdx / .ifo / .json files",
+  "自动找出里面所有的词典": "Finds every dictionary inside",
+  "选择词典所在的文件夹": "Choose a folder with dictionaries",
+  "没有找到词典。支持 MDict（.mdx）和 StarDict（.ifo）。": "No dictionaries found. MDict (.mdx) and StarDict (.ifo) are supported.",
+  "找到的 {n} 部词典都已经导入过了": "All {n} dictionaries found are already imported",
   "词典（.mdx / .ifo / .json）": "Dictionaries (.mdx / .ifo / .json)",
   "添加在线词典": "Add online dictionary",
   "正在建索引：{file}（{i}/{n}）": "Indexing {file} ({i}/{n})",

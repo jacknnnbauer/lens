@@ -83,28 +83,40 @@ pub struct IndexProgress {
     pub reindex: bool,
 }
 
-/// 后台依次导入；每个文件开始、完成或失败时推送 `dict:index-progress`。立即返回。
+/// 选中的文件和文件夹里找到几部词典、其中几部要导入
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPlan {
+    pub found: usize,
+    pub queued: usize,
+}
+
+/// 后台依次导入；每个文件开始、完成或失败时推送 `dict:index-progress`。找齐词典文件就返回，不等导入完。
 #[tauri::command]
-pub async fn import_dicts(app: AppHandle, paths: Vec<String>) -> Result<()> {
+pub async fn import_dicts(app: AppHandle, paths: Vec<String>) -> Result<ImportPlan> {
+    // 文件夹展开成里面的词典；文件夹里已经导入过的跳过（直接选中的照旧报「已导入」）
+    let app0 = app.clone();
+    let (found, paths) = tokio::task::spawn_blocking(move || {
+        let state = app0.state::<AppState>();
+        let raw: Vec<std::path::PathBuf> = paths.iter().map(std::path::PathBuf::from).collect();
+        let all = import::expand_dict_paths(&raw);
+        let found = all.len();
+        let fresh: Vec<String> = all
+            .into_iter()
+            .filter(|(p, from_dir)| {
+                !*from_dir || {
+                    let abs = std::path::absolute(p).unwrap_or_else(|_| p.clone()).to_string_lossy().into_owned();
+                    !matches!(state.db.with_conn(|c| crate::db::dicts::find_id_by_path(c, &abs)), Ok(Some(_)))
+                }
+            })
+            .map(|(p, _)| p.to_string_lossy().into_owned())
+            .collect();
+        (found, fresh)
+    })
+    .await
+    .unwrap_or_default();
+    let plan = ImportPlan { found, queued: paths.len() };
     tauri::async_runtime::spawn(async move {
-        // 文件夹展开成里面的词典；文件夹里已经导入过的悄悄跳过（直接选中的照旧报「已导入」）
-        let app0 = app.clone();
-        let paths: Vec<String> = tokio::task::spawn_blocking(move || {
-            let state = app0.state::<AppState>();
-            let raw: Vec<std::path::PathBuf> = paths.iter().map(std::path::PathBuf::from).collect();
-            import::expand_dict_paths(&raw)
-                .into_iter()
-                .filter(|(p, from_dir)| {
-                    !*from_dir || {
-                        let abs = std::path::absolute(p).unwrap_or_else(|_| p.clone()).to_string_lossy().into_owned();
-                        !matches!(state.db.with_conn(|c| crate::db::dicts::find_id_by_path(c, &abs)), Ok(Some(_)))
-                    }
-                })
-                .map(|(p, _)| p.to_string_lossy().into_owned())
-                .collect()
-        })
-        .await
-        .unwrap_or_default();
         let total = paths.len();
         for (index, path) in paths.into_iter().enumerate() {
             let progress = |phase, dict_id, name, error| IndexProgress {
@@ -139,7 +151,7 @@ pub async fn import_dicts(app: AppHandle, paths: Vec<String>) -> Result<()> {
             let _ = app.emit(EVENT_INDEX_PROGRESS, event);
         }
     });
-    Ok(())
+    Ok(plan)
 }
 
 /// 正在（或排队）重建索引的词典：启动时自动排的和手动点的不重复

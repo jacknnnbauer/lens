@@ -4,6 +4,8 @@ import { create } from "zustand";
 import { createProfile, deleteProfile, importDicts, listDicts, listProfiles, onIndexProgress, removeDict, renameDict, renameProfile, reorderDicts, reorderProfiles, setProfileDict, relinkDict, reindexDict } from "../ipc/dicts";
 import { useSettings } from "./settings";
 import { useLookup } from "./lookup";
+import { toast } from "./toast";
+import { tr } from "../i18n";
 import type { DictInfo, IndexProgress, ProfileInfo } from "../ipc/types";
 
 interface DictsState {
@@ -67,7 +69,10 @@ export const useDicts = create<DictsState>((set, get) => ({
   importPaths: async (paths) => {
     if (paths.length === 0) return;
     try {
-      await importDicts(paths);
+      const { found, queued } = await importDicts(paths);
+      // 选了文件夹却什么都没发生时说一声
+      if (found === 0) toast(tr("没有找到词典。支持 MDict（.mdx）和 StarDict（.ifo）。"));
+      else if (queued === 0) toast(tr("找到的 {n} 部词典都已经导入过了", { n: found }));
     } catch (e) {
       set({ error: String(e) });
     }

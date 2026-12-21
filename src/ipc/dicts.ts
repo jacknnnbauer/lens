@@ -8,8 +8,14 @@ export function listDicts(): Promise<DictInfo[]> {
   return invoke<DictInfo[]>("list_dicts");
 }
 
-/** 后台依次导入，立即返回；进度见 onIndexProgress。 */
-export function importDicts(paths: string[]): Promise<void> {
+/** 选中的文件和文件夹里找到几部词典（found）、其中几部要导入（queued，已导入过的不算） */
+export interface ImportPlan {
+  found: number;
+  queued: number;
+}
+
+/** 后台依次导入，找齐词典文件就返回；进度见 onIndexProgress。 */
+export function importDicts(paths: string[]): Promise<ImportPlan> {
   return invoke("import_dicts", { paths });
 }
 

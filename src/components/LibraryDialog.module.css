@@ -42,6 +42,17 @@
   cursor: pointer;
 }
 
+.importItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.importItem small {
+  font-size: 11px;
+  color: var(--faint);
+}
+
 .iconBtn {
   display: flex;
   padding: 6px;

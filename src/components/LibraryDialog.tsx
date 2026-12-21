@@ -4,7 +4,8 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useEffect, useRef, useState } from "react";
 import { fileName, useDicts } from "../stores/dicts";
-import { CloseIcon, GripIcon, PlusIcon } from "./icons";
+import { CloseIcon, GripIcon } from "./icons";
+import { ImportMenu } from "./ImportMenu";
 import { useDragReorder } from "./useDragReorder";
 import styles from "./LibraryDialog.module.css";
 import { AddOnlinePanel, OnlineSettings, onlineMeta } from "./OnlineDicts";
@@ -55,6 +56,10 @@ export function LibraryDialog({ open, onClose }: Props) {
     return () => void off.then((f) => f());
   }, [open, importPaths]);
 
+  const pickFolder = async () => {
+    const picked = await openFileDialog({ directory: true, multiple: true, title: tr("选择词典所在的文件夹") });
+    if (picked) await importPaths(Array.isArray(picked) ? picked : [picked]);
+  };
   const pick = async () => {
     const picked = await openFileDialog({
       multiple: true,
@@ -98,10 +103,7 @@ export function LibraryDialog({ open, onClose }: Props) {
         <button type="button" className={styles.ghost} aria-expanded={adding} onClick={() => setAdding((a) => !a)}>
           {tr("添加在线词典")}
         </button>
-        <button type="button" className={styles.primary} onClick={() => void pick()}>
-          <PlusIcon />
-          {tr("导入词典…")}
-        </button>
+        <ImportMenu onFiles={() => void pick()} onFolder={() => void pickFolder()} />
         <button type="button" className={styles.iconBtn} aria-label={tr("关闭")} onClick={onClose}>
           <CloseIcon />
         </button>

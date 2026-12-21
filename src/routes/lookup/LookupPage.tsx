@@ -54,8 +54,6 @@ interface Props {
   /** 反查条的「全部」：到反查与全文页 */
   onOpenSearch: () => void;
   showJumpBar: boolean;
-  /** 双栏/三栏：结果上方显示大号词头 */
-  showHeadword: boolean;
 }
 
 /** 搜索框停下来多久算「这句打完了」，再交给整句翻译 */
@@ -66,7 +64,7 @@ function cardToggles(): HTMLElement[] {
 }
 
 export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPage(
-  { actions, onOpenLibrary, onOpenSearch, showJumpBar, showHeadword },
+  { actions, onOpenLibrary, onOpenSearch, showJumpBar },
   ref,
 ) {
   const { handle, cards, done, suggestions, error, search, queryOnline } = useLookup();
@@ -380,15 +378,6 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
         </button>
         {actions}
       </div>
-
-      {showHeadword && headword && (
-        <header className={styles.headword} data-ui="headword">
-          <h1>{headword}</h1>
-          <span>
-            {tr("{hits}/{total} 部词典命中", { hits: hitCount, total: cards.length })}
-          </span>
-        </header>
-      )}
 
       {otherForm && handle && (
         <p className={styles.otherForm}>

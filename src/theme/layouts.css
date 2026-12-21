@@ -30,27 +30,6 @@
   color: var(--accent);
 }
 
-/* 词头像报头：大号斜体衬线，下面一道粗线 */
-[data-theme="etching"] [data-ui="headword"] {
-  padding-bottom: 10px;
-  border-bottom: 2px solid var(--text);
-}
-
-[data-theme="etching"] [data-ui="headword"] h1 {
-  font-family: var(--font-display);
-  font-size: 58px;
-  font-style: italic;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-}
-
-[data-theme="etching"] [data-ui="headword"] span {
-  font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
 /* 搜索框只剩一道下划线，像在纸上填空 */
 [data-theme="etching"] [data-ui="search"] {
   border: 0;
@@ -156,39 +135,6 @@
   font-family: var(--font-display);
   font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* 词头：粗无衬线大字，前面一块红色方块；命中数做成黑底反白的标签 */
-[data-theme="bauhaus"] [data-ui="headword"] {
-  align-items: center;
-}
-
-[data-theme="bauhaus"] [data-ui="headword"] h1 {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-family: var(--font-display);
-  font-size: 60px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-[data-theme="bauhaus"] [data-ui="headword"] h1::before {
-  content: "";
-  flex: none;
-  width: 22px;
-  height: 22px;
-  background: var(--block-red);
-}
-
-[data-theme="bauhaus"] [data-ui="headword"] span {
-  padding: 3px 10px;
-  background: var(--block-ink);
-  color: var(--panel);
-  font-family: var(--font-display);
-  font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -330,13 +276,6 @@
   background: var(--glass);
 }
 
-[data-theme="glass"] [data-ui="headword"] span {
-  padding: 2px 10px;
-  border: 1px solid var(--glass-edge);
-  border-radius: 999px;
-  background: var(--glass);
-}
-
 [data-theme="glass"] [data-ui="canvas"] {
   border-radius: 16px;
   background-color: var(--glass);
@@ -416,13 +355,6 @@
   box-shadow: var(--bloom-shadow);
 }
 
-[data-theme="bloom"] [data-ui="headword"] span {
-  padding: 2px 10px;
-  border: 1px solid var(--bloom-edge);
-  border-radius: 999px;
-  background: var(--bloom-pane-strong);
-}
-
 [data-theme="bloom"] [data-ui="canvas"] {
   border-radius: 12px;
   background-color: var(--bloom-pane);
@@ -440,11 +372,7 @@
   background: rgb(251 245 232 / 93%);
 }
 
-/* 直接压在画上的大字词头、浮在画上的窗口按钮：一圈纸色光晕，不加底框 */
-[data-theme="bloom"] [data-ui="headword"] {
-  text-shadow: 0 0 2px rgb(252 246 232 / 95%), 0 0 10px rgb(252 246 232 / 90%), 0 0 24px rgb(252 246 232 / 70%);
-}
-
+/* 浮在画上的窗口按钮：一圈纸色光晕，不加底框 */
 [data-theme="bloom"] [data-ui="titleband"] button svg {
   filter: drop-shadow(0 0 2px rgb(252 246 232)) drop-shadow(0 0 6px rgb(252 246 232 / 90%));
 }

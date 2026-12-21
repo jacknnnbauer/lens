@@ -117,7 +117,6 @@ export const en: Record<string, string> = {
   "收藏到生词本 · {key}": "Save to wordbook · {key}",
   "导出 PDF 或 HTML（{key}）": "Export PDF or HTML ({key})",
   "导出 PDF 或 HTML · {key}": "Export PDF or HTML · {key}",
-  "{hits}/{total} 部词典命中": "Found in {hits} of {total} dictionaries",
   "跳转到词典": "Jump to dictionary",
   "Tab / Shift+Tab 跳转": "Tab / Shift+Tab to jump",
   "没有找到「{q}」": "No results for “{q}”",

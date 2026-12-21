@@ -38,6 +38,19 @@ describe("reflow", () => {
     expect(t).toContain("boat moved on");
   });
 
+  it.each([0x00, 0x03, 0x1f, 0x7f, 0x9f, 0xf020, 0xf0a0, 0xfffd])("spaces_missing_from_the_font_map_become_spaces U+%s", (code) => {
+    // 字体的编码表漏了空格：pdf.js 给出的是控制字符、私有区字符或替换符，网页上显示成方格
+    const odd = String.fromCharCode(code);
+    const t = allText([page(1, [[100, FULL.replace(/ /g, odd)], [112, `and that${odd}${odd}was all.`]])]);
+    expect(t).toBe(`${FULL} and that was all.`);
+  });
+
+  it("symbol_font_bullets_become_real_bullets", () => {
+    const html = reflow([page(1, [[100, "\uf0b7 first thing"], [112, "\uf0a7 second thing"]])], [], never).chapters.map((c) => c.html).join("");
+    expect(html).toContain("<p>• first thing</p>");
+    expect(html).toContain("<p>• second thing</p>");
+  });
+
   it("joins_lines_into_paragraphs", () => {
     const pages = [
       page(1, [

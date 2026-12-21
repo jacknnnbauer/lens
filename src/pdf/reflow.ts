@@ -56,9 +56,16 @@ interface Line {
   text: string;
 }
 
+/** 有些 PDF 的字体编码表漏了空格，取出来的是控制字符、符号字体的空格或替换符，网页上会显示成方格 */
+const ODD_SPACE = /[\u0000-\u001f\u007f-\u009f\uf020\uf0a0\ufffd]/g;
+/** 符号字体的项目符号（圆点、方块） */
+const SYMBOL_BULLET = /[\uf0b7\uf0a7]/g;
+
 const clean = (s: string) =>
   s
     .normalize("NFKC")
+    .replace(ODD_SPACE, " ")
+    .replace(SYMBOL_BULLET, "•")
     .replace(/­/g, "")
     .replace(/[‐‑]/g, "-");
 

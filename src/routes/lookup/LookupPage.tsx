@@ -33,6 +33,7 @@ import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
 import type { CopyFormat } from "../../copy/convert";
 import { copyCard, copyMerged, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
+import { burstCounter, playCardShow, stopCardShow } from "./cardShow";
 import { riseIn } from "./riseIn";
 import { scrollRoot, scrollToTop } from "../../windows/main/scroll";
 import styles from "./LookupPage.module.css";
@@ -237,6 +238,46 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
     };
     window.addEventListener("keydown", onType);
     return () => window.removeEventListener("keydown", onType);
+  }, []);
+
+  // 3 张以上词典卡片时，词不变连按 5 次 Enter，或在空白处连点 5 次（3 秒内），卡片随机来一段动画（见 cardShow）
+  useEffect(() => {
+    const enters = burstCounter(5, 3000);
+    const clicks = burstCounter(5, 3000);
+    let lastQuery = "";
+    const play = () => {
+      const { done: ready, handle: h, cards: found } = useLookup.getState();
+      const list = Array.from(document.querySelectorAll<HTMLElement>("article[id^='dict-']"));
+      if (!ready || !h || list.length < 3) return;
+      playCardShow(list, found.find((c) => c.status === "hit")?.entries[0]?.headword || h.normalized || h.query);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+      if (useRoute.getState().page !== "lookup") return;
+      const box = (e.target as HTMLElement | null)?.closest?.("[data-ui=search]");
+      const q = (e.target as HTMLTextAreaElement | null)?.value ?? "";
+      if (!box || !q.trim()) return enters.reset();
+      if (q !== lastQuery) {
+        lastQuery = q;
+        enters.reset();
+      }
+      if (enters.hit(e.timeStamp)) play();
+    };
+    // 空白处：查词页主区里，不落在卡片、按钮、文字、输入框等任何内容上
+    const CONTENT = "article, button, a, input, textarea, select, label, summary, [role], [contenteditable], svg, img, p, span, li, h1, h2, h3, h4, strong, em, code, kbd, mark, dialog";
+    const onClick = (e: MouseEvent) => {
+      if (e.button !== 0 || useRoute.getState().page !== "lookup") return;
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest("main") || t.closest(CONTENT) || !(window.getSelection()?.isCollapsed ?? true)) return clicks.reset();
+      if (clicks.hit(e.timeStamp)) play();
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick);
+      stopCardShow();
+    };
   }, []);
 
   // 聚焦搜索框、收藏、导出、复制当前 / 全部词典（组合键可在设置里改，见 src/keys.ts）

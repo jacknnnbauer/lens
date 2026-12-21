@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { burstCounter, fanAngles, flipAxis, pickShow, stagger } from "./cardShow";
+import { burstCounter, fanAngles, flipAxis, pickShow, stagger, interrupts } from "./cardShow";
 import { logoArt, logoLayout, type Box } from "./logoArt";
 
 describe("burstCounter", () => {
@@ -116,5 +116,24 @@ describe("logoArt", () => {
     const svg = logoArt([{ x: 0, y: 0, w: 700, h: 400 }], 700, 400, `<b>&"`);
     expect(svg).toContain("&lt;b&gt;&amp;&quot;");
     expect(svg).not.toContain("<b>");
+  });
+});
+
+describe("interrupts", () => {
+  const key = (k: string) => ({ type: "keydown", key: k });
+  it("the_rest_of_the_burst_does_not_end_the_show_it_started", () => {
+    expect(interrupts(key("Enter"), 130, false)).toBe(false);
+    expect(interrupts({ type: "pointerdown" }, 130, false)).toBe(false);
+  });
+  it("later_presses_and_other_input_end_it", () => {
+    expect(interrupts(key("Enter"), 900, false)).toBe(true);
+    expect(interrupts({ type: "pointerdown" }, 900, false)).toBe(true);
+    expect(interrupts(key("Escape"), 130, false)).toBe(true);
+    expect(interrupts(key("a"), 130, false)).toBe(true);
+    expect(interrupts({ type: "wheel" }, 130, false)).toBe(true);
+  });
+  it("a_resize_event_only_counts_when_the_size_changed", () => {
+    expect(interrupts({ type: "resize" }, 900, false)).toBe(false);
+    expect(interrupts({ type: "resize" }, 130, true)).toBe(true);
   });
 });

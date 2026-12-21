@@ -101,6 +101,13 @@ function cloneCard(s: Shown): HTMLElement {
 let running: (() => void) | null = null;
 let last: ShowKind | null = null;
 
+/** 这个事件要不要打断正在播的动画。刚开播的 0.8 秒里，连按、连点多出来的那几下不算 */
+export function interrupts(e: { type: string; key?: string }, sinceMs: number, resized: boolean): boolean {
+  if (e.type === "resize") return resized;
+  const burst = e.type === "pointerdown" || (e.type === "keydown" && e.key === "Enter");
+  return !(burst && sinceMs < 800);
+}
+
 /** 播一段动画；正在播、或没有卡片露出来时不播（返回 null） */
 export function playCardShow(cards: HTMLElement[], word: string, kind: ShowKind = pickShow(last)): ShowKind | null {
   if (running) return null;
@@ -117,18 +124,23 @@ export function playCardShow(cards: HTMLElement[], word: string, kind: ShowKind 
   const undo: Array<() => void> = [];
   let frame = 0;
   let stopped = false;
+  const began = performance.now();
+  const size = `${window.innerWidth}x${window.innerHeight}`;
+  const onInput = (e: Event) => {
+    if (interrupts(e as KeyboardEvent, performance.now() - began, `${window.innerWidth}x${window.innerHeight}` !== size)) stop();
+  };
   const stop = () => {
     if (stopped) return;
     stopped = true;
     cancelAnimationFrame(frame);
     for (const a of anims) a.cancel();
     for (const f of undo.reverse()) f();
-    for (const t of ["keydown", "pointerdown", "wheel", "resize"]) window.removeEventListener(t, stop, true);
+    for (const t of ["keydown", "pointerdown", "wheel", "resize"]) window.removeEventListener(t, onInput, true);
     running = null;
   };
   running = stop;
   // 播完自己收尾；中途按键、点击、滚动、改窗口大小立刻还原
-  for (const t of ["keydown", "pointerdown", "wheel", "resize"]) window.addEventListener(t, stop, { capture: true, passive: true });
+  for (const t of ["keydown", "pointerdown", "wheel", "resize"]) window.addEventListener(t, onInput, { capture: true, passive: true });
   const settle = () => void Promise.all(anims.map((a) => a.finished)).then(stop, () => undefined);
 
   if (motionReduced()) {

@@ -37,6 +37,8 @@ pub struct Appearance {
     pub language: String,
     /// 运行词典自带的脚本（放在隔离的沙盒里）
     pub dict_scripts: bool,
+    /// 允许加载网络图片、音频、视频的词典（id）；默认都不联网
+    pub online_dicts: Vec<String>,
     /// 减少动画：滚动、展开、弹出都直接到位
     pub reduce_motion: bool,
 }
@@ -59,6 +61,7 @@ impl Default for Appearance {
             gloss_font: "serif".into(),
             language: "zh".into(),
             dict_scripts: true,
+            online_dicts: Vec::new(),
             reduce_motion: false,
         }
     }

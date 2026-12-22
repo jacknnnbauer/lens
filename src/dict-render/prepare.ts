@@ -3,7 +3,8 @@
 // - `sound://x` → `data-sound`（lens:// 地址，点击播放）
 // - `entry://word`、`bword://word` → `data-entry`（点击在应用内查词）；`entry://#a` → 页内锚点
 // - 相对路径 / 以 `/` 开头的路径 → lens://res/<dictId>/…
-// - 资源类属性（img/link/audio…）只允许 lens:// 与 data:image，外网资源一律去掉（不发起网络请求）
+// - 资源类属性（img/link/audio…）只允许 lens:// 与 data:image，外网资源不加载，地址存进 data-blocked-<属性>（见 remote.ts）
+// - 指向音频文件的外链 → `data-sound`，点了在软件里播放
 // - 外链 http(s)/mailto 保留并标 `data-external`，点击时交给系统浏览器
 
 import DOMPurify from "dompurify";
@@ -21,6 +22,9 @@ export interface PreparedEntry {
 const SUMMARY_CHARS = 120;
 const RESOURCE_TAGS = new Set(["img", "link", "audio", "video", "source", "track", "image", "input"]);
 
+/** 浏览器能直接播放的音频文件 */
+const AUDIO_FILE = /\.(?:mp3|wav|ogg|oga|opus|m4a|aac|flac)(?:[?#]|$)/i;
+
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
@@ -37,7 +41,8 @@ function decodeTarget(s: string): string {
 function rewriteUrl(el: Element, attr: string, dictId: string, scripts: boolean): void {
   const raw = el.getAttribute(attr);
   if (raw === null) return;
-  const url = raw.trim();
+  // //host/… 省略了协议：按 https 算
+  const url = raw.trim().replace(/^\/\/(?=[^/])/, "https://");
   const tag = el.tagName.toLowerCase();
   const isResource = RESOURCE_TAGS.has(tag) || attr !== "href";
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase();
@@ -63,7 +68,10 @@ function rewriteUrl(el: Element, attr: string, dictId: string, scripts: boolean)
     if (isLensUrl(url)) return;
     if (isResource) {
       el.removeAttribute(attr);
-      el.setAttribute("data-blocked", url);
+      el.setAttribute(`data-blocked-${attr.replace("xlink:", "")}`, url);
+    } else if (tag === "a" && scheme !== "mailto" && AUDIO_FILE.test(url)) {
+      el.setAttribute("data-sound", url);
+      el.setAttribute(attr, "#");
     } else {
       el.setAttribute("data-external", "");
     }
@@ -159,7 +167,7 @@ function purifier() {
 const SANITIZE: Parameters<typeof DOMPurify.sanitize>[1] = {
   FORCE_BODY: true,
   ADD_TAGS: ["link", "style"],
-  ADD_ATTR: ["rel", "target", "data-entry", "data-sound", "data-external", "data-blocked"],
+  ADD_ATTR: ["rel", "target", "data-entry", "data-sound", "data-external"],
   FORBID_TAGS: ["script", "form", "iframe", "object", "embed", "base", "meta", "input", "textarea", "select", "button"],
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|data:image\/)/i,
 };

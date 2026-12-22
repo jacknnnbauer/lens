@@ -10,6 +10,7 @@ import { useAppliedTheme } from "../theme/useApplyTheme";
 import { contrastKit, parseColor, type RGB } from "./contrast";
 import { frameRuntime, type FrameMessage, type FrameOpts } from "./frameRuntime";
 import { lensBase } from "./lensUrl";
+import { soundFailed } from "./sound";
 
 /** 释义区用到的主题变量，抄进 iframe（CSS 变量穿不过 iframe） */
 const VARS = ["--text", "--accent", "--font-gloss", "--gloss-size", "--panel", "--raised", "--muted", "--border", "--scrollbar", "--scrollbar-hover"];
@@ -100,7 +101,7 @@ export function buildFrameDoc(html: string, baseCss: string, vars: string, opts:
   html = deferResources(html, opts.base);
   const runtime = `(${frameRuntime.toString()})(${contrastKit.toString()}, ${JSON.stringify(opts)});`;
   return (
-    `<!doctype html><html><head><meta charset="utf-8">` +
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">` +
     `<style id="lens-hide">html{visibility:hidden}</style>` +
     `<style>:root{${vars}color-scheme:${opts.dark ? "dark" : "light"}}html,body{margin:0;padding:0;background:transparent}html{overflow:hidden!important}body{display:flow-root;overflow:visible!important}${base}</style>` +
     `<script>${runtime.replace(/<\/script/gi, "<\\/script")}</script>` +
@@ -113,14 +114,18 @@ interface Props {
   baseCss: string;
   onEntry: (word: string) => void;
   dictId?: string;
+  /** 网络图片、视频没加载出来 */
+  onNetError?: () => void;
 }
 
-export function FrameBody({ html, baseCss, onEntry, dictId }: Props) {
+export function FrameBody({ html, baseCss, onEntry, dictId, onNetError }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(0);
   const onEntryRef = useRef(onEntry);
   onEntryRef.current = onEntry;
+  const onNetErrorRef = useRef(onNetError);
+  onNetErrorRef.current = onNetError;
   const theme = useAppliedTheme((s) => s.theme);
   const dark = useAppliedTheme((s) => s.dark);
   const trigger = (useSettings((s) => s.settings?.capture?.inAppTrigger) ?? "dblclick") as FrameOpts["trigger"];
@@ -152,7 +157,10 @@ export function FrameBody({ html, baseCss, onEntry, dictId }: Props) {
       if (m.type === "height") setHeight(m.height);
       else if (m.type === "entry") onEntryRef.current(m.word);
       else if (m.type === "external" && /^(https?|mailto):/i.test(m.url)) void openUrl(m.url);
-      else if (m.type === "scroll") {
+      else if (m.type === "neterror") {
+        if (m.sound) soundFailed();
+        else onNetErrorRef.current?.();
+      } else if (m.type === "scroll") {
         const f = frame.current;
         const sp = scrollParent(f);
         if (sp) sp.scrollTo({ top: sp.scrollTop + f.getBoundingClientRect().top - sp.getBoundingClientRect().top + m.top, behavior: motionReduced() ? "auto" : "smooth" });

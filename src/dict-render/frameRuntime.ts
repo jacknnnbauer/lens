@@ -21,6 +21,8 @@ export type FrameMessage =
   | { lensFrame: true; type: "height"; height: number }
   | { lensFrame: true; type: "entry"; word: string }
   | { lensFrame: true; type: "external"; url: string }
+  /** 网络图片、音频、视频没加载出来 */
+  | { lensFrame: true; type: "neterror"; sound: boolean }
   | { lensFrame: true; type: "scroll"; top: number }
   | { lensFrame: true; type: "lookup"; text: string; phrase: boolean; paragraph: string | null; sel16: [number, number] | null };
 
@@ -192,11 +194,14 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     show();
   }
 
+  const remote = (u: string | null) => !!u && /^https?:/i.test(u) && !u.startsWith(o.base);
+
   // 词典里缺的图片（发音小喇叭等）不显示破图标
   document.addEventListener(
     "error",
     (e) => {
       const t = e.target as HTMLElement | null;
+      if (t && /^(IMG|VIDEO|AUDIO|SOURCE)$/.test(t.tagName) && remote(t.getAttribute("src"))) post({ type: "neterror", sound: false });
       if (!t || t.tagName !== "IMG") return;
       // 高清图缺了先退回普通图
       if (t.hasAttribute("srcset")) t.removeAttribute("srcset");
@@ -212,7 +217,8 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     const href = a.getAttribute("href") ?? "";
     if (a.hasAttribute("data-sound")) {
       e.preventDefault();
-      new Audio(a.getAttribute("data-sound") ?? "").play().catch(() => undefined);
+      const url = a.getAttribute("data-sound");
+      new Audio(url ?? "").play().catch(() => remote(url) && post({ type: "neterror", sound: true }));
     } else if (a.hasAttribute("data-entry")) {
       e.preventDefault();
       const word = a.getAttribute("data-entry") ?? "";

@@ -2,10 +2,13 @@
 // 链接点击在宿主侧统一处理。带脚本的词条改由 FrameBody 放进沙盒 iframe，脚本在那里执行。
 
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAppliedTheme } from "../theme/useApplyTheme";
 import { adjustContrast, parseColor, type RGB } from "./contrast";
-import { lensUrl } from "./lensUrl";
+import styles from "./DictBody.module.css";
+import { isLensUrl, lensUrl } from "./lensUrl";
+import { allowRemote, blockedHosts, setRemoteAllowed, useRemoteAllowed } from "./remote";
+import { playSound } from "./sound";
 import { scopeCss } from "./scopeCss";
 import { FrameBody } from "./FrameBody";
 import { useSettings } from "../stores/settings";
@@ -117,22 +120,50 @@ function cssVarColor(el: Element, name: string): RGB | null {
   return parseColor(getComputedStyle(el).getPropertyValue(name))?.rgb ?? null;
 }
 
-function play(url: string) {
-  new Audio(url).play().catch((e) => console.warn(tr("发音播放失败"), url, e));
-}
-
 export function DictBody(props: Props) {
   const scripts = useSettings((s) => s.settings?.appearance?.dictScripts) ?? true;
-  if (props.frame !== undefined && scripts) {
-    return <FrameBody html={props.frame} baseCss={BASE_CSS} onEntry={props.onEntry} dictId={props.dictId} />;
-  }
-  return <ShadowBody {...props} />;
+  const { dictId, onEntry } = props;
+  const framed = props.frame !== undefined && scripts;
+  const source = framed ? (props.frame ?? "") : props.html;
+  const allowed = useRemoteAllowed(dictId);
+  const hosts = useMemo(() => blockedHosts(source), [source]);
+  const html = useMemo(() => (allowed ? allowRemote(source) : source), [allowed, source]);
+  // 没加载出来的那一份正文；换了词条自然失效。attempt 加一就重画一遍（重试）
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const onNetError = () => setFailed(html);
+  const retry = failed === html;
+
+  return (
+    <>
+      {dictId && hosts.length > 0 && (!allowed || retry) && (
+        <button
+          type="button"
+          className={styles.remote}
+          onClick={() => {
+            setFailed(null);
+            if (allowed) setAttempt((n) => n + 1);
+            else setRemoteAllowed(dictId, true);
+          }}
+        >
+          {tr(allowed ? "网络内容没有加载出来，需要联网。点击重试（{host}）" : "点击加载网络内容（{host}）", { host: hosts.join("、") })}
+        </button>
+      )}
+      {framed ? (
+        <FrameBody key={attempt} html={html} baseCss={BASE_CSS} onEntry={onEntry} dictId={dictId} onNetError={onNetError} />
+      ) : (
+        <ShadowBody key={attempt} html={html} onEntry={onEntry} dictId={dictId} onNetError={onNetError} />
+      )}
+    </>
+  );
 }
 
-function ShadowBody({ html, onEntry, dictId }: Props) {
+function ShadowBody({ html, onEntry, dictId, onNetError }: Omit<Props, "frame"> & { onNetError: () => void }) {
   const host = useRef<HTMLDivElement>(null);
   const onEntryRef = useRef(onEntry);
   onEntryRef.current = onEntry;
+  const onNetErrorRef = useRef(onNetError);
+  onNetErrorRef.current = onNetError;
   const theme = useAppliedTheme((s) => s.theme);
   const dark = useAppliedTheme((s) => s.dark);
 
@@ -140,6 +171,11 @@ function ShadowBody({ html, onEntry, dictId }: Props) {
     const el = host.current;
     if (!el) return;
     const root = el.shadowRoot ?? el.attachShadow({ mode: "open" });
+    const onError = (ev: Event) => {
+      const src = (ev.target as Element | null)?.getAttribute?.("src") ?? "";
+      if (/^https?:/i.test(src) && !isLensUrl(src)) onNetErrorRef.current();
+    };
+    root.addEventListener("error", onError, true);
     root.innerHTML = `<style>${BASE_CSS}</style>${html}`;
 
     // 词典 CSS 加载完后修正对比度；修正前先隐藏，避免闪一下看不清的原始配色
@@ -172,7 +208,7 @@ function ShadowBody({ html, onEntry, dictId }: Props) {
       const href = a.getAttribute("href") ?? "";
       if (a.hasAttribute("data-sound")) {
         ev.preventDefault();
-        play(a.getAttribute("data-sound") ?? "");
+        playSound(a.getAttribute("data-sound") ?? "");
       } else if (a.hasAttribute("data-entry")) {
         ev.preventDefault();
         const word = a.getAttribute("data-entry") ?? "";
@@ -194,6 +230,7 @@ function ShadowBody({ html, onEntry, dictId }: Props) {
     return () => {
       cancelled = true;
       root.removeEventListener("click", onClick);
+      root.removeEventListener("error", onError, true);
     };
   }, [html, theme, dark, dictId]);
 

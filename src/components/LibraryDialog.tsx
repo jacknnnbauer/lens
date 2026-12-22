@@ -9,6 +9,8 @@ import { ImportMenu } from "./ImportMenu";
 import { useDragReorder } from "./useDragReorder";
 import styles from "./LibraryDialog.module.css";
 import { AddOnlinePanel, OnlineSettings, onlineMeta } from "./OnlineDicts";
+import { setRemoteAllowed } from "../dict-render/remote";
+import { useSettings } from "../stores/settings";
 import { tr } from "../i18n";
 import { builtinDictAdd } from "../ipc/dicts";
 import { toast } from "../stores/toast";
@@ -36,6 +38,7 @@ export function LibraryDialog({ open, onClose }: Props) {
     dicts.map((d) => d.id),
     (ids) => void setOrder(ids),
   );
+  const onlineDicts = useSettings((s) => s.settings?.appearance?.onlineDicts);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
@@ -225,6 +228,12 @@ export function LibraryDialog({ open, onClose }: Props) {
                         onClick={() => setSettingsOpen((o) => (o === d.id ? null : d.id))}
                       >
                         {tr("设置")}
+                      </button>
+                    )}
+                    {/* 只在允许过之后出现：收回这部词典的联网许可 */}
+                    {onlineDicts?.includes(d.id) && (
+                      <button type="button" className={styles.ghost} onClick={() => setRemoteAllowed(d.id, false)} aria-label={tr("{name} 不再加载网络内容", { name: d.name })}>
+                        {tr("停止加载网络内容")}
                       </button>
                     )}
                     {d.missing && (

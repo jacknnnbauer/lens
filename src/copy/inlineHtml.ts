@@ -211,17 +211,24 @@ export function visibleHtml(root: ParentNode): string {
   return holder.innerHTML;
 }
 
-/** 卡片折叠（没渲染）时的退路：只保留标签结构，不带样式与 class。 */
+/** 卡片折叠（没渲染）时的退路：只保留标签结构和图片，不带样式与 class。带脚本的词典（iframe 里读不到）也走这里。 */
 export function basicHtml(entryHtml: string, opts: InlineOptions): string {
   const doc = new DOMParser().parseFromString(`<div>${entryHtml}</div>`, "text/html");
   const root = doc.body.firstElementChild as HTMLElement;
   root.querySelectorAll("style, link, script, audio, video, [data-sound]").forEach((n) => n.remove());
   if (!opts.includeExamples) root.querySelectorAll("*").forEach((n) => isExample(n) && n.remove());
   root.querySelectorAll("*").forEach((n) => {
+    if (n.tagName === "IMG") {
+      // 词典图片标出来，复制前转成内嵌地址；没有可用地址的（被拦的网络图片）去掉
+      const src = n.getAttribute("src") ?? "";
+      if (!isLensUrl(src) && !/^(https?:|data:image\/)/i.test(src)) return n.remove();
+      for (const a of Array.from(n.attributes)) if (!["src", "alt", "width", "height"].includes(a.name)) n.removeAttribute(a.name);
+      if (isLensUrl(src)) n.setAttribute("data-embed", "");
+      return;
+    }
     for (const a of Array.from(n.attributes)) {
       if (!(n.tagName === "A" && a.name === "href" && /^https?:/i.test(a.value))) n.removeAttribute(a.name);
     }
-    if (n.tagName === "IMG") n.remove();
   });
   return root.innerHTML.trim();
 }

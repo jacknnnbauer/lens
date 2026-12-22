@@ -7,6 +7,7 @@ import { toast } from "../stores/toast";
 import { useAppliedTheme } from "../theme/useApplyTheme";
 import { contextMarkdown, escapeHtml, htmlToMarkdown, htmlToText, sourceLine, type ContextMeta, type CopyFormat } from "./convert";
 import { basicHtml, embedImages, inlineHtml, visibleHtml } from "./inlineHtml";
+import { allowRemote, isRemoteAllowed } from "../dict-render/remote";
 import { tr } from "../i18n";
 
 export const FORMAT_NAME: Record<CopyFormat, string> = { md: "Markdown", html: "富文本", text: "纯文本", source: "HTML 源码" };
@@ -42,6 +43,8 @@ function renderedBodies(dictId: string): (ShadowRoot | null)[] {
 
 export function cardPayload(card: Card, format: CopyFormat, cfg: Copy, heading: boolean): Payload {
   const opts = { includeExamples: cfg.includeExamples, imagesAsLinks: cfg.mdImagesAsLinks };
+  // 允许联网的词典：复制时也带上网络图片
+  if (isRemoteAllowed(card.id)) card = { ...card, entries: card.entries.map((e) => ({ ...e, html: allowRemote(e.html) })) };
   const headword = card.entries[0]?.headword ?? "";
   const src = { dict: card.name, headword };
 

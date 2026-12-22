@@ -83,6 +83,11 @@ describe("basicHtml", () => {
     });
     expect(out).toBe('<div><b>x</b><a href="https://e.com">y</a></div>');
   });
+
+  it("keeps pictures with their size and marks lens ones for embedding", () => {
+    const out = basicHtml(`<img class="c" onload="x()" alt="k" width="40" src="http://lens.localhost/res/d/a.png"><img src="https://e.com/b.jpg"><img alt="gone">`, { colors: true, includeExamples: true });
+    expect(out).toBe('<img alt="k" width="40" src="http://lens.localhost/res/d/a.png" data-embed=""><img src="https://e.com/b.jpg">');
+  });
 });
 
 describe("visibleHtml", () => {

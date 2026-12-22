@@ -120,7 +120,7 @@ function rewriteSrcset(value: string, dictId: string): string | null {
 
 function rewrite(root: ParentNode, dictId: string, scripts = false): void {
   for (const el of Array.from(root.querySelectorAll("*"))) {
-    for (const attr of ["src", "href", "xlink:href", "poster"]) {
+    for (const attr of ["src", "href", "xlink:href", "poster", "background"]) {
       if (el.hasAttribute(attr)) rewriteUrl(el, attr, dictId, scripts);
     }
     const srcset = el.getAttribute("srcset");
@@ -169,7 +169,9 @@ const SANITIZE: Parameters<typeof DOMPurify.sanitize>[1] = {
   ADD_TAGS: ["link", "style"],
   ADD_ATTR: ["rel", "target", "data-entry", "data-sound", "data-external"],
   FORBID_TAGS: ["script", "form", "iframe", "object", "embed", "base", "meta", "input", "textarea", "select", "button"],
-  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|data:image\/)/i,
+  // DOMPurify 拿这条规则检查几乎所有属性，不只是网址：后半段放行不带协议的普通值（width="40"、colspan="2"、align="center"），
+  // 否则它们会被一起删掉，图片大小和表格就乱了。带其他协议的（javascript:、file:）仍然拦
+  ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#|data:image\/|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
 };
 
 /** 词条里有脚本：<script>、onclick 之类的事件属性、javascript: 链接 */

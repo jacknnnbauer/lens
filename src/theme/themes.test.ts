@@ -40,15 +40,16 @@ describe("resolveTheme", () => {
 });
 
 describe("themes", () => {
-  it("lists 17 built-ins before customs", () => {
+  it("lists 18 built-ins before customs", () => {
     const all = allThemes([custom]);
-    expect(all).toHaveLength(18);
+    expect(all).toHaveLength(19);
     expect(all.filter((t) => t.accentable).map((t) => t.id)).toEqual(["paper", "light", "split", "dark"]);
-    expect(all[17].custom).toBe(custom);
+    expect(all[18].custom).toBe(custom);
   });
 
-  it("only the split theme separates the three columns into cards", () => {
+  it("only split and porcelain separate the three columns into cards", () => {
     expect(paneGapOf("split")).toBe(8);
+    expect(paneGapOf("porcelain")).toBe(12);
     expect(paneGapOf("paper")).toBe(0);
     expect(paneGapOf("bloom")).toBe(0);
     expect(paneGapOf("custom-abc")).toBe(0);

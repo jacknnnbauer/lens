@@ -42,7 +42,7 @@
 .actions button {
   padding: 7px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   background: var(--panel);
   color: var(--text);
   font-size: 13px;
@@ -64,13 +64,13 @@
 }
 
 .actions .primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--btn-ink);
 }
 
 .actions .primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--btn);
   filter: brightness(1.08);
 }
 
@@ -236,9 +236,9 @@
 
 .pBtn {
   padding: 3px 10px;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-radius: var(--btn-radius, 6px);
+  background: var(--btn);
+  color: var(--btn-ink);
   font-style: normal;
   font-size: 12px;
 }

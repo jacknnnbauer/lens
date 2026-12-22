@@ -128,7 +128,7 @@
   flex: none;
   padding: 6px 14px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   background: transparent;
   font-size: 13px;
   color: var(--sub);
@@ -141,7 +141,7 @@
 }
 
 .primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--btn-ink);
 }

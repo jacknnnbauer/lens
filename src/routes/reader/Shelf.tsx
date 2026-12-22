@@ -87,7 +87,7 @@ export function Shelf({ list, onOpen, onRemove, onPickFiles, onPaste, children }
   return (
     <div className={styles.shelf}>
       <header className={styles.head}>
-        <h1 className={styles.title}>{tr("阅读")}</h1>
+        <h1 data-ui="page-title" className={styles.title}>{tr("阅读")}</h1>
         {!empty && (
           <>
             <label className={styles.search}>

@@ -177,9 +177,9 @@
 .primarySmall {
   padding: 7px 16px;
   border: 0;
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-radius: var(--btn-radius, 8px);
+  background: var(--btn);
+  color: var(--btn-ink);
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -194,7 +194,7 @@
 .danger {
   padding: 5px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   background: transparent;
   font-size: 13px;
   color: var(--sub);

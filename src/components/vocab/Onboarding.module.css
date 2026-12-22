@@ -54,7 +54,7 @@
 }
 
 .primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--btn-ink);
 }

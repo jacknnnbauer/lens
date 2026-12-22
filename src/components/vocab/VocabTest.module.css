@@ -126,13 +126,13 @@
 }
 
 .main {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border-color: var(--btn);
+  background: var(--btn);
+  color: var(--btn-ink);
 }
 
 .main:hover {
-  background: var(--accent);
+  background: var(--btn);
   filter: brightness(1.08);
 }
 

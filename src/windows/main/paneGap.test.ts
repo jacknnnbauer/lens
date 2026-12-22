@@ -27,6 +27,6 @@ describe("三栏缝隙的遮罩形状", () => {
 
   it("细缝圆角 8、宽缝圆角 12", () => {
     expect(cardRadius(6)).toBe(8);
-    expect(cardRadius(12)).toBe(12);
+    expect(cardRadius(12)).toBe(18);
   });
 });

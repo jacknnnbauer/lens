@@ -13,6 +13,7 @@ export const BUILTIN_THEMES = [
   { id: "bauhaus", name: "构成", dark: false, accentable: false, note: "包豪斯平面：粗黑框、硬投影、红蓝黄色块标题" },
   { id: "glass", name: "柔光", dark: false, accentable: false, note: "日落渐变底上的磨砂玻璃面板，柔和通透" },
   { id: "bloom", name: "繁花", dark: false, accentable: false, note: "满铺工笔牡丹花鸟，纸面磨砂卡片，极繁的书房墙纸" },
+  { id: "porcelain", name: "白瓷", dark: false, accentable: false, note: "浅灰底上的无边框白卡片，大圆角、黑色胶囊按钮，颜色只用来表示状态" },
   { id: "eink", name: "墨水屏", dark: false, accentable: false, note: "纯黑白、零彩色，适合打印和墨水屏" },
   { id: "dark", name: "石墨", dark: true, accentable: true, note: "默认暗色，低眩光，夜间与编程" },
   { id: "midnight", name: "午夜蓝", dark: true, accentable: false, note: "深海军蓝配金色，夜读的书房感" },
@@ -21,8 +22,8 @@ export const BUILTIN_THEMES = [
   { id: "contrast", name: "高对比", dark: true, accentable: false, note: "黑底白字黄强调，弱视与强光环境" },
 ] as const;
 
-/** 三栏分成卡片时的缝隙（px）：只有「分栏」主题留缝，其余主题三栏连成一片 */
-const PANE_GAP: Record<string, number> = { split: 8 };
+/** 三栏分成卡片时的缝隙（px）：「分栏」「白瓷」留缝，其余主题三栏连成一片 */
+const PANE_GAP: Record<string, number> = { split: 8, porcelain: 12 };
 
 export function paneGapOf(theme: string): number {
   return PANE_GAP[theme] ?? 0;

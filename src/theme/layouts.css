@@ -376,3 +376,113 @@
 [data-theme="bloom"] [data-ui="titleband"] button svg {
   filter: drop-shadow(0 0 2px rgb(252 246 232)) drop-shadow(0 0 6px rgb(252 246 232 / 90%));
 }
+
+/* ———————— 白瓷：浅灰底上的白卡片 ———————— */
+
+/* 三栏之间的缝和底是同一种浅灰，不压暗 */
+html[data-theme="porcelain"] [data-gap][data-gap] {
+  --desk-veil: transparent;
+}
+
+[data-theme="porcelain"] [data-ui="card"] {
+  border-radius: 18px;
+}
+
+[data-theme="porcelain"] [data-ui="card-name"] {
+  font-size: 14px;
+  font-weight: 650;
+}
+
+[data-theme="porcelain"] [data-ui="search"] {
+  border-color: transparent;
+  border-radius: 18px;
+  box-shadow: var(--card-shadow);
+}
+
+[data-theme="porcelain"] [data-ui="search"]:focus-within {
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+[data-theme="porcelain"] [data-ui="search"] :is(input, textarea) {
+  font-family: var(--font-ui);
+  font-weight: 550;
+}
+
+/* 图标按钮：白色圆片；按下（已收藏、卡片墙开着）是黑底白字 */
+[data-theme="porcelain"] [data-ui="tool"] {
+  border-color: transparent;
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--text);
+}
+
+[data-theme="porcelain"] [data-ui="tool"]:hover:not(:disabled) {
+  background: var(--well);
+}
+
+[data-theme="porcelain"] [data-ui="tool"][aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--btn);
+  color: var(--btn-ink);
+}
+
+[data-theme="porcelain"] [data-ui="chip"] {
+  border-color: transparent;
+  background: var(--well);
+  color: var(--sub);
+}
+
+[data-theme="porcelain"] [data-ui="chip"]:hover {
+  background: var(--btn);
+  color: var(--btn-ink);
+}
+
+/* 卡片里的小盒：浅灰、没有描边 */
+[data-theme="porcelain"] [data-ui="split"] {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--raised);
+}
+
+[data-theme="porcelain"] [data-ui="split"] button {
+  border-color: var(--line);
+}
+
+[data-theme="porcelain"] [data-ui="split"] button:hover:not(:disabled) {
+  background: var(--well);
+}
+
+[data-theme="porcelain"] [data-ui="canvas"] {
+  border-color: transparent;
+  border-radius: 14px;
+  background-color: var(--raised);
+}
+
+[data-theme="porcelain"] [data-ui="side"],
+[data-theme="porcelain"] [data-ui="titlebar"],
+[data-theme="porcelain"] [data-ui="statusbar"] {
+  border-color: transparent;
+}
+
+/* 顶栏和底色连成一片 */
+[data-theme="porcelain"] [data-ui="titlebar"] {
+  background: var(--bg);
+}
+
+[data-theme="porcelain"] [data-ui="nav"] button {
+  border-radius: 10px;
+  font-family: var(--font-ui);
+}
+
+[data-theme="porcelain"] [data-ui="nav"] button[aria-current="page"],
+[data-theme="porcelain"] [data-ui="nav"] button[aria-pressed="true"] {
+  background: var(--well);
+  font-weight: 600;
+}
+
+/* 页面大标题用界面字体；查词页和阅读页除外，那里的标题多半是词典和书自己的 */
+[data-theme="porcelain"] [data-ui="page-title"],
+[data-theme="porcelain"] main:not([data-page="lookup"], [data-page="reader"]) :is(h1, h2) {
+  font-family: var(--font-ui);
+  font-weight: 650;
+}

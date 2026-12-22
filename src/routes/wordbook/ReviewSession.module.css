@@ -20,7 +20,7 @@
 .linkBtn {
   padding: 4px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--btn-radius, 7px);
   background: transparent;
   color: var(--accent);
   font-size: 13px;
@@ -210,10 +210,10 @@ kbd {
 .primary {
   margin-top: 8px;
   padding: 6px 16px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  border: 1px solid var(--btn);
+  border-radius: var(--btn-radius, 8px);
+  background: var(--btn);
+  color: var(--btn-ink);
   cursor: pointer;
 }
 

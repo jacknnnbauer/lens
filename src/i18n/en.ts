@@ -1387,6 +1387,8 @@ export const en: Record<string, string> = {
   "包豪斯平面：粗黑框、硬投影、红蓝黄色块标题": "Bauhaus graphics: heavy black frames, hard shadows, red/blue/yellow title blocks",
   "柔光": "Soft Glass",
   "繁花": "Bloom",
+  "白瓷": "Porcelain",
+  "浅灰底上的无边框白卡片，大圆角、黑色胶囊按钮，颜色只用来表示状态": "Borderless white cards on soft gray, generous corners, black pill buttons — color only marks state",
   "分栏": "Split",
   "三栏分成三块圆角卡片，栏与栏之间、窗口四边留一道细缝": "The three columns become rounded cards with slim gaps between them and around the edges",
   "满铺工笔牡丹花鸟，纸面磨砂卡片，极繁的书房墙纸": "Wall-to-wall peonies, birds and butterflies under frosted paper cards",

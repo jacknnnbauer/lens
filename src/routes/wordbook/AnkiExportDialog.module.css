@@ -146,7 +146,7 @@
 .ghost,
 .primary {
   padding: 6px 14px;
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   font-size: 14px;
   cursor: pointer;
 }
@@ -159,8 +159,8 @@
 
 .primary {
   border: 0;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--btn);
+  color: var(--btn-ink);
   font-weight: 500;
 }
 

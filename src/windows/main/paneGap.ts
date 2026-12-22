@@ -12,9 +12,9 @@ export interface Rect {
   h: number;
 }
 
-/** 卡片圆角：细缝 8、宽缝 12 */
+/** 卡片圆角：细缝 8、宽缝 18 */
 export function cardRadius(gap: number): number {
-  return gap >= 12 ? 12 : 8;
+  return gap >= 12 ? 18 : 8;
 }
 
 const n = (v: number) => Math.round(v * 100) / 100;

@@ -1,9 +1,9 @@
 /*
  * 主题变量。前端所有颜色只能引用这里的变量。
- * <html data-theme="paper|light|split|xuan|sepia|frost|mist|etching|bauhaus|glass|bloom|eink|dark|midnight|moss|dusk|contrast" data-accent="blue|teal|amber|violet|rose">
- * 17 套内置主题；强调色只对纸本 / 冷白 / 分栏 / 石墨生效，其余主题自带强调色。
+ * <html data-theme="paper|light|split|xuan|sepia|frost|mist|etching|bauhaus|glass|bloom|porcelain|eink|dark|midnight|moss|dusk|contrast" data-accent="blue|teal|amber|violet|rose">
+ * 18 套内置主题；强调色只对纸本 / 冷白 / 分栏 / 石墨生效，其余主题自带强调色。
  * 分栏另把三栏分成三块圆角卡片（缝宽见 themes.ts 的 paneGapOf，形状由 MainWindow 画）。
- * 铜版、构成、柔光、繁花四套还改版式（卡片、标题、搜索框的形状），规则在 layouts.css，颜色仍只在这里。
+ * 铜版、构成、柔光、繁花、白瓷五套还改版式（卡片、标题、搜索框的形状），规则在 layouts.css，颜色仍只在这里。
  * 自定义主题不在这里：由 applyTheme 把变量直接写到 <html> 的内联样式上。
  */
 
@@ -328,6 +328,41 @@
   --sheet: #FAF3E5; /* 浮在正文上的栏和卡片：底是一幅画，得另给一个不透明的纯色 */
   --bloom-shadow: 0 10px 30px rgb(74 48 16 / 22%), inset 0 1px 0 rgb(255 255 255 / 70%);
   --window-edge: rgb(90 60 20 / 34%);
+}
+
+/* 白瓷（自带强调色）：浅灰底、无边框白卡片、黑色胶囊按钮；蓝色只表示当前和链接，绿色表示开着，红色提醒 */
+[data-theme="porcelain"] {
+  color-scheme: light;
+  --bg: #F0F0F1;
+  --panel: #FFFFFF;
+  --raised: #F4F4F5;
+  --line: #E7E7E9;
+  --text: #0B0B0C;
+  --sub: #55555B;
+  --faint: #6E6E75;
+  --accent: #2A6BD1;
+  --accent-ink: #FFFFFF;
+  --warn: #C23A2B;
+  --card-border: transparent;
+  --card-shadow: 0 1px 2px rgb(11 11 12 / 3%);
+  --well: #EBEBED;
+  --window-edge: rgb(11 11 12 / 12%);
+}
+
+/* 主按钮、开关的颜色：默认跟强调色；白瓷另给。写在带 data-theme 的元素上，主题库里的预览才各是各的 */
+:root,
+[data-theme] {
+  --btn: var(--accent);
+  --btn-ink: var(--accent-ink);
+  --btn-radius: initial;
+  --switch-on: var(--accent);
+}
+
+[data-theme="porcelain"] {
+  --btn: #0B0B0C;
+  --btn-ink: #FFFFFF;
+  --btn-radius: 999px;
+  --switch-on: #2FA653;
 }
 
 /* 午夜蓝（自带强调色） */

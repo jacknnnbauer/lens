@@ -367,7 +367,7 @@
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -389,8 +389,8 @@
 
 .primary {
   border: 0;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--btn);
+  color: var(--btn-ink);
   font-weight: 500;
 }
 

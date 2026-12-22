@@ -351,9 +351,9 @@
 
 .primary {
   min-width: 120px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
+  border: 1px solid var(--btn);
+  background: var(--btn);
+  color: var(--btn-ink);
 }
 
 .primary:hover {

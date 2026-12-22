@@ -293,7 +293,7 @@ input[type="range"] {
 .linkBtn {
   padding: 6px 12px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   background: transparent;
   color: var(--accent);
   font-size: 13px;
@@ -458,7 +458,7 @@ input[type="range"] {
 }
 
 .switch:checked {
-  background: var(--accent);
+  background: var(--switch-on);
 }
 
 .switch:checked::after {
@@ -587,7 +587,7 @@ kbd {
 .ghost {
   padding: 5px 12px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--btn-radius, 8px);
   background: transparent;
   font-size: 13px;
   color: var(--sub);
@@ -602,12 +602,12 @@ kbd {
 
 .primary {
   padding: 5px 12px;
-  border: 1px solid var(--accent);
-  border-radius: 8px;
-  background: var(--accent);
+  border: 1px solid var(--btn);
+  border-radius: var(--btn-radius, 8px);
+  background: var(--btn);
   font-size: 13px;
   font-weight: 600;
-  color: var(--accent-ink);
+  color: var(--btn-ink);
   cursor: pointer;
   white-space: nowrap;
 }

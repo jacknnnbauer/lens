@@ -84,10 +84,10 @@
   gap: 5px;
   padding: 7px 13px;
   border: 0;
-  border-radius: 8px;
-  background: var(--accent);
+  border-radius: var(--btn-radius, 8px);
+  background: var(--btn);
   font-size: 13px;
-  color: var(--accent-ink);
+  color: var(--btn-ink);
   cursor: pointer;
 }
 

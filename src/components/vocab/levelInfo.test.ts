@@ -35,7 +35,7 @@ describe("scalePos", () => {
 describe("英文界面", () => {
   it("每一档的文字和刻度名都有英文", () => {
     const texts = MILESTONES.flatMap((m) => [m.short, m.label]);
-    for (const v of [0, 1600, 3000, 4500, 6000, 8000, 13000, 20000]) {
+    for (const v of [0, 2400, 3500, 4500, 6000, 8000, 13000, 20000]) {
       const i = levelInfo(v);
       texts.push(i.title, i.summary, i.canRead, i.next);
     }
@@ -44,9 +44,24 @@ describe("英文界面", () => {
 });
 
 describe("刻度标签", () => {
-  it("相邻参照点在 560px 宽的刻度上至少隔开 40px，单行排得下", () => {
+  // 标签居中放在刻度上，分两行：上面 12px 的名字（实测汉字 12px 一个，英文约 7px 一个），下面 10px 的数字（约 5.2px 一位）。
+  // 每一行里相邻两个之间至少留 4px
+  const nameWidth = (s: string) => [...s].reduce((w, c) => w + (/[\u4e00-\u9fff]/.test(c) ? 12 : 7), 0);
+  const rows: [string, number[]][] = [
+    ["中文名字", MILESTONES.map((m) => nameWidth(m.short))],
+    ["英文名字", MILESTONES.map((m) => nameWidth(en[m.short as keyof typeof en] as string))],
+    ["数字", MILESTONES.map((m) => m.at.toLocaleString("en-US").length * 5.2)],
+  ];
+  it("相邻标签在 560px 宽的刻度上不挤在一起（中英文界面都看）", () => {
     const xs = MILESTONES.map((m) => scalePos(m.at) * 560);
-    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThan(40);
+    for (const [row, ws] of rows) {
+      for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1], `${row}：${MILESTONES[i - 1].short} / ${MILESTONES[i].short}`).toBeGreaterThan((ws[i - 1] + ws[i]) / 2 + 4);
+    }
+  });
+  it("初中、高中按实际需要的词数", () => {
+    expect(MILESTONES.slice(0, 2).map((m) => m.at)).toEqual([2400, 3500]);
+    expect(levelInfo(2399).title).toBe("入门阶段");
+    expect(levelInfo(3500).title).toContain("高中");
   });
 });
 

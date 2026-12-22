@@ -137,6 +137,42 @@ pub(crate) fn soften_frame(w: &tauri::WebviewWindow) {
     if let Err(e) = unsafe { DwmExtendFrameIntoClientArea(HWND(h.0 as _), &margins) } {
         tracing::warn!(error = %e, "设置窗口阴影失败");
     }
+    sharp_icon(HWND(h.0 as _));
+}
+
+/// 窗口图标按这块屏幕的缩放取。框架在程序刚启动、还没切到高分屏模式时就读了系统图标尺寸，
+/// 拿到的总是 100% 缩放下的 32 像素；任务栏没固定词镜时就用它放大显示，又糊，又是省掉细节的小图。
+/// 这里按窗口实际的缩放比例，从程序自带的图标里重新取大、小两张。
+#[cfg(windows)]
+fn sharp_icon(hwnd: windows::Win32::Foundation::HWND) {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows::Win32::UI::WindowsAndMessaging::{LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, SM_CXICON, SM_CXSMICON, WM_SETICON};
+    /// 打包时程序图标放在这个资源编号（Tauri 的约定）
+    const APP_ICON: u16 = 32512;
+    // SAFETY: hwnd 是刚建好的窗口；图标从本程序的资源里读，句柄交给窗口，程序退出前一直用着
+    unsafe {
+        let Ok(module) = GetModuleHandleW(None) else { return };
+        let dpi = match GetDpiForWindow(hwnd) {
+            0 => 96,
+            d => d,
+        };
+        for (kind, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
+            let size = GetSystemMetricsForDpi(metric, dpi);
+            if size <= 0 {
+                continue;
+            }
+            match LoadImageW(Some(module.into()), PCWSTR(APP_ICON as usize as *const u16), IMAGE_ICON, size, size, LR_DEFAULTCOLOR) {
+                Ok(icon) => {
+                    SendMessageW(hwnd, WM_SETICON, Some(WPARAM(kind as usize)), Some(LPARAM(icon.0 as isize)));
+                }
+                // 开发时直接跑的程序里也有这个资源；真取不到就保留框架给的那张
+                Err(e) => tracing::warn!(error = %e, size, "读取窗口图标失败"),
+            }
+        }
+    }
 }
 
 #[cfg(not(windows))]

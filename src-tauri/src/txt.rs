@@ -104,10 +104,34 @@ fn chapter_html(title: &str, paras: &[String]) -> String {
     let mut s = format!("<h2>{}</h2>", esc(title));
     for p in paras {
         s.push_str("<p>");
-        s.push_str(&esc(p));
+        s.push_str(&italics(&esc(p)));
         s.push_str("</p>");
     }
     s
+}
+
+/// 古腾堡 .txt 用 `_词_` 表示斜体：换成 <i>。词中间的下划线（snake_case）、`__x__`、单独的 `_` 不动
+fn italics(s: &str) -> String {
+    let c: Vec<char> = s.chars().collect();
+    let edge = |k: Option<&char>| k.is_none_or(|ch| !ch.is_alphanumeric() && *ch != '_');
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == '_' && edge(i.checked_sub(1).map(|k| &c[k])) && c.get(i + 1).is_some_and(|ch| !ch.is_whitespace() && *ch != '_') {
+            if let Some(j) = c[i + 1..].iter().position(|ch| *ch == '_').map(|k| k + i + 1) {
+                if !c[j - 1].is_whitespace() && edge(c.get(j + 1)) {
+                    out.push_str("<i>");
+                    out.extend(&c[i + 1..j]);
+                    out.push_str("</i>");
+                    i = j + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
 }
 
 /// 长的或分了章的 .txt 拆成一本书；短的返回 None（当文章导入）。`stem` 是文件名，当书名
@@ -186,6 +210,14 @@ mod tests {
 
     fn para(n: usize, tag: &str) -> String {
         format!("{} {tag}.", "word ".repeat(n).trim_end())
+    }
+
+    #[test]
+    fn gutenberg_underscores_become_italics_in_books() {
+        let html = chapter_html("I", &["she was _very_ tired, _quite_ so; snake_case and __init__ stay; a lone _ too".to_string()]);
+        assert_eq!(html, "<h2>I</h2><p>she was <i>very</i> tired, <i>quite</i> so; snake_case and __init__ stay; a lone _ too</p>");
+        let html = chapter_html("I", &["(_Down, down, down._) \"_Who_ are you?\"".to_string()]);
+        assert_eq!(html, "<h2>I</h2><p>(<i>Down, down, down.</i>) &quot;<i>Who</i> are you?&quot;</p>");
     }
 
     #[test]

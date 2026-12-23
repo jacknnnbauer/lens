@@ -1,6 +1,7 @@
 // 「当前语境」：这句话里，这个词是词典里的哪个意思、为什么（本地判断：词性 + 搭配，见 Rust context_sense）。
 // 句子来自划词 / 窗口内查词捕获的语境句；也可以自己粘贴一句话，再点其中的词（主窗口直接粘进搜索框，见 SentencePicker）。
 
+import { senseCards } from "./senseCards";
 import { Fragment, useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { tr } from "../i18n";
@@ -47,7 +48,7 @@ export function ContextSenseCard({ word, cards, ctx, onPick, hideSentence, allow
   const [showWhy, setShowWhy] = useState(false);
   /** 在备选里点选的意思（收藏时用它） */
   const [picked, setPicked] = useState<SenseCandidate | null>(null);
-  const hits = cards.filter((c) => c.status === "hit");
+  const hits = senseCards(cards);
   const hitKey = hits.map((c) => c.id).join(",");
   // 词义判断靠英文义项、COCA 搭配和词性规则：点的是中文词就只显示句子，供换词
   const english = /[A-Za-z]/.test(word);

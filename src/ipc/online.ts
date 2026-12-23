@@ -22,8 +22,9 @@ export function setOnlineKey(id: string, key: string, appId?: string): Promise<b
 }
 
 /** 手动查询一部在线词典 */
-export function lookupOnline(requestId: string, id: string, query: string): Promise<LookupResultEvent> {
-  return invoke<LookupResultEvent>("lookup_online", { requestId, id, query });
+/** `force`：AI 双语例句重新生成（不用缓存） */
+export function lookupOnline(requestId: string, id: string, query: string, force = false): Promise<LookupResultEvent> {
+  return invoke<LookupResultEvent>("lookup_online", { requestId, id, query, force });
 }
 
 export function openWebDict(url: string, title?: string): Promise<void> {

@@ -6,6 +6,7 @@ import { addOnlineDict, listOnlineProviders, setOnlineKey, updateOnlineDict } fr
 import type { DictInfo, OnlineOptions, OnlineTrigger, ProviderInfo } from "../ipc/types";
 import { useDicts } from "../stores/dicts";
 import styles from "./OnlineDicts.module.css";
+import { openAiSettings } from "./WordInsights";
 import { tr } from "../i18n";
 
 const TRIGGERS: Array<[OnlineTrigger | "", string]> = [
@@ -15,9 +16,13 @@ const TRIGGERS: Array<[OnlineTrigger | "", string]> = [
   ["manual", "手动点击才查"],
 ];
 
+/** AI 双语例句：生成方式跟 设置 › AI 例句，不看查询时机 */
+const AI_PROVIDER = "ai-examples";
+
 const EMPTY_OPTIONS: OnlineOptions = { trigger: null, urlTemplate: null, endpoint: null };
 
 export function onlineMeta(d: DictInfo): string {
+  if (d.provider === AI_PROVIDER) return tr("AI · 实时生成");
   if (d.mode === "web") return tr("网页模式");
   if (d.keyKind && d.keyKind !== "none") return tr(d.hasKey ? "API · 已填 Key" : "API · 未填 Key");
   return tr("API · 免 Key");
@@ -138,6 +143,21 @@ export function OnlineSettings({ dict }: { dict: DictInfo }) {
       setMsg({ ok: false, text: String(e) });
     }
   };
+
+  if (dict.provider === AI_PROVIDER) {
+    return (
+      <div className={styles.settings}>
+        <p className={styles.field}>
+          <span>
+            {tr("用哪个模型、几句、什么句型、查词时要不要自动生成，都跟 设置 › AI 例句 走；和右侧栏共用缓存。双击卡片上的词典名重新生成。")}{" "}
+            <button type="button" className={styles.ghost} onClick={openAiSettings}>
+              {tr("去设置")}
+            </button>
+          </span>
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.settings}>

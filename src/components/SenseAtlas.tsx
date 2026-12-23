@@ -2,6 +2,7 @@
 // 抽取与对齐在 Rust（senses.rs）；这里只负责三种视图：综合 / 逐典 / 对比。
 
 import { useEffect, useMemo, useState } from "react";
+import { senseCards } from "./senseCards";
 import { tr } from "../i18n";
 import { senseAtlas, type SenseAtlas as Atlas } from "../ipc/lookup";
 import type { Card } from "../stores/lookup";
@@ -40,7 +41,7 @@ export function SenseAtlas({ word, cards, onJump }: Props) {
   const [showUnique, setShowUnique] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
-  const hits = useMemo(() => cards.filter((c) => c.status === "hit"), [cards]);
+  const hits = useMemo(() => senseCards(cards), [cards]);
   const key = hits.map((c) => `${c.id}:${c.entries.length}`).join("|");
 
   useEffect(() => {

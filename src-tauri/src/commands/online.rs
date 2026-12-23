@@ -115,12 +115,18 @@ pub fn has_key(id: &str) -> bool {
 
 /// 手动查询一部在线词典（查询时机为「手动」时，用户点卡片上的按钮）。
 #[tauri::command]
-pub async fn lookup_online(state: State<'_, AppState>, request_id: String, id: String, query: String) -> Result<LookupResultEvent> {
+pub async fn lookup_online(state: State<'_, AppState>, request_id: String, id: String, query: String, force: Option<bool>) -> Result<LookupResultEvent> {
     let dict = state.online.get(&id)?.ok_or_else(|| Error::Other(crate::i18n::t("找不到这部在线词典", "Online dictionary not found").into()))?;
     let word = crate::query::normalize_query(&query);
     let cfg = state.settings.get()?.online;
     let t = Instant::now();
-    let outcome = online::fetch(&state.db, state.online.client(), &dict, &word, &cfg).await;
+    let outcome = if dict.provider_id == online::ai_examples::ID {
+        // AI 例句：点「生成」用缓存或生成；双击词典名重新生成
+        let gen = if force == Some(true) { online::ai_examples::Gen::Force } else { online::ai_examples::Gen::Generate };
+        online::ai_examples::outcome(&state, &word, gen).await
+    } else {
+        online::fetch(&state.db, state.online.client(), &dict, &word, &cfg).await
+    };
     Ok(LookupResultEvent::from_outcome(&request_id, &id, outcome, t.elapsed().as_secs_f64() * 1000.0))
 }
 

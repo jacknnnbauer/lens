@@ -50,7 +50,7 @@ export interface CardEntry extends PreparedEntry {
 export interface Card {
   id: string;
   name: string;
-  /** local / api（在线接口）/ web（网页模式） */
+  /** local / api（在线接口）/ web（网页模式）/ ai（AI 双语例句） */
   source: DictBrief["source"];
   status: "pending" | LookupStatus;
   entries: CardEntry[];
@@ -85,7 +85,8 @@ interface LookupState {
   clear: () => void;
   setExpanded: (id: string, open: boolean) => void;
   /** 查询时机为「手动」的在线词典：用户点击后查询 */
-  queryOnline: (id: string) => Promise<void>;
+  /** `force`：AI 双语例句重新生成 */
+  queryOnline: (id: string, force?: boolean) => Promise<void>;
 }
 
 type Pending = { results: LookupResultEvent[]; done: LookupDoneEvent | null };
@@ -204,12 +205,12 @@ export const useLookup = create<LookupState>((set, get) => ({
 
   setExpanded: (id, open) => set((s) => ({ expanded: { ...s.expanded, [id]: open } })),
 
-  queryOnline: async (id) => {
+  queryOnline: async (id, force = false) => {
     const handle = get().handle;
     if (!handle) return;
     set((s) => ({ cards: s.cards.map((c) => (c.id === id ? { ...c, status: "pending", error: null } : c)), expanded: { ...s.expanded, [id]: true } }));
     try {
-      const e = await lookupOnline(handle.requestId, id, handle.normalized || handle.query);
+      const e = await lookupOnline(handle.requestId, id, handle.normalized || handle.query, force);
       if (get().handle?.requestId !== handle.requestId) return;
       set((s) => ({ cards: applyResult(s.cards, e) }));
       flushCommit(get());

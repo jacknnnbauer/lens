@@ -59,6 +59,7 @@ impl Source {
                 id: d.meta.id.clone(),
                 name: d.meta.name.clone(),
                 source: match d.provider.mode() {
+                    _ if d.provider_id == online::ai_examples::ID => "ai",
                     OnlineMode::Api => "api",
                     OnlineMode::Web => "web",
                 },
@@ -72,7 +73,7 @@ impl Source {
 pub struct DictBrief {
     pub id: String,
     pub name: String,
-    /// local | api（在线接口）| web（网页模式）
+    /// local | api（在线接口）| web（网页模式）| ai（AI 双语例句）
     pub source: &'static str,
 }
 
@@ -232,6 +233,21 @@ fn spawn_online(tasks: &mut JoinSet<Task>, app: &AppHandle, request_id: &str, wo
     });
 }
 
+/// AI 双语例句：按 设置 › AI 例句 决定要不要生成；只看缓存又没有缓存时推送「手动」占位，卡片上点了再生成
+fn spawn_ai(tasks: &mut JoinSet<Task>, app: &AppHandle, request_id: &str, word: &str, dict: OnlineDict) {
+    let (app, request_id, word) = (app.clone(), request_id.to_string(), word.to_string());
+    tasks.spawn(async move {
+        let state = app.state::<AppState>();
+        let t = Instant::now();
+        let gen = state.settings.get().map(|s| online::ai_examples::gen_for_lookup(&s.ai)).unwrap_or(online::ai_examples::Gen::CachedOnly);
+        let outcome = online::ai_examples::outcome(&state, &word, gen).await;
+        if gen == online::ai_examples::Gen::CachedOnly && outcome.status == "miss" {
+            return (false, LookupResultEvent::new(&request_id, dict.id(), "manual"));
+        }
+        (false, LookupResultEvent::from_outcome(&request_id, dict.id(), outcome, t.elapsed().as_secs_f64() * 1000.0))
+    });
+}
+
 fn web_event(request_id: &str, dict: &OnlineDict, word: &str) -> LookupResultEvent {
     let mut ev = LookupResultEvent::new(request_id, dict.id(), "web");
     ev.web_url = dict.provider.page_url(word).map(|u| u.to_string());
@@ -273,6 +289,7 @@ pub async fn run(
                 locals.push(d.clone());
                 spawn_local(&mut tasks, &sem, &request_id, &keys, d.clone(), &cancelled);
             }
+            Source::Online(d) if d.provider_id == online::ai_examples::ID => spawn_ai(&mut tasks, &app, &request_id, &word, d.clone()),
             Source::Online(d) => match (d.provider.mode(), d.trigger(&cfg)) {
                 (_, Trigger::LocalMiss) => deferred.push(d.clone()),
                 (OnlineMode::Web, _) => emit(web_event(&request_id, d, &word)),

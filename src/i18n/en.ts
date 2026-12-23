@@ -1904,4 +1904,11 @@ export const en: Record<string, string> = {
   "点一下收起；往下读也会收起": "Click to close; it also closes as you read on",
   "续读时用 AI 写前情提要": "Recap with AI when resuming a book",
   "隔 3 天以上再打开一本书时，把读到的地方之前约 3000 词发给 AI，概括成几条要点、列出出场人物；同一处只生成一次。关着时只显示最后读到的原文、最近的划线和精读本里的摘要": "When you reopen a book after 3 days or more, the last ~3,000 words before your place are sent to AI to sum up in a few points with the characters involved; each place is done once. When off, the card shows only your last passage, recent highlights and summaries from the study digest",
+  "按 COCA 真实搭配实时生成中英双语例句，像一部词典一样排在中间栏；和右侧栏共用缓存，模型与生成方式跟 设置 › AI 例句": "Bilingual examples generated live from real COCA collocations, shown in the middle column like a dictionary; shares its cache with the side panel, and follows Settings › AI examples for the model and when to generate",
+  "AI · 实时生成": "AI · generated live",
+  "{name} · 双击重新生成": "{name} · double-click to regenerate",
+  "这个词还没有生成过例句。": "No examples generated for this word yet.",
+  "生成": "Generate",
+  "AI": "AI",
+  "用哪个模型、几句、什么句型、查词时要不要自动生成，都跟 设置 › AI 例句 走；和右侧栏共用缓存。双击卡片上的词典名重新生成。": "The model, number of sentences, sentence types and whether to generate on lookup all follow Settings › AI examples; the cache is shared with the side panel. Double-click the dictionary name on the card to regenerate.",
 };

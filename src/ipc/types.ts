@@ -10,8 +10,8 @@ export interface RawEntry {
 export interface DictBrief {
   id: string;
   name: string;
-  /** local：本地词典；api：在线接口；web：网页模式 */
-  source: "local" | "api" | "web";
+  /** local：本地词典；api：在线接口；web：网页模式；ai：AI 双语例句 */
+  source: "local" | "api" | "web" | "ai";
 }
 
 export interface LookupHandle {

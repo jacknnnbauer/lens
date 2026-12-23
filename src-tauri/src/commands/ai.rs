@@ -123,29 +123,7 @@ pub async fn ai_examples(
     force: bool,
     cached_only: bool,
 ) -> Result<Option<Examples>> {
-    let word = word.trim().to_lowercase();
-    if word.is_empty() {
-        return Ok(None);
-    }
-    let cfg = state.settings.get()?.ai;
-    let model = cfg.active_model();
-    let style = ai::Style::new(&cfg.length, &cfg.clauses);
-    let style_key = style.key();
-    if !force {
-        if let Some((examples, at)) = state.db.with_conn(|c| ai::cached(c, &word, &model, &style_key))? {
-            return Ok(Some(Examples { word, model, examples, cached_at: Some(at) }));
-        }
-    }
-    if cached_only {
-        return Ok(None);
-    }
-    let conn = crate::ai::conn(&state)?;
-    let hint = coca_of(&state).map(|c| coca::collocation_hint(&c.lookup(&word), 8)).unwrap_or_default();
-    let body = ai::request_body(&model, &word, brief.as_deref(), &hint, cfg.count.clamp(1, 10), &style);
-    let examples = ai::generate(&state.db, &conn, &word, &body).await?;
-    let now = now_ms();
-    state.db.with_conn(|c| ai::store(c, &word, &model, &style_key, &examples, now))?;
-    Ok(Some(Examples { word, model, examples, cached_at: None }))
+    ai::examples_for(&state, &word, brief.as_deref(), force, cached_only).await
 }
 
 /// vocabulary.com 真实例句（一页 24 句）。缓存在有效期内直接用；联网失败时退回过期缓存并标注。

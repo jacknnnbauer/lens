@@ -482,7 +482,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
             copyFormat={copyCfg.defaultFormat}
             onCopy={(f) => void copyCard(c, f, copyCfg)}
             onSetDefaultFormat={setDefaultFormat}
-            onQueryOnline={() => void queryOnline(c.id)}
+            onQueryOnline={(force) => void queryOnline(c.id, force)}
           />
         );
         // 卡片墙：按卡片自身高度铺满多列；否则上下一列

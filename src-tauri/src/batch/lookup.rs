@@ -134,6 +134,11 @@ async fn query_online(state: &AppState, dict: &OnlineDict, gate: &Gate, word: &s
     if gate.skipped.load(Ordering::Relaxed) {
         return None;
     }
+    // AI 例句：批量导出只用已经生成过的，不在后台一口气花钱
+    if dict.provider_id == online::ai_examples::ID {
+        let o = online::ai_examples::outcome(state, word, online::ai_examples::Gen::CachedOnly).await;
+        return (o.status == "hit").then_some(o.entries);
+    }
     if let Some(o) = online::fresh_cached(&state.db, dict, word, cfg) {
         return (o.status == "hit").then_some(o.entries);
     }

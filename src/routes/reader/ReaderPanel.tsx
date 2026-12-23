@@ -184,7 +184,7 @@ function DictPanel({
               updateSettings({ copy: { defaultFormat: f } });
               toast(tr("默认复制格式：{format}", { format: tr(FORMAT_NAME[f]) }));
             }}
-            onQueryOnline={() => void useLookup.getState().queryOnline(c.id)}
+            onQueryOnline={(force) => void useLookup.getState().queryOnline(c.id, force)}
           />
         ))}
       </div>

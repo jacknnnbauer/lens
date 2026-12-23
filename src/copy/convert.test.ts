@@ -144,3 +144,19 @@ describe("sense numbers shown in bold, definitions in their own block", () => {
     expect(htmlToText(html, ON)).toBe("3 a small light 小灯");
   });
 });
+
+describe("AI 双语例句词条", () => {
+  // 和 src-tauri/src/online/ai_examples.rs 的 render 输出同一结构
+  const AI = `<div class="lens-online lens-ai"><div class="hw">tonnage</div><ol><li><p class="ai-en">The port reported record cargo tonnage.</p><p class="ai-zh">该港口的货物吞吐量创下纪录。</p><p class="ai-col">cargo tonnage</p></li><li><p class="ai-en">Gross tonnage rose.</p><p class="ai-zh">总吨位上升了。</p></li></ol><p class="source">deepseek-flash</p></div>`;
+
+  it("Markdown：每句一个编号，中文和搭配是同一编号下的段落，没有星号", () => {
+    const md = htmlToMarkdown(AI, ON);
+    expect(md).not.toContain("*");
+    expect(md).toContain("1. The port reported record cargo tonnage.\n\n    该港口的货物吞吐量创下纪录。\n\n    cargo tonnage\n");
+    expect(md).toContain("2. Gross tonnage rose.\n\n    总吨位上升了。\n");
+  });
+
+  it("纯文本：中英各占一行", () => {
+    expect(htmlToText(AI, ON)).toContain("The port reported record cargo tonnage.\n该港口的货物吞吐量创下纪录。\ncargo tonnage\n");
+  });
+});

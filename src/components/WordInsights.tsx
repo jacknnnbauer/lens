@@ -34,7 +34,7 @@ const POS: Record<string, string> = {
 const GROUP: Record<string, string> = { adj: "形容词", noun: "名词", verb: "动词", adv: "副词", misc: "其他", all: "搭配" };
 const REGISTER: Record<string, string> = { S: "口语", F: "小说", M: "杂志", N: "报纸", A: "学术" };
 
-function openAiSettings() {
+export function openAiSettings() {
   useRoute.getState().go("settings");
   setTimeout(() => {
     document.getElementById("set-ai")?.scrollIntoView({ block: "start" });

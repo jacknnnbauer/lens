@@ -120,7 +120,7 @@ export function LookupCard({ input, save, pin, result, onLookup, sense, translat
             <article key={c.id} id={`${idPrefix}-${c.id}`} className={styles.card} data-active={(c.id === activeId && hits.length > 1) || undefined}>
               <h2 className={styles.cardHead}>
                 {c.name}
-                {c.source !== "local" && <span className={styles.cardTag}>{tr(c.source === "api" ? "在线" : "网页")}</span>}
+                {c.source !== "local" && <span className={styles.cardTag}>{tr(c.source === "api" ? "在线" : c.source === "ai" ? "AI" : "网页")}</span>}
               </h2>
               {c.entries.map((e, i) => (
                 <div key={`${c.id}-${i}`} className={styles.entry}>

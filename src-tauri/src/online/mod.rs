@@ -5,6 +5,7 @@
 //! - 查询时机：每次都查 / 本地无结果时才查 / 手动，全局默认、每部词典可覆盖。
 //! - 缓存：`online_cache`，按天数过期；联网失败时回退到过期缓存并标注获取时间。
 
+pub mod ai_examples;
 pub mod cache;
 pub mod credentials;
 mod freedict;
@@ -155,6 +156,15 @@ pub const CATALOG: &[ProviderInfo] = &[
         key_url: Some("https://developer.oxforddictionaries.com/"),
     },
     ProviderInfo {
+        id: ai_examples::ID,
+        name: "AI 双语例句",
+        mode: OnlineMode::Api,
+        key_kind: KeyKind::None,
+        category: "AI",
+        description: "按 COCA 真实搭配实时生成中英双语例句，像一部词典一样排在中间栏；和右侧栏共用缓存，模型与生成方式跟 设置 › AI 例句",
+        key_url: None,
+    },
+    ProviderInfo {
         id: web::ID,
         name: "网页词典",
         mode: OnlineMode::Web,
@@ -174,6 +184,7 @@ fn make_provider(provider: &str, options: &OnlineOptions) -> Result<Arc<dyn Onli
         freedict::ID => Arc::new(freedict::FreeDictionary),
         mw::ID => Arc::new(mw::MerriamWebster),
         oxford::ID => Arc::new(oxford::Oxford { sandbox: options.endpoint.as_deref() == Some("sandbox") }),
+        ai_examples::ID => Arc::new(ai_examples::AiExamples),
         web::ID => Arc::new(web::WebDict::new(options.url_template.as_deref().unwrap_or_default())?),
         other => return Err(Error::UnsupportedFormat(format!("在线词典 {other}"))),
     })

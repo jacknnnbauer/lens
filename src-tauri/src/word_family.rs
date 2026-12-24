@@ -2,8 +2,9 @@
 //!
 //! - 派生词：去掉词尾得到词干（rusty → rust），在本地词典的词头索引里按前缀找，
 //!   剩下的部分能拆成常见后缀（-iness、-ily…）或本身是个词（rust|proof）；
-//!   再用词典正文核对：候选词出现在本词 / 词干的词条里（牛津把 rustiness 列在 rusty 词条末尾），
-//!   或者候选词自己的词条提到本词 / 词干，才算——这样 rustic 这种拼写碰巧像的词就不会混进来；
+//!   再用词典正文核对：候选词出现在本词 / 词干的词条里（牛津把 rustiness 列在 rusty 词条末尾）才算；
+//!   只是候选词自己的词条提到本词的，还要求它是 WordNet 收的词、而且够长——
+//!   这样 rustic、corneal（corn）这种拼写碰巧像的词就不会混进来；
 //! - 同根词：再去掉前缀得到词根（con|vuls），给词根换上常见前缀（re-、a-、e-…）去索引里找；
 //! - 易混词：常见易混词对照表，加上 COCA 词表里开头相同、只差一个字母的词（不要 rusty / dusty 这类押韵词）；
 //! - 派生词另外并入内置 WordNet 记录的派生关系（rust ↔ rusty ↔ rustily），这部分不需要本地词典；
@@ -118,6 +119,12 @@ fn all_suffixes(rest: &str) -> bool {
         || rest.strip_prefix('i').is_some_and(|r| !r.is_empty() && all_suffixes(r))
 }
 
+/// 全由构词力强、很少碰巧撞上的后缀组成（norm|al|ize、real|ism）；-er、-ant、-ice 这些不算（corn|er、port|er）
+fn productive(rest: &str) -> bool {
+    const STRONG: &[&str] = &["al", "ism", "ist", "ize", "ise", "ity", "ify", "less", "ness", "ful", "ment", "ly"];
+    rest.is_empty() || STRONG.iter().any(|s| rest.strip_prefix(s).is_some_and(productive))
+}
+
 /// 去掉前缀后的词根（至少 4 个字母：cor|rod 这种三个字母的会把 rod、rodent 拉进来）
 pub fn root_of(stem: &str) -> Option<(&'static str, String)> {
     PREFIXES.iter().find_map(|p| {
@@ -126,12 +133,35 @@ pub fn root_of(stem: &str) -> Option<(&'static str, String)> {
     })
 }
 
+/// 规则变化还原：可能的原形（avidities → avidity，studding → stud，latest → late）
+fn base_forms(w: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for (x, y) in [("ies", "y"), ("ied", "y"), ("ier", "y"), ("iest", "y"), ("es", ""), ("ed", ""), ("ing", ""), ("er", ""), ("est", "")] {
+        let Some(b) = w.strip_suffix(x) else { continue };
+        out.push(format!("{b}{y}"));
+        if y.is_empty() && x != "es" {
+            out.push(format!("{b}e"));
+            // 双写的辅音：studding → stud
+            let c: Vec<char> = b.chars().collect();
+            if c.len() >= 4 && c[c.len() - 1] == c[c.len() - 2] {
+                out.push(c[..c.len() - 1].iter().collect());
+            }
+        }
+    }
+    if let Some(b) = w.strip_suffix('s').filter(|b| !b.ends_with('s')) {
+        out.push(b.to_string());
+    }
+    out.retain(|b| b.len() >= 3);
+    out
+}
+
 /// 去掉组里其他词的词形变化：有 avulse 时去掉 avulsed / avulses / avulsing，有 convulsion 时去掉 convulsions
 fn drop_inflections(list: &mut Vec<String>) {
     let all = list.clone();
     let has = |b: &str| all.iter().any(|x| x == b || x.strip_suffix('e') == Some(b));
     list.retain(|w| {
         !["ing", "ed", "es", "d", "s"].iter().any(|x| w.strip_suffix(x).is_some_and(|b| b.len() >= 3 && has(b)))
+            && !["ies", "ied"].iter().any(|x| w.strip_suffix(x).is_some_and(|b| has(&format!("{b}y"))))
     });
 }
 
@@ -213,7 +243,9 @@ pub fn build(
     let own = mentions(&word);
     let derived_of = |stem: &str| -> Vec<String> {
         let mut ctx = own.clone();
-        if stem != word {
+        // 词干碰巧是另一个词（party / part、ready / read、study / stud）：那个词的词条不能拿来核对
+        let linked = stem != word && (!is_lemma(stem) || wn_derived.iter().any(|w| w == stem));
+        if linked {
             ctx.extend(mentions(stem));
         }
         let mut found: Vec<String> = prefix_search(stem, 200)
@@ -237,9 +269,24 @@ pub fn build(
         }
         // 用词典正文核对：出现在本词 / 词干的词条里（rustproof 也认 rust-proof），或者自己的词条提到本词 / 词干
         let joined: BTreeSet<String> = ctx.iter().map(|w| w.replace('-', "")).collect();
-        found.retain(|c| joined.contains(&c.replace('-', "")) || {
+        found.retain(|c| {
+            if joined.contains(&c.replace('-', "")) || wn_derived.contains(c) {
+                return true;
+            }
+            // 只剩「候选词自己的词条提到本词」：短词很容易碰巧（corneal 的词条里有 corn、penal 里有 pen），要求严一些
+            let rest = c.strip_prefix(stem).unwrap_or_default();
+            if !is_lemma(c) {
+                return false;
+            }
             let m = mentions(c);
-            m.contains(&word) || m.contains(stem)
+            // 提到的是哪个词，它有多长
+            let hit = if m.contains(&word) { word.len() } else if linked && is_lemma(stem) && m.contains(stem) { stem.len() } else { 0 };
+            if all_suffixes(rest) || rest == "ate" {
+                hit >= 5 || (hit == 4 && productive(rest))
+            } else {
+                // 合成词：后一半太短（corn|ice、star|key）时，词条里也得有后一半（hand|bag）
+                hit >= 4 && (rest.len() >= 4 || m.contains(rest))
+            }
         });
         found
     };
@@ -271,6 +318,8 @@ pub fn build(
         None => inflections.extend(["er", "est", "r", "st"].iter().map(|x| format!("{word}{x}"))),
     }
     derived.retain(|w| !inflections.contains(w));
+    // 别的词的复数、过去式、比较级（avidities、corners、beautifuler）；WordNet 单独收了的（meeting）留着
+    derived.retain(|w| is_lemma(w) || !base_forms(w).iter().any(|b| is_lemma(b)));
     drop_inflections(&mut derived);
     derived.truncate(MAX_PER_GROUP);
 
@@ -404,7 +453,7 @@ mod tests {
         };
         // rust 本身是词干，要 WordNet 认它是词才收
         let is_lemma = |w: &str| w == "rust";
-        let f = build("rusty", &search, &entries, &["dusty".into(), "musty".into(), "rustle".into()], &[], &[], &is_lemma);
+        let f = build("rusty", &search, &entries, &["dusty".into(), "musty".into(), "rustle".into()], &[], &["rust".into()], &is_lemma);
         let g = |k: &str| f.groups.iter().find(|g| g.kind == k).map(|g| g.words.clone()).unwrap_or_default();
         let d = g("derived");
         for w in ["rust", "rustily", "rustiness", "rustproof"] {
@@ -454,6 +503,61 @@ mod tests {
         let mut v: Vec<String> = ["avulse", "avulsed", "avulses", "avulsing", "avulsion", "avulsions", "revulsion"].iter().map(|s| s.to_string()).collect();
         drop_inflections(&mut v);
         assert_eq!(v, vec!["avulse", "avulsion", "revulsion"]);
+    }
+
+    #[test]
+    fn lookalikes_and_plain_inflections_are_left_out() {
+        let family = |word: &str, idx: &[&str], lemma: &[&str], wn: &[&str], entries: &[(&str, &str)]| {
+            let search = |p: &str, limit: usize| idx.iter().filter(|w| w.starts_with(p)).take(limit).map(|s| s.to_string()).collect::<Vec<_>>();
+            let mentions = |w: &str| entries.iter().find(|(k, _)| *k == w).map(|(_, t)| entry_words(t)).unwrap_or_default();
+            let wn: Vec<String> = wn.iter().map(|s| s.to_string()).collect();
+            let f = build(word, &search, &mentions, &[], &[], &wn, &|w: &str| lemma.contains(&w));
+            f.groups.into_iter().find(|g| g.kind == "derived").map(|g| g.words).unwrap_or_default()
+        };
+        // avidins 拆成 avid + ins 不算合成词；avidities 只是 avidity 的复数
+        let d = family(
+            "avid",
+            &["avid", "avidin", "avidins", "avidities", "avidity", "avidly", "avidness", "ins"],
+            &["avid", "avidin", "avidity", "avidly", "avidness"],
+            &["avidity", "avidness", "avidly"],
+            &[("avid", "eager"), ("avidins", "from its avidity: avid"), ("avidities", "avid"), ("avidin", "avid")],
+        );
+        assert_eq!(d, ["avidly", "avidity", "avidness"]);
+        // 短词：词条里碰巧有本词的后缀词不收，真的合成词要收
+        let d = family(
+            "corn",
+            &["ball", "bread", "corn", "corneal", "corner", "corners", "cornbread", "cornice", "ice"],
+            &["corn", "corneal", "corner", "cornbread", "cornice", "corny"],
+            &["corny"],
+            &[("corn", "a cereal"), ("corneal", "corn"), ("corner", "corn"), ("corners", "corn"), ("cornice", "corn"), ("cornbread", "bread made of corn")],
+        );
+        assert_eq!(d, ["corny", "cornbread"]);
+        // 四个字母的词：常见的构词后缀照收，后一半只有三个字母的合成词要词条里也有后一半
+        let d = family(
+            "real",
+            &["bag", "key", "real", "realbag", "realism", "realize", "realkey", "realter"],
+            &["real", "realbag", "realism", "realize", "realkey", "realter"],
+            &[],
+            &[("real", "true"), ("realbag", "a real bag"), ("realism", "real"), ("realize", "real"), ("realkey", "real"), ("realter", "real")],
+        );
+        assert_eq!(d, ["realbag", "realism", "realize"]);
+        // 去掉 y 碰巧是另一个词：part 的家族不算 party 的
+        let d = family(
+            "party",
+            &["part", "partial", "partly", "party", "partygoer", "goer"],
+            &["part", "partial", "partly", "party", "partygoer"],
+            &[],
+            &[("party", "a social event; take part"), ("part", "partly partial"), ("partygoer", "goes to a party")],
+        );
+        assert!(!d.iter().any(|w| w == "partial" || w == "partly"), "{d:?}");
+    }
+
+    #[test]
+    fn base_forms_cover_spelling_changes() {
+        for (w, b) in [("avidities", "avidity"), ("studding", "stud"), ("latest", "late"), ("carried", "carry"), ("happier", "happy"), ("boxes", "box"), ("managed", "manage")] {
+            assert!(base_forms(w).iter().any(|x| x == b), "{w} → {b}");
+        }
+        assert!(base_forms("glass").is_empty() && base_forms("avidly").is_empty());
     }
 
     #[test]

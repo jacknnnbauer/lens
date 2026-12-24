@@ -21,6 +21,11 @@ const TURN_MS = 220;
 const SLOW_MS = 30;
 const SETTLE_MS = 120;
 const LABEL_CHARS = 200;
+/**
+ * 分栏时正文的最小高度。外面的工具栏一变高，浏览器会先按「高度未定」试排一遍，这时整页的高度是 0；
+ * 表格的顶边在 0 高的页里永远放不下，浏览器就一直往后加页，窗口卡死、内存一直涨。
+ */
+const MIN_PAGE = "6em";
 
 export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => WordIndex | null): PagedView {
   // 页脚也要知道书页多宽，所以写在外面一层
@@ -119,6 +124,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
     host.style.setProperty("--page-w", `${box.width}px`);
     flow.style.columnWidth = `${box.column}px`;
     flow.style.columnGap = `${box.gap}px`;
+    flow.style.minHeight = MIN_PAGE;
     host.style.setProperty("--page-h", `${h}px`);
     const right = lastRight();
     spreads = spreadCount(right, box);
@@ -254,6 +260,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
       flow.removeEventListener("error", onMedia, true);
       flow.style.columnWidth = "";
       flow.style.columnGap = "";
+      flow.style.minHeight = "";
       flow.style.transform = "";
       flow.style.transition = "";
       subs.clear();

@@ -105,6 +105,15 @@ describe("paged view", () => {
     expect(firstWord()).toBe(w);
   });
 
+  it("never lets the page shrink to nothing while it is split into columns", () => {
+    build(words(WORDS));
+    expect(flow.style.columnWidth).not.toBe("");
+    expect(parseFloat(flow.style.minHeight)).toBeGreaterThan(0);
+    view.destroy();
+    expect(flow.style.columnWidth).toBe("");
+    expect(flow.style.minHeight).toBe("");
+  });
+
   it("last_page_counts_as_finished", () => {
     build(words(WORDS));
     expect(view.atEnd()).toBe(false);

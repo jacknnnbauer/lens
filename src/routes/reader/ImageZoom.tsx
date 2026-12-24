@@ -46,9 +46,11 @@ export function ImageZoom({ image, onClose }: { image: ZoomedImage; onClose: () 
     at.current = z;
     const el = pic.current;
     if (!el) return;
+    // 放大以后图会盖到图注那里：先藏起来
+    dialog.current?.toggleAttribute("data-close", z.k > fit() * 1.02);
     el.style.transition = smooth && !motionReduced() ? `transform ${MS}ms cubic-bezier(0.2, 0.7, 0.2, 1)` : "none";
     el.style.transform = `translate(-50%, -50%) translate(${z.x}px, ${z.y}px) scale(${z.k})`;
-  }, []);
+  }, [fit]);
   /** 书页上那张图现在的位置 */
   const home = useCallback((): Zoom | null => {
     const r = from.isConnected ? from.getBoundingClientRect() : null;

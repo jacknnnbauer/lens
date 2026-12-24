@@ -7,6 +7,11 @@ export interface Place {
   title: string;
 }
 
+/** 那一处就在眼前这一屏（span：这一屏从哪到哪） */
+export function inSight(p: Place, chapter: number, [from, to]: [number, number]): boolean {
+  return p.chapter === chapter && p.pos >= from && (p.pos < to || to >= 1);
+}
+
 const MAX = 20;
 /** 跳过去以后自己又读了这么多页：不打算回去了 */
 const STAY = 5;

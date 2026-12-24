@@ -54,7 +54,8 @@ export function noteLink(a: HTMLAnchorElement, root: Element): NoteLink | null {
 function blockAt(target: Element, root: Element): Element | null {
   let el: Element | null = target;
   while (el && el !== root) {
-    if (el.matches(BLOCK) && textOf(el)) return el;
+    // 里面还有段落的（一条注释写成一个 dl）也算
+    if ((el.matches(BLOCK) || el.querySelector(BLOCK)) && textOf(el)) return el;
     const parent: Element | null = el.parentElement;
     if (!parent) return null;
     // 夹在段落之间：内容在它后面

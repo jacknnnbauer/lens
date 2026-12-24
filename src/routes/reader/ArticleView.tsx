@@ -56,7 +56,7 @@ import { ImageZoom, zoomable, type ZoomedImage } from "./ImageZoom";
 import { NotePop, type NoteState } from "./NotePop";
 import { findNote, noteLink } from "./footnote";
 import { useBookSearch } from "./useBookSearch";
-import { ReturnTo, type Place } from "./returnTo";
+import { inSight, ReturnTo, type Place } from "./returnTo";
 import { pagedView } from "./pagedView";
 import { currentTocIndex } from "./position";
 import { scrollView, type ReadView } from "./readView";
@@ -701,10 +701,12 @@ export function ArticleView({ id, onBack }: Props) {
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, []);
+  // 搜到的词就在眼前这一页：没离开过，不用给回去的入口
+  const canGoBack = !!backTo && !(pages && inSight(backTo, at?.idx ?? 0, pages.span));
   // Alt+← 先回到跳走前的地方，没有可回的才轮到主窗口的后退：赶在它前面处理
   const onBackKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onBackKey.current = (e) => {
-    if (!backTo || !e.altKey || e.key !== "ArrowLeft" || e.ctrlKey || e.shiftKey || e.metaKey) return;
+    if (!canGoBack || !e.altKey || e.key !== "ArrowLeft" || e.ctrlKey || e.shiftKey || e.metaKey) return;
     const el = e.target instanceof Element ? e.target : null;
     if (useRoute.getState().page !== "reader" || draft !== null || document.querySelector("dialog[open]") || el?.closest("input:not([type='range']), textarea, [data-word-card]")) return;
     e.preventDefault();
@@ -1054,7 +1056,7 @@ export function ArticleView({ id, onBack }: Props) {
     return copy.innerHTML;
   };
 
-  const back = backTo && draft === null ? { label: [backTo.title, `${Math.round(backTo.pos * 100)}%`].filter(Boolean).join(" · "), go: goBack } : null;
+  const back = backTo && canGoBack && draft === null ? { label: [backTo.title, `${Math.round(backTo.pos * 100)}%`].filter(Boolean).join(" · "), go: goBack } : null;
 
   const toggle = (key: string, v: boolean, set: (v: boolean) => void) => {
     set(v);

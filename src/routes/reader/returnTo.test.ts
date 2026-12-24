@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ReturnTo } from "./returnTo";
+import { inSight, ReturnTo } from "./returnTo";
 
 const at = (chapter: number, pos = 0) => ({ chapter, pos, title: `c${chapter}` });
 
@@ -43,5 +43,14 @@ describe("ReturnTo", () => {
     r.read();
     r.leave(at(4), "find");
     expect(r.top).toEqual(at(4));
+  });
+});
+
+describe("inSight", () => {
+  it("那一处就在眼前这一屏时不用再回去", () => {
+    expect(inSight(at(2, 0.3), 2, [0.3, 0.4])).toBe(true);
+    expect(inSight(at(2, 0.4), 2, [0.3, 0.4])).toBe(false);
+    expect(inSight(at(2, 1), 2, [0.9, 1])).toBe(true);
+    expect(inSight(at(1, 0.3), 2, [0.3, 0.4])).toBe(false);
   });
 });

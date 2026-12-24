@@ -31,6 +31,15 @@ describe("脚注", () => {
     expect(note('<p>Rain<sup><a href="#a">a</a></sup></p>', '<p id="a">at The Arabic word.</p>')).toBeNull();
   });
 
+  it("注释写成一条条 dl，锚点在 dl 上", () => {
+    expect(
+      note(
+        '<p>西部<sup><a id="b1" href="#n1">1</a></sup></p>',
+        '<h1>描述</h1><dl id="n1"><dt>[<a href="#b1">←1</a>]</dt><dd><p>包括五个军区。</p></dd></dl><dl id="n2"><dt>[<a href="#b2">←2</a>]</dt><dd><p>别的。</p></dd></dl>',
+      ),
+    ).toBe("[←1]包括五个军区。");
+  });
+
   it("目标里有跳回这里的链接", () => {
     expect(note('<p>Rain.<a id="r3" href="#n3">3</a></p>', '<ol><li id="n3"><p>An old almanac. <a href="#r3">↩</a></p><p>Second paragraph.</p></li></ol>')).toBe("An old almanac. ↩Second paragraph.");
     expect(note('<p>Rain.<sup id="r3"><a href="#n3">*</a></sup></p>', '<p id="n3">Almanac <a href="#r3">back</a></p>')).toBe("Almanac back");

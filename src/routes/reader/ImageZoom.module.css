@@ -63,6 +63,6 @@
   pointer-events: none;
 }
 
-.zoom[data-on] .caption {
+.zoom[data-on]:not([data-close]) .caption {
   opacity: 1;
 }

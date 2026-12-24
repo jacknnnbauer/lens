@@ -1,5 +1,5 @@
 //! 词汇网络的在线 AI 版：点「词汇网络」标题才生成，按 词 + 模型 缓存，以后打开不再花钱。
-//! 还是四组（派生词、同根词、易混词、近义词），另外每个词带一句中文释义，词根带含义，易混词带一句怎么区分。
+//! 还是四组（派生词、同根词、易混词、近义词），另外本词和每个词带词性和中文释义，词根带含义，易混词带一句怎么区分。
 //! 模型偶尔会编出不存在的词：只留下本地词典、COCA 或 WordNet 里查得到的。
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -13,16 +13,17 @@ const MAX_PER_GROUP: usize = 10;
 const KINDS: [&str; 4] = ["derived", "root", "confusable", "synonym"];
 
 pub const SYSTEM: &str = "你帮中国的英语学习者把一个英文单词放进它的「词汇网络」里，分四组：\n\
-- derived 派生词：同一个词干加前后缀变出来的词（rust → rusty, rustproof）；不要词形变化（复数、过去式、比较级）。\n\
+- derived 派生词：同一个词干加前后缀变出来的词（rust → rusty, rustproof）；不要单纯的词形变化（复数、过去式、比较级）；-ed、-ing 形式只有在词典里能单独当形容词或名词用的才收（rusted, rusting）。\n\
 - root 同根词：词根相同、前缀不同的词（convulse → revulsion, avulsion）；给出词根和它的中文含义。没有可拆的词根就留空。\n\
 - confusable 易混词：拼写或读音相近、学习者容易用错的词（affect / effect）；每个给一句中文说明和本词怎么区分，不超过 30 字。\n\
 - synonym 近义词：意思相近、日常常用的词。\n\n\
 要求：只给真实存在、常见词典里查得到的单个英文词（可以带连字符），全部小写；每组最多 8 个，宁缺毋滥，不确定的不要给；\
-每个词配一句简体中文释义 gloss，不超过 12 字，取和本词相关的那个意思。";
+本词和每个相关词都配一条 gloss：先写词性（n. / v. / adj. / adv.），再写简体中文释义，最多两个意思，用「；」隔开，中文不超过 14 字；\
+相关词取和本词相关的意思；有两种词性就写成「adj. 防锈的；v. 使防锈」；很少用的词在末尾加「（罕用）」。";
 
 pub const JSON_FORMAT: &str = r#"只输出 JSON，格式：
-{"root": "词根（没有就空字符串）", "rootMeaning": "词根的中文含义",
- "derived": [{"word": "rusty", "gloss": "生锈的"}],
+{"gloss": "n. 铁锈；v. 生锈", "root": "词根（没有就空字符串）", "rootMeaning": "词根的中文含义",
+ "derived": [{"word": "rusty", "gloss": "adj. 生锈的；荒疏的"}],
  "rootWords": [{"word": "...", "gloss": "..."}],
  "confusable": [{"word": "...", "gloss": "...", "note": "和本词的区别"}],
  "synonym": [{"word": "...", "gloss": "..."}]}"#;
@@ -45,6 +46,8 @@ struct RawWord {
 #[serde(rename_all = "camelCase")]
 struct Raw {
     #[serde(default)]
+    gloss: String,
+    #[serde(default)]
     root: String,
     #[serde(default)]
     root_meaning: String,
@@ -64,6 +67,9 @@ struct Raw {
 pub struct Saved {
     pub root: Option<String>,
     pub root_meaning: Option<String>,
+    /// 本词的词性和释义；早先存下的没有
+    #[serde(default)]
+    pub gloss: Option<String>,
     /// 按 KINDS 的顺序，每组的词
     pub groups: Vec<(String, Vec<String>)>,
     pub notes: Vec<WordNote>,
@@ -83,6 +89,7 @@ impl Saved {
             root: self.root,
             groups,
             root_meaning: self.root_meaning,
+            gloss: self.gloss,
             notes: self.notes,
             ai: true,
         }
@@ -125,7 +132,8 @@ pub fn parse(word: &str, text: &str, known: &dyn Fn(&str) -> bool) -> Result<Sav
     }
     let root = Some(raw.root.trim().to_lowercase()).filter(|r| !r.is_empty() && groups[1].1.len() + groups[0].1.len() > 0);
     let root_meaning = root.as_ref().and(Some(raw.root_meaning.trim().to_string())).filter(|m| !m.is_empty());
-    Ok(Saved { root, root_meaning, groups, notes })
+    let gloss = Some(raw.gloss.trim().to_string()).filter(|g| !g.is_empty());
+    Ok(Saved { root, root_meaning, gloss, groups, notes })
 }
 
 pub fn cached(conn: &Connection, word: &str, model: &str) -> Result<Option<Saved>> {
@@ -150,7 +158,7 @@ mod tests {
     use crate::db::Db;
 
     const REPLY: &str = r#"```json
-{"root": "VULS", "rootMeaning": "拉扯",
+{"gloss": " v. 抽搐；使震动 ", "root": "VULS", "rootMeaning": "拉扯",
  "derived": [{"word": "Convulsion", "gloss": "抽搐"}, {"word": "convulsive", "gloss": "痉挛的"}, {"word": "convulse", "gloss": "本词"}],
  "rootWords": [{"word": "revulsion", "gloss": "厌恶"}, {"word": "flimbulsion", "gloss": "编的"}],
  "confusable": [{"word": "compulsion", "gloss": "强迫", "note": "com- 是「强迫」，con- 是「一起拉扯」"}, {"word": "two words", "gloss": "x"}],
@@ -172,6 +180,7 @@ mod tests {
         assert_eq!(words("synonym"), ["spasm", "convulsion"]);
         assert_eq!((f.root.as_deref(), f.root_meaning.as_deref()), (Some("vuls"), Some("拉扯")));
         assert!(f.ai);
+        assert_eq!(f.gloss.as_deref(), Some("v. 抽搐；使震动"));
         let note = f.notes.iter().find(|n| n.word == "compulsion").unwrap();
         assert_eq!((note.gloss.as_str(), note.note.as_str()), ("强迫", "com- 是「强迫」，con- 是「一起拉扯」"));
         // 两组都有的词只给一次释义，取第一次的
@@ -184,6 +193,14 @@ mod tests {
     fn nothing_usable_or_not_json_is_an_error() {
         assert!(parse("x", "not json", &known).is_err());
         assert!(parse("convulse", r#"{"derived": [{"word": "flimbulsion"}]}"#, &known).is_err());
+    }
+
+    #[test]
+    fn replies_saved_before_the_word_itself_had_a_gloss_still_open() -> Result<()> {
+        let old = r#"{"root":null,"rootMeaning":null,"groups":[["derived",["trucker"]]],"notes":[]}"#;
+        let f = serde_json::from_str::<Saved>(old)?.into_family("truck");
+        assert_eq!((f.gloss, f.groups.len()), (None, 1));
+        Ok(())
     }
 
     #[test]

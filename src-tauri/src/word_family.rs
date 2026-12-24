@@ -68,7 +68,9 @@ pub struct WordFamily {
     pub groups: Vec<FamilyGroup>,
     /// 词根的中文含义（只有 AI 版有）
     pub root_meaning: Option<String>,
-    /// 每个相关词的中文释义；易混词另有一句怎么区分（只有 AI 版有）
+    /// 本词的词性和中文释义（只有 AI 版有）
+    pub gloss: Option<String>,
+    /// 每个相关词的词性和中文释义；易混词另有一句怎么区分（只有 AI 版有）
     pub notes: Vec<WordNote>,
     /// 在线 AI 生成的（否则是本地规则算的）
     pub ai: bool,
@@ -337,7 +339,7 @@ pub fn build(
         .filter(|(_, w)| !w.is_empty())
         .map(|(kind, words)| FamilyGroup { kind, words })
         .collect();
-    WordFamily { word, stem, root: root.map(|(_, r)| r), groups, root_meaning: None, notes: Vec::new(), ai: false }
+    WordFamily { word, stem, root: root.map(|(_, r)| r), groups, root_meaning: None, gloss: None, notes: Vec::new(), ai: false }
 }
 
 #[cfg(test)]

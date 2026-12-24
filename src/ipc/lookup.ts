@@ -131,6 +131,8 @@ export interface WordFamily {
   groups: Array<{ kind: string; words: string[] }>;
   /** 词根的中文含义（只有 AI 版有） */
   rootMeaning: string | null;
+  /** 本词的词性和中文释义（只有 AI 版有；早先存下的没有） */
+  gloss: string | null;
   /** 相关词的中文释义；易混词另有一句怎么区分（只有 AI 版有） */
   notes: Array<{ word: string; gloss: string; note: string }>;
   /** 在线 AI 生成的 */

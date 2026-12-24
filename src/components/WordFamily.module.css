@@ -314,10 +314,3 @@
   }
 }
 
-/* AI 版易混词：和本词怎么区分 */
-.diff {
-  display: block;
-  margin-top: 2px;
-  color: var(--sub);
-  font-size: 12px;
-}

@@ -1,13 +1,14 @@
 // 词汇网络：一个词在中间，派生词、同根词、易混词、近义词四组向外炸开；点任何一个词就查它。
 // 默认在本地算（Rust word_family）：词典词头前缀检索 + 词典正文核对 + 内置 WordNet / COCA。
 // 填了 AI Key 时点标题用在线 AI 整理一份（带中文释义、词根含义、易混词区别），存起来以后直接显示。
-// 设置 › 布局里可以换成表格视图：每个词一行，带词性（WordNet）和中文释义（本地双解词典）。
+// AI 整理过的词换成卡片（FamilyCard）。本地算的，设置 › 布局里可以换成表格视图：每个词一行，带词性（WordNet）和中文释义（本地双解词典）。
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useAiReady } from "../ai/useAiReady";
 import { tr } from "../i18n";
 import { wordFamily, wordFamilyAi, wordFamilyAiCached, wordGlosses, type WordFamily as Family, type WordGloss } from "../ipc/lookup";
 import { useSettings } from "../stores/settings";
+import { FamilyCard } from "./FamilyCard";
 import styles from "./WordFamily.module.css";
 
 const KINDS = [
@@ -17,6 +18,7 @@ const KINDS = [
   { kind: "synonym", name: "近义词", hint: "COCA 近义词" },
 ] as const;
 type Kind = (typeof KINDS)[number]["kind"];
+const NAMES: Record<string, string> = Object.fromEntries(KINDS.map((k) => [k.kind, k.name]));
 
 const HEIGHT = 380;
 const MAX_SHOWN = 8;
@@ -45,19 +47,14 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
   const [glosses, setGlosses] = useState<Map<string, WordGloss>>(new Map());
   const aiReady = useAiReady();
   const [busy, setBusy] = useState(false);
-  /** AI 版每个词的中文释义、易混词区别 */
-  const notes = useMemo(() => new Map((data?.notes ?? []).map((n) => [n.word, n])), [data]);
-
-  /** 用 AI 整理一份：换掉本地算的结果，重新「炸开」 */
+  /** 用 AI 整理一份：换掉本地算的结果 */
   const generate = () => {
     setBusy(true);
     setError(null);
     wordFamilyAi(word).then(
       (f) => {
         setBusy(false);
-        setBurst(false);
         setData(f);
-        requestAnimationFrame(() => requestAnimationFrame(() => setBurst(true)));
       },
       (e) => {
         setBusy(false);
@@ -68,7 +65,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
 
   // 表格视图：一次取齐所有词（含中心词）的词性和中文释义
   useEffect(() => {
-    if (view !== "table" || !data) return;
+    if (view !== "table" || !data || data.ai) return;
     let alive = true;
     const words = [data.word, ...data.groups.flatMap((g) => g.words)];
     wordGlosses(Array.from(new Set(words))).then(
@@ -111,7 +108,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
     const ro = new ResizeObserver(() => setWidth(el.clientWidth || 720));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [open, view]);
+  }, [open, view, data?.ai]);
 
   const centerWord = data?.word ?? word;
   const groups = useMemo(() => (data?.groups ?? []).filter((g) => !hidden.has(g.kind as Kind)), [data, hidden]);
@@ -217,10 +214,16 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
         )}
       </header>
 
-      {open && (
+      {open && data?.ai && (
+        <>
+          {error && <p className={styles.note}>{error}</p>}
+          <FamilyCard data={data} names={NAMES} onLookup={onLookup} />
+        </>
+      )}
+      {open && !data?.ai && (
         <>
           {view === "table" && data && total > 0 && (
-            <FamilyTable data={data} groups={groups} glosses={glosses} notes={notes} onLookup={onLookup} />
+            <FamilyTable data={data} groups={groups} glosses={glosses} onLookup={onLookup} />
           )}
           <div ref={box} className={styles.canvas} data-ui="canvas" hidden={view === "table" && !!data && total > 0}>
             {error && <p className={styles.note}>{error}</p>}
@@ -256,7 +259,6 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                       <a
                         href={`#${n.word}`}
                         aria-label={tr("查「{word}」", { word: n.word })}
-                        title={[notes.get(n.word)?.gloss, notes.get(n.word)?.note].filter(Boolean).join(" — ") || undefined}
                         onClick={(e) => {
                           e.preventDefault();
                           onLookup(n.word);
@@ -318,13 +320,11 @@ function FamilyTable({
   data,
   groups,
   glosses,
-  notes,
   onLookup,
 }: {
   data: Family;
   groups: Family["groups"];
   glosses: Map<string, WordGloss>;
-  notes: Map<string, Family["notes"][number]>;
   onLookup: (w: string) => void;
 }) {
   const head = glosses.get(data.word);
@@ -366,15 +366,12 @@ function FamilyTable({
               <tbody>
                 {g.words.map((w) => {
                   const info = glosses.get(w);
-                  const ai = notes.get(w);
                   return (
                     <tr key={w}>
                       <td>{link(w)}</td>
                       <td className={styles.pos}>{info?.pos ?? "—"}</td>
                       <td>
-                        {ai?.gloss ||
-                          (info ? (info.gloss ?? <span className={styles.none} title={tr("（本地词典里没有中文释义）")}>—</span>) : "…")}
-                        {ai?.note && <small className={styles.diff}>{ai.note}</small>}
+                        {info ? (info.gloss ?? <span className={styles.none} title={tr("（本地词典里没有中文释义）")}>—</span>) : "…"}
                       </td>
                     </tr>
                   );

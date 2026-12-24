@@ -45,6 +45,9 @@ impl AppState {
             Ok(n) => tracing::info!(n, "已清理残留索引文件"),
             Err(e) => tracing::warn!(error = %e, "清理残留索引文件失败"),
         }
+        if let Err(e) = crate::builtin_dict::ensure_files(&db, root) {
+            tracing::warn!(error = %e, "补回内置词典的文件失败");
+        }
         let dicts = DictRegistry::new(index_dir);
         let report = dicts.load_all_checked(&db)?;
         // 文件换过的词典先标成「正在建索引」，窗口出来后在后台重建（lib.rs）

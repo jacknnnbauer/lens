@@ -1,0 +1,78 @@
+.link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.restore {
+  margin: 0;
+  padding: 12px 0 4px;
+  font-size: 13px;
+}
+
+.choices {
+  display: flex;
+  gap: 8px;
+}
+
+.error,
+small.error {
+  margin: 0;
+  font-size: 12px;
+  color: var(--warn);
+}
+
+.dialog {
+  width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+}
+
+.title {
+  margin: 4px 0 0;
+  font-size: 16px;
+  color: var(--text);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.table th {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--sub);
+}
+
+.table th,
+.table td {
+  padding: 7px 0;
+  text-align: right;
+}
+
+.table th[scope="row"] {
+  text-align: left;
+}
+
+.table tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--sub);
+}

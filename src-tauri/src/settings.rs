@@ -213,6 +213,11 @@ pub struct General {
     /// 下次启动按上次关闭时的位置、大小打开（关闭时是最大化的就最大化）；false = 默认大小居中
     #[serde(default = "yes")]
     pub remember_window: bool,
+    /// 每天自动备份一份
+    #[serde(default = "yes")]
+    pub auto_backup: bool,
+    /// 自动备份放哪个文件夹；空 = 数据目录里的 backups
+    pub backup_dir: String,
 }
 
 fn yes() -> bool {
@@ -221,7 +226,7 @@ fn yes() -> bool {
 
 impl Default for General {
     fn default() -> Self {
-        Self { check_updates: true, last_update_check: 0, close_to_tray: false, tray_hint_shown: false, intro_done: false, builtin_dict_removed: false, hints_seen: Vec::new(), weekly_seen: String::new(), remember_window: true }
+        Self { check_updates: true, last_update_check: 0, close_to_tray: false, tray_hint_shown: false, intro_done: false, builtin_dict_removed: false, hints_seen: Vec::new(), weekly_seen: String::new(), remember_window: true, auto_backup: true, backup_dir: String::new() }
     }
 }
 

@@ -171,6 +171,7 @@ impl DictRegistry {
     /// 加载全部本地词典，同时找出文件换过、索引已经对不上的（不加载，交给 reindex_dict 重建）：
     /// - 记下的文件指纹和现在的不同；
     /// - 上次重建到一半就退出了（状态还是 building）；
+    /// - 文件在、索引不在（从备份恢复的）；
     /// - 0.53 以前导入、没有指纹的：词条数对不上才算（打开时报 InvalidDict），能打开就补记指纹。
     pub fn load_all_checked(&self, db: &Db) -> Result<LoadReport> {
         use dicts::IndexState;
@@ -184,6 +185,11 @@ impl DictRegistry {
                 continue;
             }
             if row.index_state != IndexState::Ready {
+                continue;
+            }
+            if current.is_some() && !index::index_paths(&self.index_dir, &row.id).0.is_file() {
+                tracing::info!(dict = %row.name, "词典没有索引，需要重建");
+                report.stale.push(row.id.clone());
                 continue;
             }
             let stored = db.with_conn(|c| dicts::file_sig(c, &row.id))?;

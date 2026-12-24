@@ -4,6 +4,8 @@ import { checkUpdate, mainReady, setUiZoom } from "../../ipc/settings";
 import { useUpdater } from "../../stores/updater";
 import { UpdateBanner } from "../../components/UpdateBanner";
 import { toast } from "../../stores/toast";
+import { applyPrefs, when } from "../../backup/backup";
+import { restoredTake } from "../../ipc/backup";
 import { Onboarding } from "../../components/vocab/Onboarding";
 import { TrayHint } from "../../components/TrayHint";
 import { StudyJobChip } from "../../components/StudyJobChip";
@@ -125,7 +127,18 @@ export function MainWindow() {
   useEffect(() => {
     void loadSettings();
     void useBatch.getState().refreshUnfinished();
-    void refreshDicts();
+    // 刚从备份恢复：放回界面偏好，说一声结果；换了电脑的，词典要重新找
+    void Promise.all([restoredTake().catch(() => null), refreshDicts()]).then(([r]) => {
+      if (!r) return;
+      if (r.error) return toast(tr("没有恢复，原来的数据没动"), r.error);
+      if (r.prefs) applyPrefs(r.prefs);
+      const lost = useDicts.getState().dicts.filter((d) => d.missing).length;
+      toast(
+        tr("已恢复 {when} 的备份", { when: when(r.createdAt) }),
+        lost > 0 ? tr("有 {n} 部词典找不到文件。", { n: lost }) : null,
+        lost > 0 ? { label: tr("打开词典库"), run: () => setLibraryOpen(true) } : null,
+      );
+    });
     // 资源管理器右键「用 Lens 打开」：启动时取一次，开着时收到事件再取
     const openPending = () => {
       void takePendingArticle().then(

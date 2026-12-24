@@ -227,10 +227,36 @@ pub async fn reindex_dict(app: AppHandle, id: String) -> Result<()> {
 /// 词典文件挪了位置：重新指定文件，不用重建索引
 #[tauri::command]
 pub async fn relink_dict(app: AppHandle, id: String, path: String) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || relink(&app, &id, std::path::Path::new(&path)))
+        .await
+        .map_err(|e| crate::error::Error::Other(e.to_string()))?
+}
+
+/// 指到新文件；没有索引的（从备份恢复的）接着在后台建
+fn relink(app: &AppHandle, id: &str, path: &std::path::Path) -> Result<()> {
+    let state = app.state::<AppState>();
+    state.res_cache.evict_dict(id);
+    import::relink_dict(&state.db, &state.dicts, id, path)?;
+    if state.dicts.get(id)?.is_none() {
+        spawn_reindex(app.clone(), vec![id.to_string()]);
+    }
+    Ok(())
+}
+
+/// 选一个文件夹，把里面的文件按名字对到所有找不到文件的词典上；返回对上了几部
+#[tauri::command]
+pub async fn relink_folder(app: AppHandle, dir: String) -> Result<usize> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        state.res_cache.evict_dict(&id);
-        import::relink_dict(&state.db, &state.dicts, &id, std::path::Path::new(&path)).map(|_| ())
+        let files: Vec<std::path::PathBuf> = import::expand_dict_paths(&[dir.into()]).into_iter().map(|(p, _)| p).collect();
+        let rows = app.state::<AppState>().db.with_conn(dicts::list)?;
+        let mut n = 0;
+        for (id, path) in import::match_missing(&rows, &files) {
+            match relink(&app, &id, &path) {
+                Ok(()) => n += 1,
+                Err(e) => tracing::warn!(error = %e, "词典没有对上"),
+            }
+        }
+        Ok(n)
     })
     .await
     .map_err(|e| crate::error::Error::Other(e.to_string()))?

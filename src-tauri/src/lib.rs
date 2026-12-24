@@ -6,6 +6,7 @@ mod anki_pkg;
 mod app_state;
 mod audio;
 mod audio_pick;
+mod backup;
 mod batch;
 mod book_search;
 mod capture;
@@ -369,6 +370,8 @@ pub fn run() {
             logging::install_panic_hook();
             fatal::set_log_dir(root.join("logs"));
             app.manage(LogGuard(guard));
+            // 刚从备份恢复：趁数据库还没打开，把准备好的换上
+            backup::restore::apply_pending(&root);
             if let Some(base) = portable {
                 match portable::relocate(&root, base) {
                     Ok(0) => {}
@@ -426,6 +429,7 @@ pub fn run() {
             app.manage(commands::articles::PendingPdfs::default());
             // 书库例句：后台把阅读里的书建成逐句索引（只处理新的和改过的）
             corpus::init(app.handle());
+            backup::auto::start(app.handle());
             let args: Vec<String> = std::env::args().skip(1).collect();
             commands::articles::open_from_args(app.handle(), &args);
             ai::forget_old_ai_key();
@@ -460,6 +464,12 @@ pub fn run() {
             commands::settings::install_update,
             commands::settings::set_settings,
             commands::settings::app_paths,
+            commands::backup::backup_info,
+            commands::backup::backup_create,
+            commands::backup::backup_auto_now,
+            commands::backup::backup_inspect,
+            commands::backup::backup_restore,
+            commands::backup::restored_take,
             commands::settings::save_custom_theme,
             commands::settings::delete_custom_theme,
             commands::settings::export_theme,
@@ -469,6 +479,7 @@ pub fn run() {
             commands::dicts::remove_dict,
             commands::dicts::builtin_dict_add,
             commands::dicts::relink_dict,
+            commands::dicts::relink_folder,
             commands::dicts::reindex_dict,
             commands::dicts::reorder_dicts,
             commands::dicts::list_profiles,

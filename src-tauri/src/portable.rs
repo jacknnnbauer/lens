@@ -89,7 +89,7 @@ pub fn relocate(root: &Path, base: &Path) -> Result<usize> {
 }
 
 /// `path` 在 `old` 里面时换成 `new` 下的同一位置，否则 None
-fn rebase(path: &str, old: &Path, new: &Path) -> Option<String> {
+pub fn rebase(path: &str, old: &Path, new: &Path) -> Option<String> {
     let rest = Path::new(path).strip_prefix(old).ok()?;
     Some(new.join(rest).to_string_lossy().into_owned())
 }

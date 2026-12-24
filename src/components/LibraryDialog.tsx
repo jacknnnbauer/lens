@@ -12,7 +12,7 @@ import { AddOnlinePanel, OnlineSettings, onlineMeta } from "./OnlineDicts";
 import { setRemoteAllowed } from "../dict-render/remote";
 import { useSettings } from "../stores/settings";
 import { tr } from "../i18n";
-import { builtinDictAdd } from "../ipc/dicts";
+import { builtinDictAdd, relinkFolder } from "../ipc/dicts";
 import { toast } from "../stores/toast";
 
 const KIND_LABEL: Record<string, string> = { mdx: "MDict", stardict: "StarDict", json: "JSON", online: "在线" };
@@ -25,7 +25,7 @@ interface Props {
 export function LibraryDialog({ open, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const downOnBackdrop = useRef(false);
-  const { dicts, imports, error, importPaths, remove, relink, reindex, move, setOrder, rename } = useDicts();
+  const { dicts, imports, error, importPaths, remove, relink, reindex, move, setOrder, rename, refresh } = useDicts();
   // 正在改名的词典（双击名称进入）
   const [renaming, setRenaming] = useState<string | null>(null);
   // 文件挪走了：选新位置，沿用原来的索引
@@ -33,6 +33,15 @@ export function LibraryDialog({ open, onClose }: Props) {
     const ext = kind === "stardict" ? "ifo" : kind;
     const picked = await openFileDialog({ multiple: false, title: tr("找到这部词典的文件"), filters: [{ name: tr("词典"), extensions: [ext] }] });
     if (typeof picked === "string") await relink(id, picked);
+  };
+  // 换了电脑、整个文件夹挪走：选一次文件夹，按文件名全部对上
+  const missing = dicts.filter((d) => d.missing).length;
+  const findMissing = async () => {
+    const dir = await openFileDialog({ directory: true, title: tr("选择词典所在的文件夹") });
+    if (typeof dir !== "string") return;
+    const n = await relinkFolder(dir).catch(() => 0);
+    toast(n > 0 ? tr("找回了 {n} 部词典", { n }) : tr("这个文件夹里没有同名的词典文件"));
+    await refresh();
   };
   const drag = useDragReorder(
     dicts.map((d) => d.id),
@@ -132,6 +141,15 @@ export function LibraryDialog({ open, onClose }: Props) {
         </ul>
       )}
       {error && <p className={styles.failed}>{error}</p>}
+
+      {missing > 0 && (
+        <p className={styles.missing}>
+          {tr("有 {n} 部词典找不到文件。", { n: missing })}{" "}
+          <button type="button" className={styles.ghost} onClick={() => void findMissing()}>
+            {tr("到文件夹里找…")}
+          </button>
+        </p>
+      )}
 
       {dicts.length === 0 ? (
         <p className={styles.empty}>{tr("还没有导入词典。支持 MDict（.mdx，同目录的 .mdd 自动带上）、StarDict（.ifo）和 Lens JSON。")}</p>

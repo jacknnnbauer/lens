@@ -3,6 +3,7 @@
 pub mod ai;
 pub mod annotations;
 pub mod articles;
+pub mod backup;
 pub mod batch;
 pub mod dicts;
 pub mod digest;

@@ -186,6 +186,12 @@ pub fn relink_dict(db: &Db, registry: &DictRegistry, id: &str, path: &Path) -> R
     }
     drop(prepared);
     row.path = Some(path_str);
+    if !index::index_paths(registry.index_dir(), id).0.is_file() {
+        // 从备份恢复的：只有记录，没有索引。先记下位置，索引由调用方排队重建
+        db.with_conn(|c| dicts::set_paths(c, id, row.path.as_deref(), row.index_path.as_deref()))?;
+        db.with_conn(|c| dicts::set_index_state(c, id, IndexState::Building, None))?;
+        return row.meta();
+    }
     let loaded = open_dict(&row, registry.index_dir())?;
     db.with_conn(|c| dicts::set_paths(c, id, row.path.as_deref(), row.index_path.as_deref()))?;
     db.with_conn(|c| dicts::set_file_sig(c, id, file_signature(kind, &abs).as_deref()))?;
@@ -193,6 +199,22 @@ pub fn relink_dict(db: &Db, registry: &DictRegistry, id: &str, path: &Path) -> R
     registry.insert(loaded)?;
     tracing::info!(dict = %meta.name, "词典已重新指定位置");
     Ok(meta)
+}
+
+/// 在这些文件里按文件名（不分大小写）给每部找不到文件的词典配一个：返回（词典 id，新文件）
+pub fn match_missing(rows: &[DictRow], files: &[PathBuf]) -> Vec<(String, PathBuf)> {
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
+    rows.iter()
+        .filter(|r| r.kind != "online")
+        .filter_map(|r| {
+            let old = Path::new(r.path.as_deref()?);
+            let want = name(old)?;
+            if old.is_file() {
+                return None;
+            }
+            files.iter().find(|f| name(f).as_ref() == Some(&want)).map(|f| (r.id.clone(), f.clone()))
+        })
+        .collect()
 }
 
 /// 建索引要读的全部文件：mdx 加同名的 mdd（x.mdd、x.1.mdd…），StarDict 的 .ifo/.idx/.dict/.syn（含压缩版）。
@@ -463,6 +485,36 @@ mod tests {
         // 再重启照常加载
         let again = DictRegistry::new(registry.index_dir().to_path_buf());
         assert_eq!(again.load_all(&db)?, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn restored_dict_without_an_index_is_found_and_rebuilt() -> Result<()> {
+        let (dir, db, registry) = setup()?;
+        let path = dir.path().join("small.json");
+        std::fs::write(&path, r#"{"name":"s","version":1,"entries":[{"headword":"a","html":"A"}]}"#)?;
+        let meta = import_dict(&db, &registry, &path)?;
+        // 换到新电脑：有记录，没有索引
+        let empty = dir.path().join("new-index");
+        std::fs::create_dir_all(&empty)?;
+        let fresh = DictRegistry::new(empty);
+        // 文件还在原位：启动时就排队重建
+        assert_eq!(fresh.load_all_checked(&db)?.stale, [meta.id.clone()]);
+        // 文件不在原位：按文件名（不分大小写）对上
+        let moved = dir.path().join("Dicts");
+        std::fs::create_dir_all(&moved)?;
+        let new_path = moved.join("SMALL.json");
+        std::fs::rename(&path, &new_path)?;
+        assert!(fresh.load_all_checked(&db)?.stale.is_empty());
+        let rows = db.with_conn(dicts::list)?;
+        let files = [moved.join("other.json"), new_path.clone()];
+        assert_eq!(match_missing(&rows, &files), [(meta.id.clone(), new_path.clone())]);
+        relink_dict(&db, &fresh, &meta.id, &new_path)?;
+        assert!(fresh.get(&meta.id)?.is_none(), "索引还没有，先不加载");
+        reindex_dict(&db, &fresh, &meta.id)?;
+        assert_eq!(lookup_all(&fresh, &meta.id, "a")?.len(), 1);
+        // 都在原位了：没有要对的
+        assert!(match_missing(&db.with_conn(dicts::list)?, &files).is_empty());
         Ok(())
     }
 

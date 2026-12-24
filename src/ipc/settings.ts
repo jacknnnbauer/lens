@@ -148,6 +148,10 @@ export interface General {
   weeklySeen: string;
   /** 下次启动按上次关闭时的位置、大小打开（含最大化）；false = 默认大小居中 */
   rememberWindow: boolean;
+  /** 每天自动备份一份 */
+  autoBackup: boolean;
+  /** 自动备份放哪个文件夹；空 = 数据文件夹里的 backups */
+  backupDir: string;
 }
 
 /** 词汇量和阅读的生词门槛 */

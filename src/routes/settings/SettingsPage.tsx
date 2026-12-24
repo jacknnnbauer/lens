@@ -12,6 +12,7 @@ import { htmlToMarkdown, sourceLine } from "../../copy/convert";
 import { importCocaPdf } from "../../coca/importCocaPdf";
 import { PdfPasswordError } from "../../pdf/pdfjs";
 import { findService, SERVICES } from "../../ai/services";
+import { BackupSettings } from "../../backup/BackupSettings";
 import { SearchSettings } from "./SearchSettings";
 import { aiKeySaved, aiSetKey, aiTest, aiUsage, aiUsageClear, cocaImport, cocaStatus, type CocaStatus, type ModelUsage, type UsageSummary } from "../../ipc/ai";
 import { useUpdater } from "../../stores/updater";
@@ -1365,6 +1366,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
 
         <section id="set-data" className={styles.section} aria-labelledby="h-data">
           <h2 id="h-data">{tr("数据")}</h2>
+          <BackupSettings />
           {paths && (
             <>
               <div className={styles.row}>

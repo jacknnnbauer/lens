@@ -24,6 +24,11 @@ export function relinkDict(id: string, path: string): Promise<void> {
   return invoke("relink_dict", { id, path });
 }
 
+/** 在文件夹里按文件名找回所有找不到文件的词典，返回对上了几部 */
+export function relinkFolder(dir: string): Promise<number> {
+  return invoke("relink_folder", { dir });
+}
+
 /** 新建场景配置组（排在最后，一部词典都不勾） */
 export function createProfile(name: string): Promise<ProfileInfo> {
   return invoke<ProfileInfo>("create_profile", { name });

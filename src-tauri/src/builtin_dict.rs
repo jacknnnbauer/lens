@@ -59,6 +59,20 @@ pub fn install_into(db: &Db, registry: &DictRegistry, root: &Path) -> Result<Opt
     }
 }
 
+/// 词典库里有内置词典、文件却不在（从备份恢复到新电脑）：重新解压
+pub fn ensure_files(db: &Db, root: &Path) -> Result<()> {
+    if DATA.is_empty() {
+        return Ok(());
+    }
+    let dir = root.join(DIR);
+    let ifo = std::path::absolute(dir.join(IFO_NAME))?;
+    let listed = db.with_conn(|c| crate::db::dicts::find_id_by_path(c, &ifo.to_string_lossy()))?;
+    if listed.is_some() && !ifo.is_file() {
+        extract_to(&dir)?;
+    }
+    Ok(())
+}
+
 /// 启动时调用：全新安装自动加入内置词典
 pub fn install(state: &AppState) -> Result<Option<DictMeta>> {
     let count: i64 = state.db.with_conn(|c| Ok(c.query_row("SELECT COUNT(*) FROM dict", [], |r| r.get(0))?))?;

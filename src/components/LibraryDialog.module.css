@@ -67,6 +67,17 @@
   background: var(--raised);
 }
 
+.missing {
+  margin: 0;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--sub);
+  background: var(--raised);
+}
+
 .progress {
   margin: 0;
   padding: 10px 20px;

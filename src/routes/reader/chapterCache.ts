@@ -1,14 +1,14 @@
 // 章节正文的小缓存：正在读的一章和前后各一章，翻过章时不用等。
 
-export class ChapterCache {
-  private map = new Map<number, Promise<string>>();
+export class ChapterCache<T> {
+  private map = new Map<number, Promise<T>>();
 
   constructor(
-    private load: (idx: number) => Promise<string>,
+    private load: (idx: number) => Promise<T>,
     private count: number,
   ) {}
 
-  get(idx: number): Promise<string> {
+  get(idx: number): Promise<T> {
     for (const k of [...this.map.keys()]) if (Math.abs(k - idx) > 1) this.map.delete(k);
     return this.fetch(idx);
   }
@@ -18,7 +18,7 @@ export class ChapterCache {
     if (idx >= 0 && idx < this.count) this.fetch(idx).catch(() => undefined);
   }
 
-  private fetch(idx: number): Promise<string> {
+  private fetch(idx: number): Promise<T> {
     let p = this.map.get(idx);
     if (!p) {
       p = this.load(idx);

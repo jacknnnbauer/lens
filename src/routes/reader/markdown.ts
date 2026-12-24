@@ -5,13 +5,14 @@
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { bookUrl } from "../../dict-render/lensUrl";
+import { applyBookStyle } from "./bookStyle";
 
 /** 包词的 span 的 class；样式在 ReaderPage.module.css 里按 :global 写 */
 export const WORD_CLASS = "lens-w";
 
 const WORD = /[A-Za-z]+(?:['’][A-Za-z]+)*/g;
 const BLOCK = new Set(["P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "TD", "TH", "DT", "DD", "FIGCAPTION", "DIV", "PRE", "TR"]);
-const SKIP = "pre, code, a, kbd, samp, script, style, .lens-img";
+const SKIP = "pre, code, a, kbd, samp, script, style, svg, math, .lens-img";
 
 export function renderMarkdown(md: string, imageLabel: (alt: string) => string): string {
   const html = marked.parse(md, { async: false, gfm: true }) as string;
@@ -58,21 +59,61 @@ function chapterBody(raw: string): HTMLElement {
   return document.implementation.createHTMLDocument("").importNode(source, true) as HTMLElement;
 }
 
-/** 一章的 XHTML → 清洗过的 HTML。样式用阅读页自己的，图片从书里取 */
-export function renderBookChapter(raw: string, base: string, articleId: number, imageLabel: (alt: string) => string): string {
+/** 图片和字在同一行里（中间没有换行、别的段落）：它是句子里的一个小图，留在行里 */
+function amongText(img: Element): boolean {
+  let top = img;
+  while (top.parentElement && !BLOCK.has(top.parentElement.tagName) && top.parentElement.tagName !== "BODY") top = top.parentElement;
+  const text = (from: ChildNode | null, step: "previousSibling" | "nextSibling") => {
+    for (let n = from; n; n = n[step]) {
+      if (n instanceof Element && (n.tagName === "BR" || BLOCK.has(n.tagName))) return false;
+      if (n.nodeType !== Node.COMMENT_NODE && n.textContent?.trim()) return true;
+    }
+    return false;
+  };
+  return text(top.previousSibling, "previousSibling") || text(top.nextSibling, "nextSibling");
+}
+
+/** 矢量图、公式：留着画图要的属性，去掉样式类名和会联网的地址 */
+function cleanDrawing(root: Element, inBook: (href: string) => string) {
+  for (const el of [root, ...Array.from(root.querySelectorAll("*"))]) {
+    el.removeAttribute("class");
+    for (const a of Array.from(el.attributes)) {
+      if (/^(xlink:)?href$/i.test(a.name)) {
+        if (a.value.startsWith("#")) continue;
+        if (el.localName === "image" && !/^[a-z][a-z0-9+.-]*:/i.test(a.value)) el.setAttribute(a.name, inBook(a.value));
+        else if (el.localName !== "image" || !/^data:image\//i.test(a.value)) el.removeAttribute(a.name);
+      } else if (/url\(\s*["']?(?!["']?#)/i.test(a.value) || (a.name === "style" && /@|\\/.test(a.value))) el.removeAttribute(a.name);
+    }
+  }
+}
+
+/** 一章的 XHTML → 清洗过的 HTML。图片从书里取；`sheets` 是这一章引用的样式表，只用其中影响意思的几样（见 bookStyle） */
+export function renderBookChapter(raw: string, base: string, articleId: number, imageLabel: (alt: string) => string, sheets: string[] = []): string {
   const body = chapterBody(raw);
+  const inBook = (href: string) => bookUrl(articleId, resolveBookPath(base, href)[0]);
   // 封面常写成 <svg><image xlink:href="…">：换成普通图片
   for (const svg of Array.from(body.querySelectorAll("svg"))) {
     const image = svg.querySelector("image");
     const href = image?.getAttribute("href") ?? image?.getAttribute("xlink:href");
-    if (!href) continue;
+    if (!href || svg.querySelector("path, text, line, rect, circle, ellipse, polygon, polyline, use")) continue;
     const img = body.ownerDocument.createElement("img");
     img.setAttribute("src", href);
     svg.replaceWith(img);
   }
+  const inline = Array.from(raw.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi), (m) => m[1].replace(/<!\[CDATA\[|\]\]>|<!--|-->/g, ""));
+  applyBookStyle(body, [...sheets, ...inline]);
+  for (const el of Array.from(body.querySelectorAll("*"))) {
+    if (el.closest("svg, math")) {
+      if (el.matches("svg, math")) cleanDrawing(el, inBook);
+      continue;
+    }
+    for (const a of ["class", "width", "height", "align", "bgcolor", "border"]) el.removeAttribute(a);
+    if (el.localName === "img" && amongText(el)) el.setAttribute("data-inline", "");
+  }
   const clean = DOMPurify.sanitize(body.innerHTML, {
-    FORBID_TAGS: ["style", "link", "form", "input", "button", "iframe", "object", "embed", "svg", "math", "audio", "video"],
-    FORBID_ATTR: ["style", "class", "width", "height", "align", "bgcolor", "border"],
+    FORBID_TAGS: ["style", "link", "form", "input", "button", "iframe", "object", "embed", "audio", "video"],
+    // 公式不带 LaTeX 源码那一份
+    ADD_FORBID_CONTENTS: ["annotation", "annotation-xml"],
   });
   const tpl = document.createElement("template");
   tpl.innerHTML = clean;
@@ -87,7 +128,7 @@ export function renderBookChapter(raw: string, base: string, articleId: number, 
       img.replaceWith(span);
       continue;
     }
-    img.setAttribute("src", bookUrl(articleId, resolveBookPath(base, src)[0]));
+    img.setAttribute("src", inBook(src));
     img.setAttribute("loading", "lazy");
   }
   return tpl.innerHTML;

@@ -72,4 +72,31 @@ describe("renderBookChapter", () => {
     expect(html).toContain("book/7/OEBPS/c.jpg");
     expect(html).not.toContain("svg");
   });
+
+  it("同一段里有字的图片留在行里，独占一段的不算", () => {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = render('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>The ratio <img src="r.png"/> holds.</p><p><img src="big.png"/></p><div><p>x</p><img src="solo.png"/></div><p><i><img src="i.png"/></i> so</p><p><img src="cap.png"/><br/>Fig. 1</p></body></html>');
+    const marks = [...tpl.content.querySelectorAll("img")].map((i) => i.hasAttribute("data-inline"));
+    expect(marks).toEqual([true, false, false, true, false]);
+  });
+
+  it("公式和画出来的插图留着，里面的脚本、外链去掉", () => {
+    const html = render(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Take <math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mi>a</mi><mn>2</mn></mfrac></math> now.</p>' +
+        '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 9 9" width="90" class="lens-w"><path d="M0 0L9 9" stroke="#000" style="fill:url(http://x.com/a)"/><image xlink:href="https://x.com/b.png"/><script>bad()</script><foreignObject><p>no</p></foreignObject></svg></body></html>',
+    );
+    expect(html).toContain("<mfrac>");
+    expect(html).toContain('width="90"');
+    expect(html).toContain("<path");
+    expect(html).not.toMatch(/x\.com|bad\(\)|foreignObject|lens-w/i);
+  });
+
+  it("公式里的字不拆成词，前后词的位置不变", () => {
+    const root = document.createElement("div");
+    root.innerHTML = render('<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Take <math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>abc</mi><annotation encoding="application/x-tex">\\abc</annotation></semantics></math> now.</p></body></html>');
+    const { plain } = wrapWords(root);
+    expect(plain).toBe("Take  now.");
+    expect(root.querySelector("math")?.textContent).toBe("abc");
+    expect(root.querySelector("math .lens-w")).toBeNull();
+  });
 });

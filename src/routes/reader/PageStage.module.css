@@ -56,8 +56,11 @@
 
 /* 图片最高一页 */
 .sheet > [data-paged] :is(img, svg) {
-  width: auto;
   max-height: calc(var(--page-h, 100vh) - 2.5em);
+}
+
+.sheet > [data-paged] img {
+  width: auto;
   object-fit: contain;
 }
 

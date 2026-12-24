@@ -378,6 +378,32 @@
   margin: 1em auto;
 }
 
+/* 夹在句子里的小图（公式、符号）留在行里；高的（data-inline 载入后去掉）仍单独成行 */
+.prose :global(img[data-inline]) {
+  display: inline;
+  margin: 0 0.1em;
+  vertical-align: middle;
+}
+
+.prose :global(svg) {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 没写颜色的线条和字跟着正文颜色走，深色底上也看得见 */
+.prose :global(svg:not([fill])) {
+  fill: currentColor;
+}
+
+.prose :global(math) {
+  font-size: 1.08em;
+}
+
+.prose :global(math[display="block"]) {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
 .prose :global(.lens-img) {
   font-size: 0.85em;
   color: var(--faint);

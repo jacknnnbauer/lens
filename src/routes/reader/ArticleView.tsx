@@ -47,6 +47,7 @@ import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
 import { ChapterCache } from "./chapterCache";
+import { sheetLoader } from "./bookSheets";
 import { pageKey, releaseButton } from "./pageInput";
 import { bookAt, bookFraction } from "./pageMath";
 import { PageStage } from "./PageStage";
@@ -92,6 +93,18 @@ function settle(v: ReadView, go: () => void) {
     v.relayout();
     go();
   } else requestAnimationFrame(go);
+}
+
+/** 比这高（px）的图不算句子里的小图；真书里的行内公式、符号多在 13–66 px */
+const INLINE_IMG_MAX = 72;
+
+/** 章节原文连同它引用的样式表 */
+function loadChapters(articleId: number, book: BookInfo) {
+  const sheets = sheetLoader(articleId);
+  return new ChapterCache(async (i) => {
+    const raw = await bookChapter(articleId, i);
+    return { raw, sheets: await sheets(raw, book.chapters[i].href) };
+  }, book.chapters.length);
 }
 
 interface Props {
@@ -269,6 +282,18 @@ export function ArticleView({ id, onBack }: Props) {
     };
   }, [id]);
 
+  // 夹在字里的图载入后才知道多高：高的是插图，单独成行
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el) return;
+    const onLoad = (e: Event) => {
+      const img = e.target;
+      if (img instanceof HTMLImageElement && img.naturalHeight > INLINE_IMG_MAX) delete img.dataset.inline;
+    };
+    el.addEventListener("load", onLoad, true);
+    return () => el.removeEventListener("load", onLoad, true);
+  }, []);
+
   useEffect(() => {
     const el = bodyRef.current;
     if (!article || !el || article.chapters > 0) return;
@@ -312,7 +337,7 @@ export function ArticleView({ id, onBack }: Props) {
   }, [recap]);
   const closeRecap = useCallback(() => setRecap(null), []);
 
-  const chapters = useMemo(() => (articleId !== undefined && book ? new ChapterCache((i) => bookChapter(articleId, i), book.chapters.length) : null), [articleId, book]);
+  const chapters = useMemo(() => (articleId !== undefined && book ? loadChapters(articleId, book) : null), [articleId, book]);
   // 电子书：换章时读这一章、排版，到目录指的位置或上次读到的位置
   useEffect(() => {
     const el = bodyRef.current;
@@ -321,9 +346,9 @@ export function ArticleView({ id, onBack }: Props) {
     setScan(null);
     const href = book.chapters[at.idx].href;
     chapters.get(at.idx).then(
-      (raw) => {
+      ({ raw, sheets }) => {
         if (!alive) return;
-        el.innerHTML = renderBookChapter(raw, href, articleId, imageLabel);
+        el.innerHTML = renderBookChapter(raw, href, articleId, imageLabel, sheets);
         index.current = wrapWords(el);
         setRendered((n) => n + 1);
         turning.current = false;

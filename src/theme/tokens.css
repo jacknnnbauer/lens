@@ -17,6 +17,8 @@
   --window-edge: color-mix(in srgb, var(--text) 14%, transparent);
   /* 封面、浮层的影子：深色主题下也是黑的 */
   --cover-shadow: 0 6px 16px -8px rgb(0 0 0 / 0.45);
+  /* 阴影一律用深色：用文字色的话，深色主题里会变成一圈白光 */
+  --shadow-ink: #000;
   --float-shadow: 0 14px 40px -14px rgb(0 0 0 / 0.4);
   /* 没有自带封面的书：十二组底色、字色、点缀色（封面是书自己的样子，不跟主题变） */
   --cover-1-bg: #22364F;

@@ -1,6 +1,7 @@
 // 改书名和作者（书架右键）。
 
 import { useEffect, useRef, useState } from "react";
+import { useModalFocus } from "../../components/modalFocus";
 import { tr } from "../../i18n";
 import type { ArticleMeta } from "../../ipc/articles";
 import dialog from "../../weekly/WeeklyDialog.module.css";
@@ -10,10 +11,13 @@ export function BookDetailsDialog({ book, onSave, onClose }: { book: ArticleMeta
   const [title, setTitle] = useState(book.title);
   const [author, setAuthor] = useState(book.author ?? "");
   const first = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLFormElement>(null);
+  useModalFocus(box, true, first);
   useEffect(() => first.current?.select(), []);
   return (
     <div className={dialog.backdrop} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <form
+        ref={box}
         className={`${dialog.dialog} ${styles.form}`}
         role="dialog"
         aria-modal="true"

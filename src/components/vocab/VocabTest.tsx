@@ -6,6 +6,7 @@ import { tr } from "../../i18n";
 import { vocabTestFinish, vocabTestNext, type VocabAnswer, type VocabEstimate, type VocabMode, type VocabNext } from "../../ipc/vocabTest";
 import { useSettings } from "../../stores/settings";
 import { motionReduced } from "../../theme/motion";
+import { useModalFocus } from "../modalFocus";
 import { ModePicker } from "./ModePicker";
 import { createTimer, keyToAction, LIMIT_MS, withAnswer, withCheck, type Action } from "./testFlow";
 import { VocabResult } from "./VocabResult";
@@ -198,8 +199,10 @@ export function VocabTest({ mode, onDone, onCancel }: Props) {
 export function VocabTestOverlay({ onClose }: { onClose: () => void }) {
   const [mode, setMode] = useState<VocabMode | null>(null);
   const [result, setResult] = useState<VocabEstimate | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box);
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label={tr("词汇量测试")}>
+    <div ref={box} className={styles.overlay} role="dialog" aria-modal="true" aria-label={tr("词汇量测试")}>
       {result && mode ? (
         <VocabResult result={result} mode={mode} onClose={onClose} closeLabel={tr("完成")} />
       ) : mode ? (

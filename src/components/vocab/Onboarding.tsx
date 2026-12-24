@@ -1,6 +1,6 @@
 // 全新安装第一次打开时的引导：欢迎 → 测词汇量 → 看结果 → 试读。每一步都能跳过。
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { tr } from "../../i18n";
 import { createArticle } from "../../ipc/articles";
 import type { VocabEstimate, VocabMode } from "../../ipc/vocabTest";
@@ -8,6 +8,7 @@ import { useReader } from "../../stores/reader";
 import { useRoute } from "../../stores/route";
 import { useSettings } from "../../stores/settings";
 import { toast } from "../../stores/toast";
+import { useModalFocus } from "../modalFocus";
 import { nextStep, type Step, type StepEvent } from "./onboardingFlow";
 import { SAMPLE_BODY, SAMPLE_TITLE } from "./sampleArticle";
 import { ModePicker } from "./ModePicker";
@@ -18,6 +19,9 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
   const [step, setStep] = useState<Step>("welcome");
   const [result, setResult] = useState<VocabEstimate | null>(null);
   const [mode, setMode] = useState<VocabMode | null>(null);
+
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box);
 
   const finish = () => {
     useSettings.getState().update({ general: { introDone: true } });
@@ -41,7 +45,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
   };
 
   return (
-    <div className={styles.page} role="dialog" aria-modal="true" aria-label={tr("欢迎使用词镜 Lens")}>
+    <div ref={box} className={styles.page} role="dialog" aria-modal="true" aria-label={tr("欢迎使用词镜 Lens")}>
       {step === "welcome" && (
         <div className={styles.panel}>
           <h1>{tr("欢迎使用词镜 Lens")}</h1>

@@ -22,7 +22,7 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--text) 14%, transparent);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 14%, transparent);
   opacity: 0;
   transform: translateY(-6px);
   pointer-events: none;

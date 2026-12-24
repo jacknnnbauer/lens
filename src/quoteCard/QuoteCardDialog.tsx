@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
+import { useModalFocus } from "../components/modalFocus";
 import { copyCanvas, saveCanvas } from "../export/canvasImage";
 import { safeFileName } from "../export-templates/template";
 import { tr } from "../i18n";
@@ -83,6 +84,9 @@ function QuoteCard({ source, onClose }: { source: QuoteSource; onClose: () => vo
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box, true, canvas);
+
   const nextPaper = () => {
     const next = PAPERS[(PAPERS.indexOf(paper) + 1) % PAPERS.length];
     setPaper(next);
@@ -98,7 +102,7 @@ function QuoteCard({ source, onClose }: { source: QuoteSource; onClose: () => vo
 
   return (
     <div className={dialog.backdrop} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={dialog.dialog} role="dialog" aria-modal="true" aria-label={tr("句子卡片")}>
+      <div ref={box} className={dialog.dialog} role="dialog" aria-modal="true" aria-label={tr("句子卡片")}>
         <div className={dialog.stage}>
           <canvas
             ref={canvas}
@@ -106,7 +110,6 @@ function QuoteCard({ source, onClose }: { source: QuoteSource; onClose: () => vo
             height={W}
             role="button"
             tabIndex={0}
-            autoFocus
             aria-label={tr("点一下换纸色")}
             className={`${dialog.card} ${styles.card}`}
             data-ready={ready || undefined}

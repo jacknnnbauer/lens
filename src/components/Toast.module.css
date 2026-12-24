@@ -16,7 +16,7 @@
   color: var(--bg);
   font-size: 13px;
   white-space: nowrap;
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--text) 25%, transparent);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 25%, transparent);
 }
 
 .note {

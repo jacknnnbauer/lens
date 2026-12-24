@@ -686,7 +686,7 @@ input[type="radio"] {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--text) 14%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--shadow-ink) 14%, transparent);
   font-size: 13px;
   cursor: pointer;
 }

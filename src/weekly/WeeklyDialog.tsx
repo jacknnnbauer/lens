@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
+import { useModalFocus } from "../components/modalFocus";
 import { copyCanvas, saveCanvas } from "../export/canvasImage";
 import { tr } from "../i18n";
 import { listArticles } from "../ipc/articles";
@@ -128,6 +129,9 @@ export function WeeklyDialog() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
 
+  const box = useRef<HTMLDivElement>(null);
+  useModalFocus(box, open);
+
   if (!period) return null;
   const md = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
   const [name, prev, prevTip, next, nextTip] = week
@@ -140,7 +144,7 @@ export function WeeklyDialog() {
 
   return (
     <div className={styles.backdrop} onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={name}>
+      <div ref={box} className={styles.dialog} role="dialog" aria-modal="true" aria-label={name}>
         <header className={styles.head}>
           <button type="button" className={styles.nav} aria-label={prev} title={prevTip} onClick={() => move(-1)}>
             ‹

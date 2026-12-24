@@ -113,13 +113,9 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
     const began = performance.now();
     // 每次重排时图片都已经在位：等翻到了才载入的话，后面的页会一直变
     for (const img of Array.from(flow.querySelectorAll<HTMLImageElement>('img[loading="lazy"]'))) img.loading = "eager";
-    // 从 <html> 上读字号和版面设置：问正文自己要的话，浏览器会先按旧的栏宽整章排一遍
+    // 从 <html> 上读字号和页宽：问正文自己要的话，浏览器会先按旧的栏宽整章排一遍
     const look = getComputedStyle(document.documentElement);
-    const pages = look.getPropertyValue("--reader-pages").trim();
-    box = pageBox(w, parseFloat(look.getPropertyValue("--reader-size")) || 17, {
-      pages: pages === "one" || pages === "two" ? pages : "auto",
-      measure: parseFloat(look.getPropertyValue("--reader-measure")) || 1,
-    });
+    box = pageBox(w, parseFloat(look.getPropertyValue("--reader-size")) || 17, parseFloat(look.getPropertyValue("--reader-measure")) || 1);
     host.style.setProperty("--page-w", `${box.width}px`);
     flow.style.columnWidth = `${box.column}px`;
     flow.style.columnGap = `${box.gap}px`;

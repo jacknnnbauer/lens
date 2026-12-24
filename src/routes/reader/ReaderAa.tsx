@@ -1,4 +1,4 @@
-// Aa 面板：怎么读（翻页 / 滚动、一屏几页）、底色、字体、字号、行距、页宽、段落、对齐，以及生词标注用的词汇量。改了立即生效。
+// Aa 面板：怎么读（翻页 / 滚动）、底色、字体、字号、行距、页宽、段落，以及生词标注用的词汇量。改了立即生效。
 
 import { useEffect, useState } from "react";
 import { tr } from "../../i18n";
@@ -67,18 +67,6 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
           onPick={(readerMode) => set({ readerMode })}
         />
       )}
-      {!original && a.readerMode === "page" && (
-        <Choice
-          label={tr("页数")}
-          value={a.readerPages}
-          options={[
-            ["auto", tr("自动")],
-            ["one", tr("单页")],
-            ["two", tr("双页")],
-          ]}
-          onPick={(readerPages) => set({ readerPages })}
-        />
-      )}
       <Choice
         label={tr("底色")}
         value={a.readerTheme}
@@ -126,15 +114,6 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
               ["indent", tr("首行缩进")],
             ]}
             onPick={(readerPara) => set({ readerPara })}
-          />
-          <Choice
-            label={tr("对齐")}
-            value={a.readerAlign || (a.readerMode === "page" ? "justify" : "start")}
-            options={[
-              ["justify", tr("两端")],
-              ["start", tr("靠左")],
-            ]}
-            onPick={(readerAlign) => set({ readerAlign })}
           />
         </>
       )}

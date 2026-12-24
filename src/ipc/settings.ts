@@ -22,11 +22,8 @@ export interface Appearance {
   readerLineHeight: number;
   /** "serif" | "sans" | 本机字体的名字 */
   readerFont: string;
-  readerPages: "auto" | "one" | "two";
   readerWidth: "narrow" | "mid" | "wide";
   readerPara: "space" | "indent";
-  /** 空 = 翻页两端对齐、滚动靠左 */
-  readerAlign: "" | "justify" | "start";
   /** 读书时的底色；空 = 跟随软件 */
   readerTheme: "" | "sepia" | "dark";
   /** 主窗口缩放（百分比，80–150） */

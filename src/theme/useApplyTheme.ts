@@ -61,10 +61,8 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   const readerSize = appearance?.readerFontSize;
   const readerLine = appearance?.readerLineHeight;
   const readerFont = appearance?.readerFont;
-  const readerPages = appearance?.readerPages;
   const readerWidth = appearance?.readerWidth;
   const readerPara = appearance?.readerPara;
-  const readerAlign = appearance?.readerAlign;
   useEffect(() => {
     const root = document.documentElement;
     if (glossSize) root.style.setProperty("--gloss-size", `${glossSize}px`);
@@ -77,13 +75,10 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   useEffect(() => {
     const root = document.documentElement;
     const set = (name: string, value: string | undefined) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name));
-    set("--reader-pages", readerPages === "auto" ? undefined : readerPages);
     set("--reader-measure", readerWidth === "narrow" ? "0.8" : readerWidth === "wide" ? "1.3" : undefined);
     set("--reader-gap", readerPara === "indent" ? "0" : undefined);
     set("--reader-indent", readerPara === "indent" ? "1.6em" : undefined);
-    set("--reader-align", readerAlign || undefined);
-    set("--reader-hyphens", readerAlign === "justify" ? "auto" : undefined);
-  }, [readerPages, readerWidth, readerPara, readerAlign]);
+  }, [readerWidth, readerPara]);
 
   // 减少动画（设置 › 外观）：base.css 关掉过渡，脚本里的动画问 motionReduced
   const reduceMotion = appearance?.reduceMotion ?? false;

@@ -305,9 +305,8 @@
 
 .prose {
   /* 平常的段落怎么对齐；书里居中的块里又改回来的段落也用它（bookStyle.ts） */
-  --reader-text: var(--reader-align, start);
+  --reader-text: start;
   text-align: var(--reader-text);
-  hyphens: var(--reader-hyphens, manual);
   max-width: calc(720px * var(--reader-measure, 1));
   margin: 0 auto;
   width: 100%;

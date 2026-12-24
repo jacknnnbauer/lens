@@ -17,23 +17,11 @@ const SLACK = 1;
 
 const clamp = (min: number, v: number, max: number) => Math.min(max, Math.max(min, v));
 
-export interface PagePrefs {
-  /** 一屏几页：auto = 放得下就两页 */
-  pages?: "auto" | "one" | "two";
-  /** 页宽，相对平常的倍数 */
-  measure?: number;
-}
-
-/** 一页至少这么多个字宽，两页都放得下才分两页 */
-const MIN_COLUMN = 18;
-
-export function pageBox(stageWidth: number, fontPx: number, { pages = "auto", measure = 1 }: PagePrefs = {}): PageBox {
+export function pageBox(stageWidth: number, fontPx: number, measure = 1): PageBox {
   const side = clamp(36, stageWidth * 0.06, 84);
   const room = Math.max(stageWidth - 2 * side, fontPx * 4);
-  const gap2 = Math.round(3.6 * fontPx);
-  const two = pages === "two" ? room >= 2 * MIN_COLUMN * fontPx + gap2 : pages === "auto" && room >= 50 * fontPx;
-  if (two) {
-    const gap = gap2;
+  if (room >= 50 * fontPx) {
+    const gap = Math.round(3.6 * fontPx);
     const column = Math.floor((Math.min(room, 72 * fontPx * measure + gap) - gap) / 2);
     return { per: 2, width: 2 * column + gap, column, gap, step: 2 * (column + gap) };
   }

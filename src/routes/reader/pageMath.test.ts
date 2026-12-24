@@ -1,20 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { bookAt, bookFraction, columnAt, pageBox, pagesLeft, spreadAt, spreadCount } from "./pageMath";
 
-describe("页数和页宽", () => {
-  it("指定单页、双页；双页放不下时变单页", () => {
-    expect(pageBox(1400, 17, { pages: "one" }).per).toBe(1);
-    expect(pageBox(1400, 17, { pages: "auto" }).per).toBe(2);
-    expect(pageBox(820, 17).per).toBe(1);
-    expect(pageBox(820, 17, { pages: "two" }).per).toBe(2);
-    expect(pageBox(600, 17, { pages: "two" }).per).toBe(1);
-  });
-
+describe("页宽", () => {
   it("页宽按倍数变，但不超出窗口", () => {
-    expect(pageBox(1400, 17, { pages: "one", measure: 0.8 }).column).toBe(Math.floor(38 * 17 * 0.8));
-    expect(pageBox(1400, 17, { pages: "one", measure: 1.3 }).column).toBe(Math.floor(38 * 17 * 1.3));
-    expect(pageBox(500, 17, { measure: 1.3 }).column).toBe(pageBox(500, 17).column);
-    expect(pageBox(2200, 17, { measure: 1.3 }).column).toBeGreaterThan(pageBox(2200, 17).column);
+    expect(pageBox(840, 17, 0.8).column).toBe(Math.floor(38 * 17 * 0.8));
+    expect(pageBox(500, 17, 1.3).column).toBe(pageBox(500, 17).column);
+    expect(pageBox(2200, 17, 1.3).column).toBeGreaterThan(pageBox(2200, 17).column);
   });
 });
 

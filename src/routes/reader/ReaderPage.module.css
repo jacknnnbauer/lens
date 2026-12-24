@@ -274,6 +274,12 @@
   gap: 0;
 }
 
+/* 滚动读法也一样，正文和背景连成一片；编辑和 PDF 原版页面仍有纸面 */
+.paper[data-flush] {
+  border-color: transparent;
+  background: transparent;
+}
+
 .paper[data-paged] {
   flex: 1 1 0;
   gap: 0;

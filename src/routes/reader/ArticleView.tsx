@@ -1204,7 +1204,7 @@ export function ArticleView({ id, onBack }: Props) {
           </p>
         )}
 
-        <div className={styles.paper} data-paged={paged || undefined} onDoubleClick={onBlankDoubleClick}>
+        <div className={styles.paper} data-paged={paged || undefined} data-flush={(draft === null && pdfView === "reflow") || undefined} onDoubleClick={onBlankDoubleClick}>
           {draft !== null && (
             <>
               {article?.sourcePath && <p className={styles.faint}>{tr("只改 Lens 里的这份，不会改动原文件。")}</p>}

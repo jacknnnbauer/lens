@@ -18,6 +18,8 @@ interface Props {
   onSeek: (fraction: number) => void;
   bookmarked: boolean;
   onUnbookmark: () => void;
+  /** 刚跳过来：页脚左边换成回去的入口 */
+  back: { label: string; go: () => void } | null;
   stage: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }
@@ -29,7 +31,7 @@ function delta(e: WheelEvent): number {
   return notch ? Math.sign(e.deltaY) * Math.max(NOTCH, Math.abs(e.deltaY)) : e.deltaY;
 }
 
-export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmarked, onUnbookmark, stage, children }: Props) {
+export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmarked, onUnbookmark, back, stage, children }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const turn = useRef(onTurn);
   turn.current = onTurn;
@@ -79,8 +81,8 @@ export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmar
         )}
       </div>
       {paged && (
-        <div className={styles.foot}>
-          <span>{rest}</span>
+        <div className={styles.foot} data-back={back ? "" : undefined}>
+          {back ? <BackTo {...back} className={styles.back} /> : <span>{rest}</span>}
           <input
             ref={slider}
             type="range"
@@ -97,5 +99,14 @@ export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmar
         </div>
       )}
     </div>
+  );
+}
+
+/** 「← 回到 章名 · 位置」 */
+export function BackTo({ label, go, className }: { label: string; go: () => void; className: string }) {
+  return (
+    <button type="button" className={className} title={`${tr("回到 {where}", { where: label })}（Alt+←）`} onMouseDown={(e) => e.preventDefault()} onClick={go}>
+      {`← ${tr("回到 {where}", { where: label })}`}
+    </button>
   );
 }

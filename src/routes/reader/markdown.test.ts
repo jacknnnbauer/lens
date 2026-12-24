@@ -99,4 +99,12 @@ describe("renderBookChapter", () => {
     expect(root.querySelector("math")?.textContent).toBe("abc");
     expect(root.querySelector("math .lens-w")).toBeNull();
   });
+
+  it("脚注的标准标记换成 data 属性", () => {
+    const html = render('<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><p>Rain<a epub:type="noteref" href="#n">1</a><a role="doc-noteref" href="#m">2</a></p><aside epub:type="footnote" id="n">x</aside><ol epub:type="footnotes"><li role="doc-endnote" id="m">y</li></ol></body></html>');
+    const d = document.createElement("div");
+    d.innerHTML = html;
+    expect(d.querySelectorAll("a[data-noteref]").length).toBe(2);
+    expect([...d.querySelectorAll("[data-note]")].map((e) => e.id)).toEqual(["n", "m"]);
+  });
 });

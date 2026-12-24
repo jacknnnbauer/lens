@@ -14,8 +14,11 @@ export interface PaintMark {
   note: boolean;
 }
 
+/** 公式、矢量图里的字不算正文：包进 <mark> 就画不出来了 */
+const DRAWN = "svg, math";
+
 function textNodes(root: HTMLElement): Text[] {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, (n) => (n.parentElement?.closest(DRAWN) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT));
   const out: Text[] = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
   return out;
@@ -30,11 +33,20 @@ export function plainText(root: HTMLElement): string {
 /** 选区在纯文本里的起止；不在 root 里返回 null */
 export function offsetsOf(root: HTMLElement, range: Range): [number, number] | null {
   if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
+  const drawn = Array.from(root.querySelectorAll(DRAWN)).filter((el) => !el.parentElement?.closest(DRAWN));
   const upTo = (node: Node, offset: number) => {
     const r = document.createRange();
     r.setStart(root, 0);
     r.setEnd(node, offset);
-    return r.toString().length;
+    let length = r.toString().length;
+    for (const el of drawn) {
+      if (r.comparePoint(el, 0) !== 0) break;
+      const inside = r.cloneRange();
+      inside.setStart(el, 0);
+      if (!el.contains(node)) inside.setEnd(el, el.childNodes.length);
+      length -= inside.toString().length;
+    }
+    return length;
   };
   const s = upTo(range.startContainer, range.startOffset);
   const e = upTo(range.endContainer, range.endOffset);

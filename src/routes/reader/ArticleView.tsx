@@ -30,6 +30,7 @@ import { useReader } from "../../stores/reader";
 import { briefOf } from "../../stores/save";
 import { briefFor, useContextSense } from "../../stores/contextSense";
 import { useSettings } from "../../stores/settings";
+import { useRoute } from "../../stores/route";
 import { toast } from "../../stores/toast";
 import { scrollRoot } from "../../windows/main/scroll";
 import { ArticleExportDialog } from "./ArticleExportDialog";
@@ -50,7 +51,10 @@ import { ChapterCache } from "./chapterCache";
 import { sheetLoader } from "./bookSheets";
 import { pageKey, releaseButton } from "./pageInput";
 import { bookAt, bookFraction } from "./pageMath";
-import { PageStage } from "./PageStage";
+import { BackTo, PageStage } from "./PageStage";
+import { NotePop, type NoteState } from "./NotePop";
+import { findNote, noteLink } from "./footnote";
+import { ReturnTo, type Place } from "./returnTo";
 import { pagedView } from "./pagedView";
 import { currentTocIndex } from "./position";
 import { scrollView, type ReadView } from "./readView";
@@ -337,6 +341,8 @@ export function ArticleView({ id, onBack }: Props) {
   }, [recap]);
   const closeRecap = useCallback(() => setRecap(null), []);
 
+  const atNow = useRef(at);
+  atNow.current = at;
   const chapters = useMemo(() => (articleId !== undefined && book ? loadChapters(articleId, book) : null), [articleId, book]);
   // 电子书：换章时读这一章、排版，到目录指的位置或上次读到的位置
   useEffect(() => {
@@ -387,6 +393,31 @@ export function ArticleView({ id, onBack }: Props) {
     },
     [],
   );
+
+  // 跳走之前记下读到哪，页脚给一个回去的入口；自己接着读过几页就收起
+  const returnTo = useRef(new ReturnTo());
+  const [backTo, setBackTo] = useState<Place | null>(null);
+  useEffect(() => {
+    returnTo.current.clear();
+    setBackTo(null);
+  }, [articleId]);
+  const leave = (why?: "jump" | "find") => {
+    const v = view.current;
+    if (!v || turning.current || pdfView === "pages") return;
+    returnTo.current.leave({ chapter: at?.idx ?? 0, pos: v.pos(), title: tocItem?.title ?? chapterInfo?.title ?? "" }, why);
+    setBackTo(returnTo.current.top);
+  };
+  const readOn = () => {
+    returnTo.current.read();
+    setBackTo(returnTo.current.top);
+  };
+  const goBack = () => {
+    const to = returnTo.current.back();
+    setBackTo(returnTo.current.top);
+    if (!to) return;
+    closeFloats();
+    jumpTo(to.chapter, to.pos);
+  };
 
   // 换章：先把新的位置存下来，上一章没来得及存的就不要了
   const toChapter = (next: { idx: number; pos: number; anchor?: string | null; edge?: "start" | "end" }) => {
@@ -528,6 +559,7 @@ export function ArticleView({ id, onBack }: Props) {
     const offLayout = v.onLayout?.(showPages);
     const note = (why: "read" | "jump") => {
       showPages();
+      if (why === "read") readOn();
       const pos = here();
       const n = readWords.current.at(`${article.id}:${chapterIdx ?? 0}`, pos, index.current?.spans.length ?? 0, why);
       if (n > 0) readingTimer.current?.addWords(n);
@@ -579,7 +611,10 @@ export function ArticleView({ id, onBack }: Props) {
   const closeCard = useCallback((force = false) => setCard((c) => (c?.pinned && !force ? c : null)), []);
   /** 刚因为又点了这个词而收起：接着到的 click 不再弹出 */
   const closedBy = useRef<Element | null>(null);
+  // 注号旁边弹出的注释
+  const [note, setNote] = useState<NoteState | null>(null);
   const closeFloats = () => {
+    setNote(null);
     ann.setBar(null);
     ann.setCard(null);
     setTranslating(null);
@@ -594,10 +629,12 @@ export function ArticleView({ id, onBack }: Props) {
     if (dir > 0) readingTimer.current?.addWords(readWords.current.finish(`${article.id}:${at?.idx ?? 0}`, index.current?.spans.length ?? 0));
     const idx = (at?.idx ?? 0) + dir;
     if (!book || !at || idx < 0 || idx >= book.chapters.length) return;
+    readOn();
     toChapter({ idx, pos: dir > 0 ? 0 : 1, edge: dir > 0 ? "start" : "end" });
   };
   const seek = (fraction: number) => {
     closeFloats();
+    leave();
     if (!book) return view.current?.goPos(fraction);
     const to = bookAt(
       book.chapters.map((c) => c.words),
@@ -622,6 +659,21 @@ export function ArticleView({ id, onBack }: Props) {
     const on = (e: KeyboardEvent) => onKey.current(e);
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
+  }, []);
+  // Alt+← 先回到跳走前的地方，没有可回的才轮到主窗口的后退：赶在它前面处理
+  const onBackKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  onBackKey.current = (e) => {
+    if (!backTo || !e.altKey || e.key !== "ArrowLeft" || e.ctrlKey || e.shiftKey || e.metaKey) return;
+    const el = e.target instanceof Element ? e.target : null;
+    if (useRoute.getState().page !== "reader" || draft !== null || document.querySelector("dialog[open]") || el?.closest("input:not([type='range']), textarea, [data-word-card]")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    goBack();
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => onBackKey.current(e);
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
   }, []);
   useEffect(() => {
     if (!paged) return;
@@ -668,6 +720,67 @@ export function ArticleView({ id, onBack }: Props) {
     [article],
   );
 
+  /** 书里的链接指向哪一章的哪个锚点；from 是链接所在的章 */
+  const linkTarget = (href: string, from: number): { idx: number; anchor: string | null } | null => {
+    if (!book || /^[a-z][a-z0-9+.-]*:/i.test(href)) return null;
+    const [path, anchor] = resolveBookPath(book.chapters[from].href, href);
+    const idx = book.chapters.findIndex((c) => c.href === path);
+    return idx < 0 ? null : { idx, anchor };
+  };
+  /** 注释所在的那一章（单独排一份，不动正文）：同一章里接着点别的注号时不用再排 */
+  const noteRoot = useRef<{ key: string; root: HTMLElement } | null>(null);
+  const chapterRoot = async (idx: number): Promise<HTMLElement | null> => {
+    if (!book || !chapters || articleId === undefined) return null;
+    const key = `${articleId}:${idx}`;
+    if (noteRoot.current?.key === key) return noteRoot.current.root;
+    const { raw, sheets } = await chapters.peek(idx);
+    // 放在单独的文档里：图片等真的弹出来才载入
+    const root = document.implementation.createHTMLDocument("").createElement("div");
+    root.innerHTML = renderBookChapter(raw, book.chapters[idx].href, articleId, imageLabel, sheets);
+    noteRoot.current = { key, root };
+    return root;
+  };
+  const followLink = async (a: HTMLAnchorElement, from: number) => {
+    const href = a.getAttribute("href") ?? "";
+    if (/^https?:\/\//i.test(href)) return void openUrl(href);
+    const to = linkTarget(href, from);
+    if (!to) return;
+    const jump = () => {
+      closeFloats();
+      leave();
+      goChapter(to.idx, to.anchor);
+    };
+    const el = bodyRef.current;
+    const link = el?.contains(a) && to.anchor ? noteLink(a, el) : null;
+    if (!link || !to.anchor) return jump();
+    const seenAt = at;
+    const root = await chapterRoot(to.idx).catch(() => null);
+    // 取注释的时候已经翻走了
+    if (atNow.current !== seenAt || !a.isConnected) return;
+    const html =
+      root &&
+      findNote(root, to.anchor, link, (h) => {
+        const back = linkTarget(h, to.idx);
+        return back?.idx === from && back.anchor !== null && link.ids.includes(back.anchor);
+      });
+    if (!html) return jump();
+    closeFloats();
+    const range = document.createRange();
+    range.selectNodeContents(a);
+    setNote({
+      html,
+      at: wordBox(range),
+      area: scrollRoot().getBoundingClientRect(),
+      from: a,
+      onLink: (inner) => {
+        const back = linkTarget(inner.getAttribute("href") ?? "", to.idx);
+        // 注释里的「返回」：书页本来就停在注号那里，收起就行
+        if (back?.idx === from && back.anchor !== null && link.ids.includes(back.anchor)) setNote(null);
+        else void followLink(inner, to.idx);
+      },
+    });
+  };
+
   const onClick = (e: React.MouseEvent) => {
     const t = e.target as HTMLElement;
     const again = closedBy.current;
@@ -675,14 +788,7 @@ export function ArticleView({ id, onBack }: Props) {
     const a = t.closest("a");
     if (a) {
       e.preventDefault();
-      const href = a.getAttribute("href") ?? "";
-      if (/^https?:\/\//i.test(href)) void openUrl(href);
-      else if (book && at && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
-        // 书里的链接（脚注、目录页）：跳到那一章的那个位置
-        const [path, anchor] = resolveBookPath(book.chapters[at.idx].href, href);
-        const idx = book.chapters.findIndex((c) => c.href === path);
-        if (idx >= 0) goChapter(idx, anchor);
-      }
+      if (a !== again) void followLink(a, at?.idx ?? 0);
       return;
     }
     const sel = window.getSelection();
@@ -864,7 +970,10 @@ export function ArticleView({ id, onBack }: Props) {
   const sideHost = useReader((s) => s.sideHost);
   const navHost = useReader((s) => s.navHost);
   // 开关右栏、换章：词的位置变了，卡片收起（钉住的留着）
-  useEffect(() => closeCard(), [sideHost, at?.idx, pdfView, closeCard]);
+  useEffect(() => {
+    closeCard();
+    setNote(null);
+  }, [sideHost, at?.idx, pdfView, closeCard]);
   const [cardSaved, setCardSaved] = useState(false);
   const cardWord = card ? (picked?.word ?? null) : null;
   useEffect(() => {
@@ -895,6 +1004,8 @@ export function ArticleView({ id, onBack }: Props) {
     }
     return copy.innerHTML;
   };
+
+  const back = backTo && draft === null ? { label: [backTo.title, `${Math.round(backTo.pos * 100)}%`].filter(Boolean).join(" · "), go: goBack } : null;
 
   const toggle = (key: string, v: boolean, set: (v: boolean) => void) => {
     set(v);
@@ -1011,6 +1122,7 @@ export function ArticleView({ id, onBack }: Props) {
             onSeek={seek}
             bookmarked={marked}
             onUnbookmark={() => void bookmarks.toggle()}
+            back={back}
           >
             <div
               lang="en"
@@ -1042,9 +1154,20 @@ export function ArticleView({ id, onBack }: Props) {
               </button>
             </nav>
           )}
+          {back && !paged && pdfView === "reflow" && <BackTo {...back} className={styles.backTo} />}
           {article && !paged && draft === null && <p className={styles.faint}>{tr("点一个词查词，拖选可以查短语。")}</p>}
         </div>
 
+        {note && (
+          <NotePop
+            note={note}
+            onPick={(w, r) => void pick(w, r)}
+            onClose={(by) => {
+              closedBy.current = by?.closest("a") === note.from ? note.from : null;
+              setNote(null);
+            }}
+          />
+        )}
         {card && picked && article && (
           <WordCard
             word={picked.word}
@@ -1121,11 +1244,14 @@ export function ArticleView({ id, onBack }: Props) {
               onRename={(t) => void saveTitle(t)}
               onGo={(idx, anchor) => {
                 foldNav();
+                closeFloats();
+                leave();
                 goChapter(idx, anchor);
               }}
               missing={ann.missing}
               onReveal={(a) => {
                 foldNav();
+                leave();
                 // 批注画在重排的正文上：先切过去，换章由 reveal 决定
                 if (pdfView === "pages" && articleId !== undefined) {
                   setPdfView("reflow");
@@ -1146,6 +1272,8 @@ export function ArticleView({ id, onBack }: Props) {
               marked={markable ? marked : null}
               onJump={(chapter, pos) => {
                 foldNav();
+                closeFloats();
+                leave();
                 jumpTo(chapter, pos);
               }}
             />,

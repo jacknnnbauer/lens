@@ -1873,6 +1873,8 @@ export const en: Record<string, string> = {
   "全文还剩 {n} 页": "{n} pages left",
   "全文最后一页": "Last page",
   "全书进度": "Position in book",
+  "回到 {where}": "Back to {where}",
+  "注释": "Note",
   "取消书签": "Remove bookmark",
   "今日回顾": "Today's picks",
   "写点批注…（Ctrl+Enter 保存，Esc 放弃）": "Write a note… (Ctrl+Enter to save, Esc to cancel)",

@@ -1,0 +1,25 @@
+.pop {
+  position: fixed;
+  z-index: 39;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--sheet, var(--bg));
+  box-shadow: var(--float-shadow);
+}
+
+.text {
+  padding: 14px 18px;
+  font-size: calc(var(--reader-size, 17px) * 0.9);
+  line-height: 1.6;
+}
+
+.text :global(p) {
+  margin: 0 0 0.6em;
+}
+
+.text > :last-child,
+.text > :last-child > :last-child {
+  margin-bottom: 0;
+}

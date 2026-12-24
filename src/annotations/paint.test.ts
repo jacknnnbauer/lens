@@ -88,4 +88,15 @@ describe("htmlWithoutMarks", () => {
     expect(out).toBe("<p>alpha <i>beta</i> gamma</p>");
     expect(el.querySelectorAll("mark").length).toBeGreaterThan(0);
   });
+
+  it("formulas_are_not_text", () => {
+    const el = root("<p>Take <math><mi>abc</mi></math> and go.</p>");
+    expect(plainText(el)).toBe("Take  and go.");
+    const r = document.createRange();
+    r.setStart(el.querySelector("p")!.lastChild!, 1);
+    r.setEnd(el.querySelector("p")!.lastChild!, 4);
+    expect(offsetsOf(el, r)).toEqual([6, 9]);
+    paint(el, [{ id: 1, start: 0, end: 13, color: "green", note: false }]);
+    expect(el.querySelector("math")!.innerHTML).toBe("<mi>abc</mi>");
+  });
 });

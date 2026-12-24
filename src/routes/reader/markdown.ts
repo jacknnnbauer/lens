@@ -107,6 +107,10 @@ export function renderBookChapter(raw: string, base: string, articleId: number, 
       if (el.matches("svg, math")) cleanDrawing(el, inBook);
       continue;
     }
+    // 脚注的标准标记：洗掉命名空间属性之前换成自己的（见 footnote.ts）
+    const kind = `${el.getAttribute("epub:type") ?? ""} ${el.getAttribute("role") ?? ""}`;
+    if (/\bnoteref\b/.test(kind) || /\bdoc-noteref\b/.test(kind)) el.setAttribute("data-noteref", "");
+    else if (/\b(footnote|endnote|rearnote)\b/.test(kind)) el.setAttribute("data-note", "");
     for (const a of ["class", "width", "height", "align", "bgcolor", "border"]) el.removeAttribute(a);
     if (el.localName === "img" && amongText(el)) el.setAttribute("data-inline", "");
   }

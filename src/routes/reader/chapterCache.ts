@@ -13,6 +13,11 @@ export class ChapterCache<T> {
     return this.fetch(idx);
   }
 
+  /** 只看一眼别的章（注释所在的那一章）：不动正在读的和前后两章 */
+  peek(idx: number): Promise<T> {
+    return this.fetch(idx);
+  }
+
   /** 先取好，不等它；取不到时等真翻到那一章再报错 */
   warm(idx: number): void {
     if (idx >= 0 && idx < this.count) this.fetch(idx).catch(() => undefined);

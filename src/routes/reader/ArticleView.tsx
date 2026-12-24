@@ -71,6 +71,7 @@ import { findText } from "./findText";
 import { readingPace, readingPaceAdd } from "../../ipc/weekly";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { minutesLeft, PageClock } from "./pace";
+import { mendDrag } from "./dragSelect";
 import { onReleaseOutside } from "./releaseOutside";
 import { tr } from "../../i18n";
 import { pressed } from "../../keys";
@@ -951,7 +952,11 @@ export function ArticleView({ id, onBack }: Props) {
   const selectable = !!article && draft === null && pdfView === "reflow";
   useEffect(() => {
     const el = bodyRef.current;
-    return selectable && el ? onReleaseOutside(el, (e) => release.current(e)) : undefined;
+    const area = stageRef.current;
+    if (!selectable || !el || !area) return;
+    // 先把选区改对，再弹颜色条
+    const offs = [mendDrag(el, area, (x, y) => view.current?.wordNear?.(x, y) ?? null), onReleaseOutside(el, (e) => release.current(e))];
+    return () => offs.forEach((off) => off());
   }, [selectable]);
 
   // 查到后自动收藏（带原句）

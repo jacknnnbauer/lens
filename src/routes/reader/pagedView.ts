@@ -4,6 +4,7 @@
 
 import { motionReduced } from "../../theme/motion";
 import { WORD_CLASS, type WordIndex } from "./markdown";
+import { wordNear } from "./dragSelect";
 import { columnAt, pageBox, spreadAt, spreadCount, type PageBox } from "./pageMath";
 import { spanAt } from "./position";
 import type { GoOptions, ReadView } from "./readView";
@@ -192,6 +193,22 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
     relayout: () => relayout(),
     hold(el) {
       if (flow.contains(el)) anchor = firm(el);
+    },
+    wordNear(x, y) {
+      if (!laidOut() || !box) return null;
+      const { per, column, gap, step } = box;
+      const list = spans();
+      const at = (el: HTMLElement | null) => (el ? list.indexOf(el) : list.length);
+      const here = list.slice(at(firstSpan()), at(firstSpan(spread + 1)));
+      const left = origin() + spread * step;
+      const cols = Array.from({ length: per }, (_, i): [number, number] => [left + i * (column + gap), left + i * (column + gap) + column]);
+      const n = wordNear(
+        here.map((s) => s.getClientRects()[0] ?? s.getBoundingClientRect()),
+        cols,
+        x,
+        y,
+      );
+      return n && { word: here[n.at], after: n.after };
     },
     atEnd: () => laidOut() && spread >= spreads - 1,
     pos() {

@@ -38,6 +38,8 @@ export interface ReadView {
   relayout?(): void;
   /** 重排时以这个元素为准，直到自己翻页 */
   hold?(el: Element): void;
+  /** 离屏幕上这一点最近的词；after = 这一点在它后面 */
+  wordNear?(x: number, y: number): { word: Element; after: boolean } | null;
   /** 已经翻到本章最后一屏 */
   atEnd?(): boolean;
   /** 自己重新分了页（页数可能变了） */

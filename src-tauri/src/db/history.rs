@@ -20,6 +20,8 @@ pub struct NewContext<'a> {
     pub window_title: Option<&'a str>,
     pub url: Option<&'a str>,
     pub method: &'a str,
+    /// 书架上的哪一篇；不是在阅读页遇到的为 None
+    pub article_id: Option<i64>,
 }
 
 /// 存一条语境。同一个词在同一句的同一处已经存过时用原来那条，只把时间更新成现在（刚遇到的排前面）。
@@ -32,13 +34,13 @@ pub fn insert_context(conn: &Connection, c: &NewContext) -> Result<i64> {
         )
         .optional()?;
     if let Some(id) = same {
-        conn.execute("UPDATE context SET created_at = ?2 WHERE id = ?1", params![id, now_ms()])?;
+        conn.execute("UPDATE context SET created_at = ?2, article_id = COALESCE(?3, article_id) WHERE id = ?1", params![id, now_ms(), c.article_id])?;
         return Ok(id);
     }
     conn.execute(
-        "INSERT INTO context (lemma, surface, sentence, hl_start, hl_end, app, window_title, url, method, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-        params![c.lemma, c.surface, c.sentence, c.hl_start, c.hl_end, c.app, c.window_title, c.url, c.method, now_ms()],
+        "INSERT INTO context (lemma, surface, sentence, hl_start, hl_end, app, window_title, url, method, article_id, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+        params![c.lemma, c.surface, c.sentence, c.hl_start, c.hl_end, c.app, c.window_title, c.url, c.method, c.article_id, now_ms()],
     )?;
     Ok(conn.last_insert_rowid())
 }
@@ -249,6 +251,7 @@ mod tests {
             window_title: Some("Article"),
             url: None,
             method: "uia",
+            article_id: None,
         }
     }
 

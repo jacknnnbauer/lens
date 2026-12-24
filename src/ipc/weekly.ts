@@ -1,6 +1,7 @@
 // 阅读周报（Rust：commands/weekly.rs · db/weekly.rs）
 
 import { invoke } from "@tauri-apps/api/core";
+import type { Month } from "../weekly/month";
 import type { Week } from "../weekly/week";
 
 export interface WeeklyQuote {
@@ -29,6 +30,21 @@ export const readingLogAdd = (day: string, articleId: number, seconds: number, w
   invoke<void>("reading_log_add", { day, articleId, seconds, words });
 
 export const weeklyReport = (w: Week) => invoke<WeeklyReport>("weekly_report", { fromDay: w.fromDay, toDay: w.toDay, fromMs: w.fromMs, toMs: w.toMs });
+
+export interface MonthReport {
+  /** articleId：当天读得最久、还在书架上的那一篇 */
+  days: { day: string; seconds: number; articleId: number | null }[];
+  /** 读得久的在前 */
+  books: { articleId: number; seconds: number; words: number; marks: number }[];
+}
+
+export const monthReport = (m: Month) => invoke<MonthReport>("month_report", { fromDay: m.fromDay, toDay: m.toDay, fromMs: m.fromMs, toMs: m.toMs });
+
+/** 自己每分钟读多少词；还没量出来为 null */
+export const readingPace = () => invoke<number | null>("reading_pace");
+
+/** 往后翻了一页，返回现在的速度 */
+export const readingPaceAdd = (words: number, seconds: number) => invoke<number | null>("reading_pace_add", { words, seconds });
 
 /** 存卡片 PNG（Canvas toDataURL 的结果） */
 export const weeklySavePng = (path: string, base64: string) => invoke<void>("weekly_save_png", { path, base64 });

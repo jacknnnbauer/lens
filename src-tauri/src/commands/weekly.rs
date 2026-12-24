@@ -3,6 +3,8 @@
 use tauri::State;
 
 use crate::app_state::AppState;
+use crate::db::monthly::{self, MonthReport};
+use crate::db::pace;
 use crate::db::weekly::{self, WeeklyReport};
 use crate::error::Result;
 
@@ -16,6 +18,24 @@ pub async fn reading_log_add(state: State<'_, AppState>, day: String, article_id
 #[tauri::command]
 pub async fn weekly_report(state: State<'_, AppState>, from_day: String, to_day: String, from_ms: i64, to_ms: i64) -> Result<WeeklyReport> {
     state.db.with_conn(|c| weekly::weekly_report(c, &from_day, &to_day, from_ms, to_ms))
+}
+
+/// 一个月的汇总，参数同上
+#[tauri::command]
+pub async fn month_report(state: State<'_, AppState>, from_day: String, to_day: String, from_ms: i64, to_ms: i64) -> Result<MonthReport> {
+    state.db.with_conn(|c| monthly::month_report(c, &from_day, &to_day, from_ms, to_ms))
+}
+
+/// 自己每分钟读多少词；还没测出来为 null
+#[tauri::command]
+pub async fn reading_pace(state: State<'_, AppState>) -> Result<Option<u32>> {
+    state.db.with_conn(pace::wpm)
+}
+
+/// 往后翻了一页：这页多少词、看了几秒。返回现在的速度
+#[tauri::command]
+pub async fn reading_pace_add(state: State<'_, AppState>, words: i64, seconds: f64) -> Result<Option<u32>> {
+    state.db.with_conn(|c| pace::add(c, words, seconds))
 }
 
 /// 存周报卡片：前端 Canvas 导出的 PNG（base64）写到用户选的路径

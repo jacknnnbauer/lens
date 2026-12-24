@@ -68,7 +68,9 @@ import { ReadWords } from "./readWords";
 import { shouldRecap } from "./recap";
 import { RecapCard } from "./RecapCard";
 import { findText } from "./findText";
+import { readingPace, readingPaceAdd } from "../../ipc/weekly";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
+import { minutesLeft, PageClock } from "./pace";
 import { tr } from "../../i18n";
 import { pressed } from "../../keys";
 import { effectiveLevel, migrateLevel } from "./levelPrefs";
@@ -590,7 +592,21 @@ export function ArticleView({ id, onBack }: Props) {
   const readWords = useRef(new ReadWords());
 
   // 记下读到哪里
-  const [pages, setPages] = useState<{ left: number; percent: number; span: [number, number] } | null>(null);
+  const [pages, setPages] = useState<{ left: number; percent: number; span: [number, number]; words: number } | null>(null);
+
+  // 自己读得多快：一页一页往后翻时量，页脚拿来估这一章还要多久
+  const clock = useRef(new PageClock());
+  const [wpm, setWpm] = useState<number | null>(null);
+  useEffect(() => {
+    readingPace().then(setWpm, () => undefined);
+    const away = () => clock.current.away();
+    window.addEventListener("blur", away);
+    document.addEventListener("visibilitychange", away);
+    return () => {
+      window.removeEventListener("blur", away);
+      document.removeEventListener("visibilitychange", away);
+    };
+  }, []);
   const chapterIdx = at?.idx;
   useEffect(() => {
     if (!article) return;
@@ -608,11 +624,16 @@ export function ArticleView({ id, onBack }: Props) {
           left: p ? p.total - p.shown : 0,
           percent: at === 1 && last ? 100 : Math.min(99, Math.round(bookFraction(words, chapterIdx ?? 0, at) * 100)),
           span: v.span(),
+          words: index.current.spans.length,
         },
       );
+      if (v.relayout) clock.current.open(`${article.id}:${chapterIdx ?? 0}`, v.span(), Date.now());
     };
     showPages();
-    const offLayout = v.onLayout?.(showPages);
+    const offLayout = v.onLayout?.(() => {
+      showPages();
+      clock.current.away();
+    });
     const note = (why: "read" | "jump") => {
       showPages();
       if (why === "read") readOn();
@@ -682,11 +703,16 @@ export function ArticleView({ id, onBack }: Props) {
     const v = view.current;
     if (!article || !v || turning.current) return;
     closeFloats();
-    if (v.turn(dir) === "moved") return;
+    const read = dir > 0 && v.relayout ? clock.current.turned(`${article.id}:${at?.idx ?? 0}`, v.span(), index.current?.spans.length ?? 0, Date.now()) : null;
+    const timed = () => {
+      if (read) void readingPaceAdd(read.words, read.seconds).then(setWpm, () => undefined);
+    };
+    if (v.turn(dir) === "moved") return timed();
     // 往后翻过本章最后一页：剩下的也算读过了
     if (dir > 0) readingTimer.current?.addWords(readWords.current.finish(`${article.id}:${at?.idx ?? 0}`, index.current?.spans.length ?? 0));
     const idx = (at?.idx ?? 0) + dir;
     if (!book || !at || idx < 0 || idx >= book.chapters.length) return;
+    timed();
     readOn();
     toChapter({ idx, pos: dir > 0 ? 0 : 1, edge: dir > 0 ? "start" : "end" });
   };
@@ -804,7 +830,7 @@ export function ArticleView({ id, onBack }: Props) {
       }
       const [contextId, sentence] = para
         ? await Promise.all([
-            saveReadingContext(word, para.paragraph, para.sel16, article.title).catch(() => null),
+            saveReadingContext(word, para.paragraph, para.sel16, article.title, article.id).catch(() => null),
             show ? contextOf(para.paragraph, para.sel16).catch(() => null) : null,
           ])
         : [null, null];
@@ -1233,6 +1259,7 @@ export function ArticleView({ id, onBack }: Props) {
             paged={paged}
             whole={!book}
             left={pages?.left ?? null}
+            minutes={pages && minutesLeft(pages.words, pages.span[1], wpm)}
             percent={pages?.percent ?? 0}
             onTurn={turn}
             onSeek={seek}
@@ -1412,6 +1439,7 @@ export function ArticleView({ id, onBack }: Props) {
                 onTab={setTab}
                 scan={scan}
                 title={article?.title ?? ""}
+                articleId={articleId}
                 picked={picked}
                 autoSave={autoSave}
                 savedWords={savedWords}

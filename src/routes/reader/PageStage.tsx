@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { tr } from "../../i18n";
+import { formatDuration } from "../../weekly/layout";
 import { NOTCH, wheelTurn, type WheelState } from "./pageInput";
 import styles from "./PageStage.module.css";
 
@@ -12,6 +13,8 @@ interface Props {
   whole: boolean;
   /** 本章还剩几页；还没排好时为 null */
   left: number | null;
+  /** 照自己的速度，这一章还要读几分钟；速度还没量出来为 null */
+  minutes: number | null;
   /** 全书读到百分之几 */
   percent: number;
   onTurn: (dir: 1 | -1) => void;
@@ -31,7 +34,7 @@ function delta(e: WheelEvent): number {
   return notch ? Math.sign(e.deltaY) * Math.max(NOTCH, Math.abs(e.deltaY)) : e.deltaY;
 }
 
-export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmarked, onUnbookmark, back, stage, children }: Props) {
+export function PageStage({ paged, whole, left, minutes, percent, onTurn, onSeek, bookmarked, onUnbookmark, back, stage, children }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const turn = useRef(onTurn);
   turn.current = onTurn;
@@ -82,7 +85,7 @@ export function PageStage({ paged, whole, left, percent, onTurn, onSeek, bookmar
       </div>
       {paged && (
         <div className={styles.foot} data-back={back ? "" : undefined}>
-          {back ? <BackTo {...back} className={styles.back} /> : <span>{rest}</span>}
+          {back ? <BackTo {...back} className={styles.back} /> : <span>{left && minutes ? `${rest} · ${tr("约 {t}", { t: formatDuration(minutes * 60) })}` : rest}</span>}
           <input
             ref={slider}
             type="range"

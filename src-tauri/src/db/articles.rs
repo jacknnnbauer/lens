@@ -230,6 +230,12 @@ pub fn rename(conn: &Connection, id: i64, title: &str) -> Result<()> {
     if t.is_empty() {
         return Err(Error::Other(crate::i18n::t("标题不能为空", "The title can't be empty").into()));
     }
+    // 从前收的语境句只记着标题：改名之前先认下是这一篇的，免得改完对不上（有同名的就不猜）
+    conn.execute(
+        "UPDATE context SET article_id = ?1 WHERE article_id IS NULL AND method IN ('lens', 'manual') AND window_title = (SELECT title FROM article WHERE id = ?1)
+           AND (SELECT COUNT(*) FROM article WHERE title = (SELECT title FROM article WHERE id = ?1)) = 1",
+        params![id],
+    )?;
     conn.execute("UPDATE article SET title = ?2, updated_at = ?3 WHERE id = ?1", params![id, t, now_ms()])?;
     Ok(())
 }

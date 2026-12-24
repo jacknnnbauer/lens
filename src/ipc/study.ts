@@ -18,6 +18,8 @@ export interface StudyPreview {
   total: number;
   unique: number;
   minutes: number;
+  /** 预计用时用的是自己的速度时，每分钟多少词 */
+  pace: number | null;
   levels: LevelCount[];
   source: "coca" | "builtin";
   /** 书里有正文的各部分，和实际用的范围（含两端） */

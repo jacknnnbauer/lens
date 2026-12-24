@@ -40,7 +40,7 @@ export interface StudyJobSpec {
   guides: BookGuide[];
   /** 先让 AI 通读全书写精读本（放在最前面） */
   digest: boolean;
-  stats: { total: number; minutes: number; coverage: number };
+  stats: { total: number; minutes: number; coverage: number; pace: number | null };
   format: "pdf" | "html";
   style: ExportStyle;
   theme: string;
@@ -200,7 +200,7 @@ export const useStudyJob = create<StudyJobState>((set, get) => {
       const items = rows
         .filter((r) => r.status === "new")
         .map((r) => ({ lemma: r.lemma, surface: r.surface, sentence: r.sentence, hlStart: r.hlStart, hlEnd: r.hlEnd, brief: r.gloss }));
-      await saveScannedWords(items, spec.title, [spec.title]);
+      await saveScannedWords(items, spec.title, [spec.title], spec.bookId);
     }
 
     stop();

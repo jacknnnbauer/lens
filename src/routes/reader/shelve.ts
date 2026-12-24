@@ -30,6 +30,11 @@ export function progressLabel(a: Pick<ArticleMeta, "progress" | "finished">): Pr
   return { kind: "reading", percent: Math.min(97, Math.round(a.progress * 100)) };
 }
 
+export function progressText(a: ArticleMeta): string {
+  const p = progressLabel(a);
+  return p.kind === "new" ? tr("未开始") : p.kind === "done" ? tr("读完") : tr("读到 {p}%", { p: p.percent });
+}
+
 export type ShelfFilter = "all" | ProgressLabel["kind"];
 export type ShelfSort = "recent" | "title" | "author" | "added";
 export const FILTERS: ShelfFilter[] = ["all", "reading", "new", "done"];

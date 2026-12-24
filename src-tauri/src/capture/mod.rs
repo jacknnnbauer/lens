@@ -359,6 +359,11 @@ fn save_context(app: &AppHandle, text: &str, ctx: &ContextSentence, method: &str
 }
 
 fn store_context(app: &AppHandle, text: &str, ctx: &ContextSentence, method: &str, source_app: Option<&str>, title: Option<&str>) -> Option<i64> {
+    store_context_from(app, text, ctx, method, source_app, title, None)
+}
+
+/// `article_id`：在阅读页遇到的，记下是书架上的哪一篇
+fn store_context_from(app: &AppHandle, text: &str, ctx: &ContextSentence, method: &str, source_app: Option<&str>, title: Option<&str>, article_id: Option<i64>) -> Option<i64> {
     use crate::db::history::{insert_context, NewContext};
     let state = app.state::<AppState>();
     let lemma = crate::lemma::base_form(&state, text);
@@ -375,6 +380,7 @@ fn store_context(app: &AppHandle, text: &str, ctx: &ContextSentence, method: &st
         window_title: title,
         url: None,
         method,
+        article_id,
     };
     // 已收藏的词再次遇到：语境句自动追加到生词本（「同一个词，N 个语境」）
     let saved = state.db.with_conn(|c| {
@@ -472,9 +478,9 @@ pub fn place(anchor: Anchor, size: (f64, f64), work: (f64, f64, f64, f64)) -> (f
 
 /// 主窗口内划词：只把所在句子存成语境句，返回 id（查词在主窗口里进行）。
 /// `title`：语境的来源（阅读里是文章标题），默认「词镜 Lens」
-pub fn save_in_app_context(app: &AppHandle, text: &str, paragraph: &str, sel16: (usize, usize), title: Option<&str>) -> Option<i64> {
+pub fn save_in_app_context(app: &AppHandle, text: &str, paragraph: &str, sel16: (usize, usize), title: Option<&str>, article_id: Option<i64>) -> Option<i64> {
     let ctx = sentence::extract(paragraph, sel16)?;
-    store_context(app, &clip_query(text), &ctx, "lens", Some("Lens"), Some(title.unwrap_or("词镜 Lens")))
+    store_context_from(app, &clip_query(text), &ctx, "lens", Some("Lens"), Some(title.unwrap_or("词镜 Lens")), article_id)
 }
 
 /// 剪贴板拿到的是一整句（程序不对外提供文字，只能复制整句再取词）：用户在小窗里点了句中的词，

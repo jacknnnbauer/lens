@@ -299,7 +299,7 @@ pub struct ChapterRow {
 }
 
 /// 阅读路线表里本机能算的几列
-pub fn chapter_rows(study: &BookStudy, picked: &[(&BookLemma, Mark)]) -> Vec<ChapterRow> {
+pub fn chapter_rows(study: &BookStudy, picked: &[(&BookLemma, Mark)], wpm: u32) -> Vec<ChapterRow> {
     let mut first: HashMap<i64, u32> = HashMap::new();
     let mut tokens: HashMap<i64, u32> = HashMap::new();
     for (l, _) in picked {
@@ -317,7 +317,7 @@ pub fn chapter_rows(study: &BookStudy, picked: &[(&BookLemma, Mark)]) -> Vec<Cha
                 idx: c.idx,
                 title: c.title.clone(),
                 tokens: c.tokens,
-                minutes: minutes(c.tokens),
+                minutes: minutes(c.tokens, wpm),
                 first_words: first.get(&c.idx).copied().unwrap_or(0),
                 new_tokens,
                 density: if c.tokens == 0 { 0.0 } else { new_tokens as f32 * 1000.0 / c.tokens as f32 },
@@ -327,8 +327,8 @@ pub fn chapter_rows(study: &BookStudy, picked: &[(&BookLemma, Mark)]) -> Vec<Cha
 }
 
 /// 预计阅读分钟数（至少 1 分钟）
-pub fn minutes(tokens: u32) -> u32 {
-    tokens.div_ceil(READING_WPM).max(1)
+pub fn minutes(tokens: u32, wpm: u32) -> u32 {
+    tokens.div_ceil(wpm.max(1)).max(1)
 }
 
 #[cfg(test)]
@@ -490,10 +490,10 @@ mod tests {
         assert_eq!(at(10000), Some(2));
         assert_eq!(at(20000), Some(1), "只剩没有排名的 leviathan");
         let picked = pick(&s, Filter { level: 8000, min_count: 1, include_saved: false }, &none, &none);
-        let rows = chapter_rows(&s, &picked);
+        let rows = chapter_rows(&s, &picked, READING_WPM);
         assert_eq!(rows.iter().map(|r| (r.idx, r.first_words, r.new_tokens)).collect::<Vec<_>>(), [(1, 2, 2), (2, 1, 3)]);
         assert!(rows[1].density > rows[0].density);
         assert_eq!(rows[0].minutes, 1);
-        assert_eq!(minutes(361), 3);
+        assert_eq!((minutes(361, READING_WPM), minutes(361, 361), minutes(0, 200)), (3, 1, 1));
     }
 }

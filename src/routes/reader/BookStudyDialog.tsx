@@ -266,7 +266,7 @@ export function BookStudyDialog({ open, onClose, bookId, level: readerLevel }: P
             ...(opts.guideSource !== "wiki" && aiGuide.kind === "found" ? [aiGuide.guide] : []),
           ],
       digest: opts.digest,
-      stats: { total: preview.total, minutes: preview.minutes, coverage: chosen?.coverage ?? 1 },
+      stats: { total: preview.total, minutes: preview.minutes, coverage: chosen?.coverage ?? 1, pace: preview.pace },
       format,
       style,
       theme: exportTheme(style, appliedTheme),

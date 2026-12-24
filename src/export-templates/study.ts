@@ -28,7 +28,7 @@ export interface StudyExportInput {
   level: number;
   /** simple：简明单词表；detail：详细词表（原句、词典释义） */
   options: GlossOptions & { roadmap: boolean; index: boolean; simple: boolean; detail: boolean };
-  stats: { total: number; minutes: number; coverage: number };
+  stats: { total: number; minutes: number; coverage: number; pace: number | null };
   /** 读前导读（维基百科、AI，可以两份都有）；没选或没找到时为空 */
   guides: BookGuide[];
   /** 精读本（AI 通读全书写的分析，放在最前面）；没选时不给 */
@@ -103,7 +103,7 @@ function roadmap(input: StudyExportInput, no: Map<number, number>): string {
     })
     .join("");
   return `<section class="st-road"><h2>${tr("阅读路线表")}<small aria-hidden="true">${tr("{n} 部分", { n: input.chapters.length })}</small></h2>
-<p class="st-note">${tr("预计用时按每分钟 180 词估算；新生词是这一章第一次出现的生词；生词密度是每千词里生词出现的次数，越高越难读。")}</p>
+<p class="st-note">${input.stats.pace ? tr("预计用时按你平时的速度（每分钟 {n} 词）估算；", { n: input.stats.pace }) : tr("预计用时按每分钟 180 词估算；")}${tr("新生词是这一章第一次出现的生词；生词密度是每千词里生词出现的次数，越高越难读。")}</p>
 <table class="st-table"><thead><tr><th>#</th><th>${tr("标题")}</th><th>${tr("词数")}</th><th>${tr("预计用时")}</th><th>${tr("新生词")}</th><th>${tr("生词密度")}</th></tr></thead><tbody>${rows}</tbody></table></section>`;
 }
 

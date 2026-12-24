@@ -14,7 +14,7 @@ import { BookCover } from "./BookCover";
 import { BookDetailsDialog } from "./BookDetailsDialog";
 import { readPref, writePref } from "./prefs";
 import type { Drop } from "./shelfDrop";
-import { arrange, ARRANGE_FROM, cells, countBooks, FILTERS, groupName, progressLabel, quoteOf, shelve, SORTS, type ShelfCell, type ShelfFilter, type ShelfSort } from "./shelve";
+import { arrange, ARRANGE_FROM, cells, countBooks, FILTERS, groupName, progressLabel, progressText, quoteOf, shelve, SORTS, type ShelfCell, type ShelfFilter, type ShelfSort } from "./shelve";
 import { ShelfHits, useShelfHits } from "./ShelfHits";
 import { useShelfDrag } from "./useShelfDrag";
 import styles from "./Shelf.module.css";
@@ -32,11 +32,6 @@ function date(ms: number): string {
   const d = new Date(ms);
   if (getLang() === "en") return d.toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" });
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function progressText(a: ArticleMeta): string {
-  const p = progressLabel(a);
-  return p.kind === "new" ? tr("未开始") : p.kind === "done" ? tr("读完") : tr("读到 {p}%", { p: p.percent });
 }
 
 interface Props {

@@ -66,7 +66,7 @@ pub struct ScanSave {
 
 /// 把扫描出的生词收进生词本，文中的原句当语境句。返回收藏的词数
 #[tauri::command]
-pub async fn save_scanned_words(state: State<'_, AppState>, items: Vec<ScanSave>, title: Option<String>, tags: Option<Vec<String>>) -> Result<usize> {
+pub async fn save_scanned_words(state: State<'_, AppState>, items: Vec<ScanSave>, title: Option<String>, tags: Option<Vec<String>>, article_id: Option<i64>) -> Result<usize> {
     let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let tags = tags.unwrap_or_default();
     state.db.with_conn(|c| {
@@ -85,6 +85,7 @@ pub async fn save_scanned_words(state: State<'_, AppState>, items: Vec<ScanSave>
                         window_title: Some(title.as_deref().unwrap_or(crate::i18n::t("文章生词扫描", "Article scan"))),
                         url: None,
                         method: "manual",
+                        article_id,
                     },
                 )?),
                 None => None,

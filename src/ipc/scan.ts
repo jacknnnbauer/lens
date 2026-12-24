@@ -56,8 +56,8 @@ export interface ScanSave {
   brief: string | null;
 }
 
-export function saveScannedWords(items: ScanSave[], title?: string, tags?: string[]): Promise<number> {
-  return invoke<number>("save_scanned_words", { items, title: title || null, tags: tags ?? null });
+export function saveScannedWords(items: ScanSave[], title?: string, tags?: string[], articleId?: number): Promise<number> {
+  return invoke<number>("save_scanned_words", { items, title: title || null, tags: tags ?? null, articleId: articleId ?? null });
 }
 
 export interface KnownImport {

@@ -31,11 +31,17 @@ const input = (order: "chapter" | "alpha"): StudyExportInput => ({
   date: new Date(2026, 10, 7),
   level: 8000,
   options: { sentence: true, definition: false, examples: false, phonetics: true, roadmap: true, index: true, simple: true, detail: true },
-  stats: { total: 3000, minutes: 17, coverage: 0.981 },
+  stats: { total: 3000, minutes: 17, coverage: 0.981, pace: null },
   guides: [],
 });
 
 describe("study export", () => {
+  it("says whose reading speed the times are based on", () => {
+    const base = input("chapter");
+    expect(buildStudyBody(base)).toContain("预计用时按每分钟 180 词估算；新生词");
+    expect(buildStudyBody({ ...base, stats: { ...base.stats, pace: 236 } })).toContain("预计用时按你平时的速度（每分钟 236 词）估算；新生词");
+  });
+
   it("groups by chapter, numbers chapters that have text, adds a roadmap and an index", () => {
     const html = buildStudyBody(input("chapter"));
     expect(html).toContain("Herman Melville");

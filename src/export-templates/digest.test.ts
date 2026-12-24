@@ -79,7 +79,7 @@ describe("digest sections", () => {
       date: new Date(2026, 10, 8),
       level: 8000,
       options: { sentence: true, definition: true, examples: false, phonetics: true, roadmap: false, index: false, simple: true, detail: true },
-      stats: { total: 1, minutes: 1, coverage: 1 },
+      stats: { total: 1, minutes: 1, coverage: 1, pace: null },
       guides: [],
       digest,
     });

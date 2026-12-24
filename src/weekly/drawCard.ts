@@ -4,7 +4,8 @@ import { tr } from "../i18n";
 import type { Week } from "./week";
 import { CONTENT, FONT, FOOT_GAP, NOTE_FONT, NOTE_LINE, PAD, QUOTE_FONT, QUOTE_LINE, W, WORDS_FONT, type CardLayout } from "./layout";
 
-const C = {
+/** 卡片的颜色，和软件主题无关：图片是要发给别人看的 */
+export const C = {
   bg: "#f6f1e7",
   ink: "#2b2620",
   accent: "#b9562f",
@@ -24,7 +25,7 @@ export function canvasMeasure(ctx: CanvasRenderingContext2D) {
   };
 }
 
-function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, font: string, color: string, spacing = 0) {
+export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, font: string, color: string, spacing = 0) {
   ctx.font = font;
   ctx.fillStyle = color;
   if (spacing && "letterSpacing" in ctx) (ctx as unknown as { letterSpacing: string }).letterSpacing = `${spacing}px`;

@@ -6,6 +6,8 @@ pub mod batch;
 pub mod dicts;
 pub mod history;
 pub mod migrations;
+pub mod monthly;
+pub mod pace;
 pub mod review;
 pub mod shelf;
 pub mod vocab;

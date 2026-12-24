@@ -35,6 +35,7 @@ interface Props {
   onTab: (t: PanelTab) => void;
   scan: ScanResult | null;
   title: string;
+  articleId: number | undefined;
   picked: Picked | null;
   autoSave: boolean;
   savedWords: Set<string>;
@@ -46,7 +47,7 @@ interface Props {
   onError: (e: string) => void;
 }
 
-export function ReaderPanel({ tab, onTab, scan, title, picked, autoSave, savedWords, onSave, onLookup, onRequery, onLocate, onChanged, onError }: Props) {
+export function ReaderPanel({ tab, onTab, scan, title, articleId, picked, autoSave, savedWords, onSave, onLookup, onRequery, onLocate, onChanged, onError }: Props) {
   const sentences = useSentences((s) => s.items.length);
   const tabs: [PanelTab, string][] = [
     ["dict", tr("释义")],
@@ -67,7 +68,7 @@ export function ReaderPanel({ tab, onTab, scan, title, picked, autoSave, savedWo
       ) : tab === "dict" ? (
         <DictPanel picked={picked} autoSave={autoSave} savedWords={savedWords} onSave={onSave} onLookup={onLookup} onRequery={onRequery} />
       ) : (
-        <WordsPanel scan={scan} title={title} onLocate={onLocate} onLookup={onLookup} onChanged={onChanged} onError={onError} />
+        <WordsPanel scan={scan} title={title} articleId={articleId} onLocate={onLocate} onLookup={onLookup} onChanged={onChanged} onError={onError} />
       )}
     </section>
   );
@@ -197,6 +198,7 @@ function DictPanel({
 function WordsPanel({
   scan,
   title,
+  articleId,
   onLocate,
   onLookup,
   onChanged,
@@ -204,6 +206,7 @@ function WordsPanel({
 }: {
   scan: ScanResult | null;
   title: string;
+  articleId: number | undefined;
   onLocate: (lemma: string) => void;
   onLookup: (w: string) => void;
   onChanged: () => void;
@@ -311,6 +314,8 @@ function WordsPanel({
           brief: glosses.get(w.lemma)?.gloss ?? null,
         })),
         title,
+        undefined,
+        articleId,
       );
       toast(tr("已加入生词本：{n} 个词", { n }));
       onChanged();

@@ -81,6 +81,46 @@
   opacity: 1;
 }
 
+/* 月报比窗口高：宽度不缩，上下滚着看 */
+.stage[data-tall] {
+  min-height: 0;
+  max-height: min(calc(100vh - 170px), 780px);
+  overflow-y: auto;
+  place-items: start center;
+  border-radius: 8px;
+}
+
+.stage[data-tall] .card {
+  width: 520px;
+  max-width: 100%;
+  max-height: none;
+  box-shadow: none;
+}
+
+.units {
+  display: inline-flex;
+  margin-right: 4px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.units button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sub);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.units button[aria-pressed="true"] {
+  background: var(--panel);
+  color: var(--text);
+}
+
 .empty {
   margin: 60px 80px;
   color: var(--sub);

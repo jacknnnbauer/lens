@@ -197,8 +197,8 @@ export function deleteArticle(id: number): Promise<boolean> {
 }
 
 /** 存语境句（所在段落 + 词在段落里的 UTF-16 区间），返回语境 id；取不出句子时为 null */
-export function saveReadingContext(text: string, paragraph: string, sel16: [number, number], title: string): Promise<number | null> {
-  return invoke<number | null>("save_in_app_context", { text, paragraph, sel16, title });
+export function saveReadingContext(text: string, paragraph: string, sel16: [number, number], title: string, articleId: number): Promise<number | null> {
+  return invoke<number | null>("save_in_app_context", { text, paragraph, sel16, title, articleId });
 }
 
 export interface Bookmark {

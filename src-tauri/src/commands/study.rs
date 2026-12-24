@@ -111,6 +111,8 @@ pub struct StudyPreview {
     pub total: u32,
     pub unique: u32,
     pub minutes: u32,
+    /// 预计用时按自己的速度算时，每分钟多少词；还没测出来为 None
+    pub pace: Option<u32>,
     pub levels: Vec<LevelCount>,
     /// 排名用的词频表：coca | builtin
     pub source: &'static str,
@@ -126,13 +128,15 @@ pub async fn book_study_preview(state: State<'_, AppState>, id: i64, min_count: 
     let (study, parts, (from, to)) = load(&state, id, scope).await?;
     let (saved, known) = saved_and_known(&state)?;
     let article = state.db.with_conn(|c| articles::get(c, id))?.ok_or_else(deleted)?;
+    let pace = state.db.with_conn(crate::db::pace::wpm)?;
     Ok(StudyPreview {
         title: article.meta.title,
         author: article.meta.author,
         chapters: study.chapters.len() as u32,
         total: study.total,
         unique: study.lemmas.len() as u32,
-        minutes: study::minutes(study.total),
+        minutes: study::minutes(study.total, pace.unwrap_or(study::READING_WPM)),
+        pace,
         levels: study::level_counts(&study, min_count, &saved, &known, Some(state.settings.get()?.vocab.level).filter(|l| *l > 0)),
         source: if state.coca().is_some() { "coca" } else { "builtin" },
         parts,
@@ -259,7 +263,8 @@ pub async fn book_study_list(
     if let Some(n) = limit {
         picked = study::limit(picked, n as usize);
     }
-    let chapters = study::chapter_rows(&study, &picked);
+    let wpm = state.db.with_conn(crate::db::pace::wpm)?.unwrap_or(study::READING_WPM);
+    let chapters = study::chapter_rows(&study, &picked, wpm);
     let mut words: Vec<StudyWord> = picked
         .iter()
         .map(|(l, m)| StudyWord {

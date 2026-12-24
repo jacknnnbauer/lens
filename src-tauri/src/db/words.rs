@@ -541,6 +541,7 @@ mod tests {
                 window_title: Some("T"),
                 url: Some("https://e.com/a"),
                 method: "uia",
+                article_id: None,
             },
         )
     }

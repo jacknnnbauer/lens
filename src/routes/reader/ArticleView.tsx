@@ -71,6 +71,7 @@ import { findText } from "./findText";
 import { readingPace, readingPaceAdd } from "../../ipc/weekly";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { minutesLeft, PageClock } from "./pace";
+import { onReleaseOutside } from "./releaseOutside";
 import { tr } from "../../i18n";
 import { pressed } from "../../keys";
 import { effectiveLevel, migrateLevel } from "./levelPrefs";
@@ -932,7 +933,7 @@ export function ArticleView({ id, onBack }: Props) {
   };
 
   // 拖选一个词或短语
-  const onMouseUp = (e: React.MouseEvent) => {
+  const onMouseUp = (e: { button: number; detail: number }) => {
     if (e.button !== 0 || e.detail > 1) return;
     setTimeout(() => {
       const sel = window.getSelection();
@@ -941,6 +942,17 @@ export function ArticleView({ id, onBack }: Props) {
       if (acceptable(text, true)) void pick(text.replace(/\s+/g, " "), sel.getRangeAt(0));
     }, 0);
   };
+
+  const release = useRef<(e: MouseEvent) => void>(() => undefined);
+  release.current = (e) => {
+    onMouseUp(e);
+    ann.onMouseUp();
+  };
+  const selectable = !!article && draft === null && pdfView === "reflow";
+  useEffect(() => {
+    const el = bodyRef.current;
+    return selectable && el ? onReleaseOutside(el, (e) => release.current(e)) : undefined;
+  }, [selectable]);
 
   // 查到后自动收藏（带原句）
   const { handle, cards, done } = useLookup();

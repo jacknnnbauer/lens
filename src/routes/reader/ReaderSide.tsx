@@ -10,6 +10,8 @@ import { AnnotationList } from "./Annotations";
 import { BookCover } from "./BookCover";
 import { readPref, writePref } from "./prefs";
 import type { ReaderBookmarks } from "./readerBookmarks";
+import { SearchLine, SearchResults } from "./BookSearchPanel";
+import type { BookSearch } from "./useBookSearch";
 import styles from "./ReaderSide.module.css";
 
 type Tab = "toc" | "notes" | "marks";
@@ -31,17 +33,21 @@ interface Props {
   /** 这一页已经有书签；null = 现在不能加（PDF 原版视图、正在编辑） */
   marked: boolean | null;
   onJump: (chapter: number, pos: number) => void;
+  search: BookSearch;
 }
 
-export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, missing, onReveal, onExportNotes, bookmarks, marked, onJump }: Props) {
+export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, missing, onReveal, onExportNotes, bookmarks, marked, onJump, search }: Props) {
   const [saved, setSaved] = useState<Tab>(() => readPref<Tab>(TAB_KEY, "toc", (v) => v === "toc" || v === "notes" || v === "marks"));
   const tab: Tab = saved === "toc" && !book ? "notes" : saved;
   const pick = (t: Tab) => {
+    search.close();
     setSaved(t);
     writePref(TAB_KEY, t);
   };
   const notes = useAnnotations((s) => s.items.length);
   const [editing, setEditing] = useState(false);
+  // 有结果（或确定没有）了才换掉目录；还在打第一个字时目录留着
+  const finding = search.open && search.result !== null;
   const titles = book ? book.chapters.map((c) => c.title) : null;
 
   // 没有目录的书按文件列出各章
@@ -56,7 +62,7 @@ export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, miss
     const b = box.getBoundingClientRect();
     const r = el.getBoundingClientRect();
     if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
-  }, [tab, current]);
+  }, [tab, current, finding]);
 
   const tabs: [Tab, string][] = [...(book ? ([["toc", tr("目录")]] as [Tab, string][]) : []), ["notes", `${tr("批注")} ${notes || ""}`], ["marks", `${tr("书签")} ${bookmarks.list.length || ""}`]];
   return (
@@ -100,8 +106,12 @@ export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, miss
         </div>
       </header>
 
+      <SearchLine search={search} book={!!book} />
+
       <div ref={list} className={styles.list}>
-        {tab === "toc" ? (
+        {finding ? (
+          <SearchResults search={search} titles={titles} />
+        ) : tab === "toc" ? (
           <nav className={styles.toc} aria-label={tr("目录")}>
             {toc.map((t, i) => (
               <button
@@ -125,7 +135,7 @@ export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, miss
 
       <div role="tablist" aria-label={tr("左侧栏")} className={styles.tabs}>
         {tabs.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => pick(id)}>
+          <button key={id} type="button" role="tab" aria-selected={!finding && tab === id} onClick={() => pick(id)}>
             {label}
           </button>
         ))}

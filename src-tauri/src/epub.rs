@@ -237,13 +237,18 @@ fn push_text(out: &mut String, text: &str) {
 
 /// 章节的纯文字（词数、预览、找标题用）：去掉标签和 head / script / style，解开实体
 pub fn plain_of_html(html: &str) -> String {
-    strip_tags(html, false)
+    strip_tags(html, false, false)
 }
 
 /// 同上，但段落、标题、列表项、换行之间换行：生词扫描按段落断句，标题不会和下一段的第一句连在一起。
 /// 脚注标号（上标里的链接，如企鹅版的 `<sup><a href="…">i1</a></sup>`）不算正文，去掉
 pub fn text_of_html(html: &str) -> String {
-    strip_tags(html, true)
+    strip_tags(html, true, false)
+}
+
+/// 同上，但句子里的标签不留空格：书内搜索要找得到首字母放大、半个词加粗的词。上下标仍隔开，词后面的注号不算词的一部分
+pub fn joined_text_of_html(html: &str) -> String {
+    strip_tags(html, true, true)
 }
 
 /// 段落一类的块级元素
@@ -251,7 +256,7 @@ fn is_block(name: &str) -> bool {
     matches!(name, "p" | "div" | "br" | "li" | "tr" | "blockquote" | "section" | "article" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "hr" | "dd" | "dt" | "td" | "th")
 }
 
-fn strip_tags(html: &str, lines: bool) -> String {
+fn strip_tags(html: &str, lines: bool, join: bool) -> String {
     let mut out = String::with_capacity(html.len() / 2);
     let mut rest = html;
     while let Some(lt) = rest.find('<') {
@@ -293,7 +298,11 @@ fn strip_tags(html: &str, lines: bool) -> String {
             }
         }
         let tag: String = tail[1..].trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
-        out.push(if lines && is_block(&tag) { '\n' } else { ' ' });
+        if lines && is_block(&tag) {
+            out.push('\n');
+        } else if !join || matches!(tag.as_str(), "sup" | "sub") {
+            out.push(' ');
+        }
         rest = &tail[gt + 1..];
     }
     push_text(&mut out, rest);

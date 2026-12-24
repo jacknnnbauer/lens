@@ -1,0 +1,124 @@
+.line,
+.box {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  margin: 0 8px 6px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.line {
+  border: 0;
+  background: transparent;
+  color: var(--faint);
+  text-align: left;
+  cursor: pointer;
+}
+
+.line span {
+  flex: 1 1 0;
+}
+
+.line:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.box {
+  border: 1px solid var(--accent);
+  background: var(--panel);
+}
+
+.box input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.box input:focus-visible {
+  outline: 0;
+  box-shadow: none;
+}
+
+.count {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+}
+
+.chapter {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 10px 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sub);
+}
+
+.chapter span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chapter small {
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+section:first-child > .chapter {
+  margin-top: 4px;
+}
+
+.hit {
+  display: block;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--sub);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  /* 几百条结果时，看不见的先不排版 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 50px;
+}
+
+.hit b {
+  border-radius: 2px;
+  background: var(--hl);
+  color: var(--text);
+}
+
+.hit:hover {
+  background: var(--raised);
+}
+
+.hit[aria-current] {
+  background: var(--hl);
+  color: var(--text);
+}
+
+.none {
+  margin: 8px 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--sub);
+}

@@ -19,7 +19,8 @@ export function splitHighlight(s: string, a: number, z: number): [string, string
   return [s.slice(0, x), s.slice(x, y), s.slice(y)];
 }
 
-async function openAt(e: BookExample) {
+/** 回到书里那一句 */
+export async function openExample(e: BookExample) {
   if (e.book) {
     await setBookProgress(e.articleId, e.chapter, e.pos);
     // PDF 书停在原版页面视图时换回重排视图，句子才找得到
@@ -78,7 +79,7 @@ export function BookExamples({ word }: { word: string }) {
                     type="button"
                     className={styles.source}
                     title={tr("回到书里这一句")}
-                    onClick={() => void openAt(e).catch((err) => toast(String(err)))}
+                    onClick={() => void openExample(e).catch((err) => toast(String(err)))}
                   >
                     {e.title}
                   </button>

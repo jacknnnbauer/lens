@@ -246,8 +246,8 @@ pub fn search(conn: &Connection, query: &str, base: &str, limit: usize) -> Resul
     Ok(out)
 }
 
-/// 一篇文章的纯文本，按章：书读 epub 每章，普通文章去掉 Markdown 记号
-fn chapters_of(state: &AppState, id: i64) -> Result<Option<Vec<(i64, String)>>> {
+/// 一篇文章的纯文本，按章：书读 epub 每章（`text` 把 XHTML 变成纯文本），普通文章去掉 Markdown 记号
+pub fn chapters_of(state: &AppState, id: i64, text: fn(&str) -> String) -> Result<Option<Vec<(i64, String)>>> {
     let (hash, info, article) = state.db.with_conn(|c| {
         let hash = crate::db::articles::book_hash(c, id)?;
         let info = if hash.is_some() { crate::db::articles::book_info(c, id)? } else { None };
@@ -260,7 +260,7 @@ fn chapters_of(state: &AppState, id: i64) -> Result<Option<Vec<(i64, String)>>> 
             let mut out = Vec::new();
             for c in &info.chapters {
                 match crate::epub::read_chapter(&path, &c.href) {
-                    Ok(html) => out.push((c.idx, crate::epub::text_of_html(&html))),
+                    Ok(html) => out.push((c.idx, text(&html))),
                     Err(e) => tracing::debug!(id, chapter = c.idx, error = %e, "书库例句：读章节失败"),
                 }
             }
@@ -293,7 +293,7 @@ pub fn sync(state: &AppState) -> Result<()> {
         }
         let t = std::time::Instant::now();
         // 读书在锁外做，建索引时才拿锁，查词不会被一整本书卡住
-        let Some(chapters) = chapters_of(state, id)? else { continue };
+        let Some(chapters) = chapters_of(state, id, crate::epub::text_of_html)? else { continue };
         let n = with_db(&state.root, |c| index_doc(c, id, version, &chapters))?;
         tracing::info!(id, sentences = n, ms = t.elapsed().as_millis() as u64, "书库例句：已建索引");
     }

@@ -471,6 +471,15 @@ pub async fn book_chapter(state: State<'_, AppState>, id: i64, idx: i64) -> Resu
     tauri::async_runtime::spawn_blocking(move || epub::read_chapter(&path, &href)).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
+/// 在这本书（这篇文章）的正文里找；输入是空的或文章已删除时返回 None
+#[tauri::command]
+pub async fn book_search(app: AppHandle, id: i64, query: String) -> Result<Option<crate::book_search::Results>> {
+    if query.chars().count() > 200 {
+        return Ok(None);
+    }
+    tauri::async_runtime::spawn_blocking(move || crate::book_search::run(&app.state::<AppState>(), id, &query)).await.map_err(|e| Error::Other(e.to_string()))?
+}
+
 #[tauri::command]
 pub async fn book_progress(state: State<'_, AppState>, id: i64, chapter: i64, pos: f64, text: Option<String>) -> Result<()> {
     if !pos.is_finite() {

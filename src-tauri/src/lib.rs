@@ -7,6 +7,7 @@ mod app_state;
 mod audio;
 mod audio_pick;
 mod batch;
+mod book_search;
 mod capture;
 mod clipboard;
 mod coca;
@@ -530,6 +531,7 @@ pub fn run() {
             commands::articles::book_examples,
             commands::articles::book_open,
             commands::articles::book_chapter,
+            commands::articles::book_search,
             commands::articles::book_progress,
             commands::articles::bookmark_list,
             commands::articles::bookmark_add,

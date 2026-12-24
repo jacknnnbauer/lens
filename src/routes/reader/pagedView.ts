@@ -40,7 +40,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
   const spans = () => index()?.spans ?? [];
   // 不用 offsetLeft：表格里的词是相对单元格算的
   const origin = () => flow.getBoundingClientRect().left;
-  const leftOf = (el: Element) => (el.getClientRects()[0] ?? el.getBoundingClientRect()).left;
+  const leftOf = (el: Element | Range) => (el.getClientRects()[0] ?? el.getBoundingClientRect()).left;
 
   /** 最后一段内容的右边。不用 scrollWidth：过宽的内容会把它撑大 */
   function lastRight(): number {
@@ -198,8 +198,18 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
       const ix = index();
       jump((pos > 0 && ix ? spanAt(ix.spans, pos, ix.plain.length) : null) ?? "start");
     },
-    goEl(el: Element, { animate = false }: GoOptions = {}) {
-      jump(firm(el), animate);
+    goEl(el: Element | Range, { animate = false }: GoOptions = {}) {
+      if (el instanceof Element) return jump(firm(el), animate);
+      ready();
+      if (!laidOut() || !box) return;
+      // 一段文字：按它自己在哪一屏算（中文段落没有词可以靠，整段又可能跨好几屏）
+      const from = el.startContainer;
+      const word = (from instanceof Element ? from : from.parentElement)?.closest(`.${WORD_CLASS}`);
+      if (word) return jump(word, animate);
+      spread = Math.max(0, Math.min(spreads - 1, spreadAt(leftOf(el) - origin(), box)));
+      show(animate);
+      anchor = anchorHere();
+      tell("jump");
     },
     goEdge: (edge) => jump(edge),
     turn(dir) {

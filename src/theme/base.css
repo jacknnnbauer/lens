@@ -106,6 +106,16 @@ textarea {
   background-color: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
+/* 书内搜索：所有命中淡淡标出，正在看的那一处最显眼 */
+::highlight(lens-find) {
+  background-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+::highlight(lens-find-now) {
+  background-color: var(--btn);
+  color: var(--btn-ink);
+}
+
 /* 设置 › 外观「减少动画」：过渡和动画直接到位 */
 :root[data-motion="reduce"],
 :root[data-motion="reduce"] *,

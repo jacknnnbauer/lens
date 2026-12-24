@@ -8,6 +8,7 @@ import { WeeklyLine } from "../../weekly/WeeklyLine";
 import { BookCover } from "./BookCover";
 import { readPref, writePref } from "./prefs";
 import { progressLabel, quoteOf, shelve } from "./shelve";
+import { ShelfHits, useShelfHits } from "./ShelfHits";
 import styles from "./Shelf.module.css";
 
 type View = "covers" | "list";
@@ -44,6 +45,7 @@ export function Shelf({ list, onOpen, onRemove, onPickFiles, onPaste, children }
     writePref(VIEW_KEY, v);
   };
   const { current, books, articles } = shelve(list ?? [], query);
+  const inText = useShelfHits(query);
   const empty = list !== null && list.length === 0;
 
   const remover = (a: ArticleMeta) =>
@@ -95,8 +97,8 @@ export function Shelf({ list, onOpen, onRemove, onPickFiles, onPaste, children }
               <input
                 type="search"
                 value={query}
-                placeholder={tr("找书名、作者")}
-                aria-label={tr("找书名、作者")}
+                placeholder={tr("找书名、作者、正文")}
+                aria-label={tr("找书名、作者、正文")}
                 spellCheck={false}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -178,7 +180,16 @@ export function Shelf({ list, onOpen, onRemove, onPickFiles, onPaste, children }
         </section>
       )}
 
-      {query.trim() && books.length + articles.length === 0 && <p className={styles.none}>{tr("没有书名或作者里带「{q}」的。", { q: query.trim() })}</p>}
+      {inText.length > 0 && (
+        <section aria-labelledby="shelf-text">
+          <h2 id="shelf-text" className={styles.group}>
+            {tr("正文里")}
+          </h2>
+          <ShelfHits hits={inText} />
+        </section>
+      )}
+
+      {query.trim() && books.length + articles.length + inText.length === 0 && <p className={styles.none}>{tr("没找到「{q}」。", { q: query.trim() })}</p>}
     </div>
   );
 }

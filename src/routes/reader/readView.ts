@@ -16,7 +16,8 @@ export interface ReadView {
   /** 现在读到哪（本章纯文本的 0–1） */
   pos(): number;
   goPos(pos: number): void;
-  goEl(el: Element, opts?: GoOptions): void;
+  /** 到这个元素，或这一段文字（搜索命中） */
+  goEl(el: Element | Range, opts?: GoOptions): void;
   /** 本章开头 / 结尾 */
   goEdge(edge: "start" | "end"): void;
   /** 翻一页；"edge" = 已经在本章尽头，由外面换章 */

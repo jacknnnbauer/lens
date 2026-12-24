@@ -54,6 +54,7 @@ import { bookAt, bookFraction } from "./pageMath";
 import { BackTo, PageStage } from "./PageStage";
 import { NotePop, type NoteState } from "./NotePop";
 import { findNote, noteLink } from "./footnote";
+import { useBookSearch } from "./useBookSearch";
 import { ReturnTo, type Place } from "./returnTo";
 import { pagedView } from "./pagedView";
 import { currentTocIndex } from "./position";
@@ -64,6 +65,7 @@ import { RecapCard } from "./RecapCard";
 import { findText } from "./findText";
 import { useReadingTimer } from "../../weekly/useReadingTimer";
 import { tr } from "../../i18n";
+import { pressed } from "../../keys";
 import { effectiveLevel, migrateLevel } from "./levelPrefs";
 
 
@@ -225,6 +227,8 @@ export function ArticleView({ id, onBack }: Props) {
   const [tocAt, setTocAt] = useState(-1);
   // 正在换章：新的一章排好之前不再翻
   const turning = useRef(false);
+  // 排出来的是第几章：换章时 at 先变，正文后到
+  const shown = useRef(0);
   // 每排好一次版加一：接着扫描生词
   const [rendered, setRendered] = useState(0);
   const articleId = article?.id;
@@ -303,6 +307,7 @@ export function ArticleView({ id, onBack }: Props) {
     if (!article || !el || article.chapters > 0) return;
     el.innerHTML = renderMarkdown(article.body, imageLabel);
     index.current = wrapWords(el);
+    shown.current = 0;
     setRendered((n) => n + 1);
     const v = view.current;
     if (v) settle(v, () => v.goPos(article.progress));
@@ -356,6 +361,7 @@ export function ArticleView({ id, onBack }: Props) {
         if (!alive) return;
         el.innerHTML = renderBookChapter(raw, href, articleId, imageLabel, sheets);
         index.current = wrapWords(el);
+        shown.current = at.idx;
         setRendered((n) => n + 1);
         turning.current = false;
         chapters.warm(at.idx + 1);
@@ -642,6 +648,38 @@ export function ArticleView({ id, onBack }: Props) {
     );
     jumpTo(to.chapter, to.pos);
   };
+  // ── 在书里找 ──
+  const search = useBookSearch({
+    articleId,
+    body: bodyRef,
+    view,
+    rendered,
+    shown,
+    goChapter: (hit) => {
+      closeFloats();
+      leave("find");
+      if (pdfView === "pages") {
+        setPdfStart({ chapter: hit.chapter, pos: hit.pos });
+        return true;
+      }
+      if (!book || hit.chapter === at?.idx) return false;
+      toChapter({ idx: hit.chapter, pos: hit.pos });
+      return true;
+    },
+  });
+  const onFindKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
+  onFindKey.current = (e) => {
+    if (!pressed(e, "findInBook") || !article || draft !== null || useRoute.getState().page !== "reader" || document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    if (!useReader.getState().navHost) setSide("nav", true);
+    search.begin();
+  };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => onFindKey.current(e);
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
   const onKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onKey.current = (e) => {
     if (!paged || e.defaultPrevented) return;
@@ -1269,6 +1307,7 @@ export function ArticleView({ id, onBack }: Props) {
                 })
               }
               bookmarks={bookmarks}
+              search={search}
               marked={markable ? marked : null}
               onJump={(chapter, pos) => {
                 foldNav();

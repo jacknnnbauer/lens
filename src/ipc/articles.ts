@@ -108,6 +108,31 @@ export function bookChapter(id: number, idx: number): Promise<string> {
   return invoke<string>("book_chapter", { id, idx });
 }
 
+export interface SearchHit {
+  chapter: number;
+  /** 这一章里的第几处（从 0 起） */
+  nth: number;
+  /** 在这一章里的大概位置（0–1） */
+  pos: number;
+  before: string;
+  text: string;
+  after: string;
+}
+
+export interface SearchResults {
+  /** 实际找的写法（小写）；whole：整词才算 */
+  terms: string[];
+  whole: boolean;
+  /** 最多 500 处；total 是一共几处 */
+  hits: SearchHit[];
+  total: number;
+}
+
+/** 在一本书（一篇文章）的正文里找 */
+export function searchBook(id: number, query: string): Promise<SearchResults | null> {
+  return invoke<SearchResults | null>("book_search", { id, query });
+}
+
 /** PDF 书：记住上次用的视图和原版页面看到第几页 */
 export function setBookPdfState(id: number, view: "reflow" | "pages", page: number): Promise<void> {
   return invoke("book_pdf_state", { id, view, page });

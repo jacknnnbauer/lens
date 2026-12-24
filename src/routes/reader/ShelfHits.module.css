@@ -1,0 +1,42 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.title {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.hit {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--sub);
+  text-align: left;
+  cursor: pointer;
+}
+
+.hit:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.hit b {
+  border-radius: 2px;
+  background: var(--hl);
+  color: var(--text);
+}

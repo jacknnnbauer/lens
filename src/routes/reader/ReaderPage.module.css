@@ -398,6 +398,14 @@
   margin: 1em auto;
 }
 
+.prose :global(img:not([data-inline])) {
+  cursor: zoom-in;
+}
+
+.prose :global(a img) {
+  cursor: pointer;
+}
+
 /* 夹在句子里的小图（公式、符号）留在行里；高的（data-inline 载入后去掉）仍单独成行 */
 .prose :global(img[data-inline]) {
   display: inline;

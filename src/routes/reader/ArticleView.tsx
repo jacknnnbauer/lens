@@ -52,6 +52,7 @@ import { sheetLoader } from "./bookSheets";
 import { pageKey, releaseButton } from "./pageInput";
 import { bookAt, bookFraction } from "./pageMath";
 import { BackTo, PageStage } from "./PageStage";
+import { ImageZoom, zoomable, type ZoomedImage } from "./ImageZoom";
 import { NotePop, type NoteState } from "./NotePop";
 import { findNote, noteLink } from "./footnote";
 import { useBookSearch } from "./useBookSearch";
@@ -617,6 +618,8 @@ export function ArticleView({ id, onBack }: Props) {
   const closeCard = useCallback((force = false) => setCard((c) => (c?.pinned && !force ? c : null)), []);
   /** 刚因为又点了这个词而收起：接着到的 click 不再弹出 */
   const closedBy = useRef<Element | null>(null);
+  const [zoomed, setZoomed] = useState<ZoomedImage | null>(null);
+  const closeZoom = useCallback(() => setZoomed(null), []);
   // 注号旁边弹出的注释
   const [note, setNote] = useState<NoteState | null>(null);
   const closeFloats = () => {
@@ -827,6 +830,14 @@ export function ArticleView({ id, onBack }: Props) {
     if (a) {
       e.preventDefault();
       if (a !== again) void followLink(a, at?.idx ?? 0);
+      return;
+    }
+    if (t instanceof HTMLImageElement) {
+      const image = zoomable(t);
+      if (image) {
+        closeFloats();
+        setZoomed(image);
+      }
       return;
     }
     const sel = window.getSelection();
@@ -1196,6 +1207,7 @@ export function ArticleView({ id, onBack }: Props) {
           {article && !paged && draft === null && <p className={styles.faint}>{tr("点一个词查词，拖选可以查短语。")}</p>}
         </div>
 
+        {zoomed && <ImageZoom image={zoomed} onClose={closeZoom} />}
         {note && (
           <NotePop
             note={note}

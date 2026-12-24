@@ -1,0 +1,68 @@
+.zoom {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  cursor: zoom-out;
+}
+
+/* 看图时四周压暗，不跟主题走：浅色底会抢图 */
+.zoom::backdrop {
+  background: rgb(18 19 22 / 0.92);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.zoom[data-on]::backdrop {
+  opacity: 1;
+}
+
+.zoom img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  /* 透明底的线图多是黑线，按白纸显示 */
+  background: #fff;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.zoom img[data-drag] {
+  cursor: grabbing;
+}
+
+.caption {
+  position: absolute;
+  right: 48px;
+  bottom: 18px;
+  left: 48px;
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.75);
+  text-align: center;
+  text-shadow: 0 0 6px rgb(18 19 22);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  pointer-events: none;
+}
+
+.zoom[data-on] .caption {
+  opacity: 1;
+}

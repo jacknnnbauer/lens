@@ -539,6 +539,7 @@ pub fn run() {
             commands::articles::bookmark_add,
             commands::articles::bookmark_delete,
             commands::scan::scan_text,
+            commands::scan::saved_words_in,
             commands::vocab::vocab_test_next,
             commands::vocab::vocab_test_finish,
             commands::vocab::vocab_refresh,

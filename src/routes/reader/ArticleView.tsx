@@ -13,6 +13,8 @@ import { bookChapter, openArticle, openBook, renameArticle, saveReadingContext, 
 import { chapterFor } from "../../pdf/viewMap";
 import { anchorFor, chaptersOn, type PageSelection } from "../../pdf/pageAnchor";
 import type { PdfGoal } from "./pdfMarks";
+import { useQuoteCard } from "../../quoteCard/QuoteCardDialog";
+import { shownChapterTitle } from "../wordbook/excerpts";
 import { PdfPages, type PdfStart } from "./PdfPages";
 import { AnnotationBar, AnnotationCard } from "./Annotations";
 import { useReaderAnnotations } from "./useReaderAnnotations";
@@ -1324,6 +1326,9 @@ export function ArticleView({ id, onBack }: Props) {
             key={ann.card.id}
             card={ann.card}
             onClose={() => ann.setCard(null)}
+            onImage={(a) =>
+              useQuoteCard.getState().show({ quote: a.quote, note: a.note, title: article?.title ?? "", chapter: book ? shownChapterTitle(article?.title ?? "", book.chapters[a.chapter]?.title ?? null) : "" })
+            }
             onBreakdown={(s, before, after) => {
               void useSentences.getState().run(s, before, after);
               showSentence();

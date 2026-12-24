@@ -3,9 +3,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { copyCanvas, saveCanvas } from "../export/canvasImage";
 import { tr } from "../i18n";
-import { weeklyReport, weeklySavePng, type WeeklyReport } from "../ipc/weekly";
+import { weeklyReport, type WeeklyReport } from "../ipc/weekly";
 import { toast } from "../stores/toast";
 import { canvasMeasure, drawCard } from "./drawCard";
 import { H, layoutCard, W } from "./layout";
@@ -83,31 +83,6 @@ export function WeeklyDialog() {
   const end = new Date(week.end.getTime() - 86_400_000);
   const md = (d: Date) => `${d.getMonth() + 1}.${d.getDate()}`;
 
-  const saveImage = async () => {
-    const el = canvas.current;
-    if (!el) return;
-    const path = await saveDialog({ defaultPath: `Lens 周报 ${week.year}-W${String(week.week).padStart(2, "0")}.png`, filters: [{ name: "PNG", extensions: ["png"] }] });
-    if (!path) return;
-    try {
-      await weeklySavePng(path, el.toDataURL("image/png"));
-      toast(tr("已保存周报图片"));
-    } catch (e) {
-      toast(String(e));
-    }
-  };
-
-  const copyImage = async () => {
-    const el = canvas.current;
-    if (!el) return;
-    try {
-      const blob = await new Promise<Blob>((res, rej) => el.toBlob((b) => (b ? res(b) : rej(new Error("toBlob"))), "image/png"));
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
-      toast(tr("已复制，可以直接粘贴到微信"));
-    } catch (e) {
-      toast(String(e));
-    }
-  };
-
   return (
     <div className={styles.backdrop} onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div className={styles.dialog} role="dialog" aria-modal="true" aria-label={tr("阅读周报")}>
@@ -150,10 +125,10 @@ export function WeeklyDialog() {
               </button>
             )}
             <span className={styles.spacer} />
-            <button type="button" className={styles.ghost} disabled={!drawn} onClick={() => void copyImage()}>
+            <button type="button" className={styles.ghost} disabled={!drawn} onClick={() => canvas.current && void copyCanvas(canvas.current)}>
               {tr("复制图片")}
             </button>
-            <button type="button" className={styles.primary} disabled={!drawn} onClick={() => void saveImage()}>
+            <button type="button" className={styles.primary} disabled={!drawn} onClick={() => canvas.current && void saveCanvas(canvas.current, `Lens 周报 ${week.year}-W${String(week.week).padStart(2, "0")}.png`, tr("已保存周报图片"))}>
               {tr("存成图片")}
             </button>
           </footer>

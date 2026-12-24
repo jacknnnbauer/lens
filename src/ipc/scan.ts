@@ -33,6 +33,16 @@ export function scanText(text: string, level: number): Promise<ScanResult> {
   return invoke<ScanResult>("scan_text", { text, level });
 }
 
+/** 一句话里收过的词：UTF-16 区间、生词本里的写法和简释 */
+export interface SavedInText {
+  start: number;
+  end: number;
+  lemma: string;
+  brief: string | null;
+}
+
+export const savedWordsIn = (text: string) => invoke<SavedInText[]>("saved_words_in", { text });
+
 export function setKnownWords(lemmas: string[], known: boolean): Promise<void> {
   return invoke("set_known_words", { lemmas, known });
 }

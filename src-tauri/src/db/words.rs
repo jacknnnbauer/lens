@@ -157,6 +157,12 @@ pub fn set_known(conn: &Connection, lemmas: &[String], known: bool, source: &str
 }
 
 /// 全部收藏词（id, lemma），启动时整理原形用
+pub fn lemmas_with_briefs(conn: &Connection) -> Result<Vec<(String, Option<String>)>> {
+    let mut st = conn.prepare("SELECT lemma, brief FROM word")?;
+    let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(rows)
+}
+
 pub fn all_lemmas(conn: &Connection) -> Result<Vec<(i64, String)>> {
     let mut st = conn.prepare("SELECT id, lemma FROM word")?;
     let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;

@@ -235,6 +235,44 @@ pub fn scan(text: &str, level: u32, lx: &Lexicon, saved: &HashSet<String>, known
     ScanResult { words: words_out, tokens, total, unique: unique.len() as u32, coverage }
 }
 
+/// 一句话里收过的词：在句中的 UTF-16 区间、生词本里的写法和简释
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedIn {
+    pub start: usize,
+    pub end: usize,
+    pub lemma: String,
+    pub brief: Option<String>,
+}
+
+/// 句中收过的词和短语，按出现的先后；短语比单词优先（收了 turn over 就不再单标 turn），同一个词只算第一处
+pub fn saved_in(text: &str, saved: &[(String, Option<String>)], lx: &Lexicon) -> Vec<SavedIn> {
+    // 句中每个词：原样（小写）、缩约去掉后的、原形
+    let toks: Vec<(usize, usize, [String; 3])> = words(text)
+        .iter()
+        .map(|w| {
+            let lower = w.text.to_lowercase().replace('’', "'");
+            let head = strip_contraction(&lower);
+            let base = lemma(&head, lx);
+            (w.start16, w.end16, [lower, head, base])
+        })
+        .collect();
+    let mut wanted: Vec<(Vec<String>, &(String, Option<String>))> =
+        saved.iter().map(|s| (s.0.to_lowercase().replace('’', "'").split(|c: char| !c.is_alphabetic() && c != '\'').filter(|p| !p.is_empty()).map(str::to_string).collect(), s)).filter(|(p, _): &(Vec<String>, _)| !p.is_empty()).collect();
+    wanted.sort_by_key(|(p, _)| std::cmp::Reverse(p.len()));
+    let mut taken = vec![false; toks.len()];
+    let mut out = Vec::new();
+    for (parts, (lemma, brief)) in wanted {
+        let n = parts.len();
+        let at = (0..(toks.len() + 1).saturating_sub(n)).find(|&i| (0..n).all(|k| !taken[i + k] && toks[i + k].2.contains(&parts[k])));
+        let Some(i) = at else { continue };
+        taken[i..i + n].fill(true);
+        out.push(SavedIn { start: toks[i].0, end: toks[i + n - 1].1, lemma: lemma.clone(), brief: brief.clone().filter(|b| !b.trim().is_empty()) });
+    }
+    out.sort_by_key(|s| s.start);
+    out
+}
+
 /// 词所在的那句话（在它所在的段落里断句）
 fn sentence_of(text: &str, w: &Raw) -> (Option<String>, usize, usize) {
     let para_start = text[..w.byte].rfind('\n').map_or(0, |p| p + 1);
@@ -328,6 +366,25 @@ mod tests {
         let text = "Ahab saw the whale. The harpoon hit a whale. Ahab threw a harpoon. The whale and the harpoon. A doubloon on the ship at sea. Ahab.";
         // 常用词（ship、sea）不要；每次都大写的多半是人名（Ahab）也不要；出现多的在前
         assert_eq!(art_words(text, &lx), vec!["harpoon", "whale", "doubloon"]);
+    }
+
+    #[test]
+    fn saved_words_in_a_sentence() {
+        let ranks = lexicon_ranks();
+        let rank = |w: &str| ranks.get(w).copied();
+        let is_word = |w: &str| ranks.contains_key(w) || ["turn", "over", "vulnerable", "wage"].contains(&w);
+        let irregular = |w: &str| (w == "went").then(|| "go".to_string());
+        let lx = Lexicon { rank: &rank, is_word: &is_word, irregular: &irregular };
+        let saved = |l: &[(&str, &str)]| l.iter().map(|(w, b)| (w.to_string(), Some(b.to_string()))).collect::<Vec<_>>();
+        let text = "“In my vulnerable years I’ve been turning over wages in my mind, turning, vulnerable.";
+        let got = saved_in(text, &saved(&[("turn", "转"), ("vulnerable", "易受伤的"), ("turn over", "反复思考"), ("wage", " "), ("absent", "x")]), &lx);
+        let u: Vec<u16> = text.encode_utf16().collect();
+        let shown: Vec<(String, &str, Option<&str>)> = got.iter().map(|s| (String::from_utf16_lossy(&u[s.start..s.end]), s.lemma.as_str(), s.brief.as_deref())).collect();
+        assert_eq!(
+            shown,
+            [("vulnerable".into(), "vulnerable", Some("易受伤的")), ("turning over".into(), "turn over", Some("反复思考")), ("wages".into(), "wage", None), ("turning".into(), "turn", Some("转"))]
+        );
+        assert!(saved_in("", &saved(&[("a", "x")]), &lx).is_empty());
     }
 
     fn lexicon_ranks() -> HashMap<&'static str, u32> {

@@ -9,6 +9,8 @@ export interface NotesItem {
   quote: string;
   note: string | null;
   color: string;
+  /** 用户给这种颜色起的名字 */
+  label?: string;
   createdAt: number;
   /** 正文改过、原文找不到了 */
   missing?: boolean;
@@ -70,7 +72,7 @@ ${input.author ? `<p class="nt-author">${esc(input.author)}</p>` : ""}
   const item = (i: NotesItem) => `<div class="nt-item" data-color="${esc(i.color)}" style="--bar:${BAR[i.color] ?? BAR.yellow}">
 <p class="nt-quote">${lines(i.quote)}</p>
 ${i.note?.trim() ? `<p class="nt-note">${lines(i.note.trim())}</p>` : ""}
-<p class="nt-meta">${esc(isoMinute(i.createdAt))}${i.missing ? ` · <span class="nt-lost">${esc(tr("原文已改动"))}</span>` : ""}</p>
+<p class="nt-meta">${esc(isoMinute(i.createdAt))}${i.label ? ` · ${esc(i.label)}` : ""}${i.missing ? ` · <span class="nt-lost">${esc(tr("原文已改动"))}</span>` : ""}</p>
 </div>`;
 
   const body = input.chapters

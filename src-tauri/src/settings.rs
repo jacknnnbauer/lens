@@ -35,6 +35,8 @@ pub struct Appearance {
     pub reader_para: String,
     /// 读书时的底色：空 = 跟随软件，sepia | dark
     pub reader_theme: String,
+    /// 标注颜色的名字：yellow | green | blue | pink → 用户起的名（没起的不在里面）
+    pub mark_names: std::collections::BTreeMap<String, String>,
     /// 主窗口缩放（百分比，80–150）
     pub ui_zoom: u32,
     /// 界面语言：zh | en
@@ -63,6 +65,7 @@ impl Default for Appearance {
             reader_width: "mid".into(),
             reader_para: "space".into(),
             reader_theme: String::new(),
+            mark_names: Default::default(),
             ui_zoom: 100,
             gloss_font: "serif".into(),
             language: "zh".into(),

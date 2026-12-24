@@ -39,6 +39,14 @@ pub async fn scan_text(state: State<'_, AppState>, text: String, level: u32) -> 
     .map_err(|e| Error::Other(e.to_string()))
 }
 
+/// 一句话里收过的词和它们的简释（句子卡片用）
+#[tauri::command]
+pub async fn saved_words_in(state: State<'_, AppState>, text: String) -> Result<Vec<crate::scan::SavedIn>> {
+    let saved = state.db.with_conn(words::lemmas_with_briefs)?;
+    let (coca, wordnet) = (state.coca(), state.wordnet());
+    Ok(crate::scan::with_lexicon(coca.as_deref(), wordnet.as_deref(), |lx| crate::scan::saved_in(&text, &saved, lx)))
+}
+
 /// 标记 / 取消「认识」：认识的词以后扫描不再当生词
 #[tauri::command]
 pub async fn set_known_words(state: State<'_, AppState>, lemmas: Vec<String>, known: bool) -> Result<()> {

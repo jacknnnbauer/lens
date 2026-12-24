@@ -1,17 +1,21 @@
 // 生词本 › 摘录：所有书的划线和批注集中在这里回顾。
-// 单击一条跳回书里那一句（闪一下）；双击就地改批注（Ctrl+Enter 或点别处保存，Esc 放弃）。
+// 单击一条跳回书里那一句（闪一下）；双击就地改批注（Ctrl+Enter 或点别处保存，Esc 放弃）；右键可以做成图片。
+// 双击一个颜色给它起名字。
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { colorName, renameColor, useColorNames, type ColorNames } from "../../annotations/colorNames";
+import { ContextMenu, menuPoint, type MenuAt } from "../../components/ContextMenu";
 import { tr } from "../../i18n";
 import { ANNOTATION_COLORS, listAllAnnotations, setAnnotationNote, type AnnotationColor, type Excerpt } from "../../ipc/annotations";
 import { openBook, setBookPdfState, setBookProgress } from "../../ipc/articles";
 import { isoDate } from "../../export-templates/template";
+import { useQuoteCard } from "../../quoteCard/QuoteCardDialog";
 import { useReader } from "../../stores/reader";
 import { useRoute } from "../../stores/route";
+import { useSettings } from "../../stores/settings";
 import { chapterTitle, dailyPicks, filterExcerpts, groupExcerpts } from "./excerpts";
 import styles from "./ExcerptsView.module.css";
 
-const COLOR_LABELS: Record<AnnotationColor, string> = { yellow: "黄色", green: "绿色", blue: "蓝色", pink: "粉色" };
 /** 单击要等这么久，确认不是双击的第一下 */
 const CLICK_MS = 240;
 
@@ -34,6 +38,11 @@ export function ExcerptsView({ active, search, onItems }: { active: boolean; sea
   const [color, setColor] = useState<AnnotationColor | null>(null);
   const [notesOnly, setNotesOnly] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
+  const [naming, setNaming] = useState<AnnotationColor | null>(null);
+  const [menu, setMenu] = useState<{ e: Excerpt; at: MenuAt } | null>(null);
+  const names = useColorNames();
+  const pick = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(pick.current), []);
 
   useEffect(() => {
     if (!active) return;
@@ -70,7 +79,7 @@ export function ExcerptsView({ active, search, onItems }: { active: boolean; sea
   if (items.length === 0) return <p className={styles.empty}>{tr("还没有划线。在阅读页选中一段文字，就能划线、写批注；所有书的摘录都会汇总到这里。")}</p>;
 
   const row = (e: Excerpt, withBook = false) => (
-    <ExcerptRow key={e.id} e={e} withBook={withBook} editing={editing === e.id} onEdit={() => setEditing(e.id)} onSave={(t) => void saveNote(e, t)} onCancel={() => setEditing(null)} />
+    <ExcerptRow key={e.id} e={e} withBook={withBook} editing={editing === e.id} onMenu={(at) => setMenu({ e, at })} onEdit={() => setEditing(e.id)} onSave={(t) => void saveNote(e, t)} onCancel={() => setEditing(null)} />
   );
 
   return (
@@ -90,9 +99,31 @@ export function ExcerptsView({ active, search, onItems }: { active: boolean; sea
           {ANNOTATION_COLORS.map((c) => {
             const n = items.filter((x) => x.color === c).length;
             if (n === 0) return null;
-            return (
-              <button key={c} type="button" data-color={c} aria-pressed={color === c} aria-label={tr(COLOR_LABELS[c])} onClick={() => setColor(color === c ? null : c)}>
-                <i /> <small>{n}</small>
+            return naming === c ? (
+              <span key={c} data-color={c} className={styles.naming}>
+                <i />
+                <ColorNameInput color={c} names={names} onDone={() => setNaming(null)} />
+              </span>
+            ) : (
+              <button
+                key={c}
+                type="button"
+                data-color={c}
+                aria-pressed={color === c}
+                aria-label={colorName(c, names)}
+                title={tr("双击给这个颜色起名字")}
+                // 筛选会让「今日回顾」收起、整行往上跳，双击的第二下就落空了，所以确认不是双击再筛
+                onClick={() => {
+                  clearTimeout(pick.current);
+                  pick.current = setTimeout(() => setColor(color === c ? null : c), CLICK_MS);
+                }}
+                onDoubleClick={() => {
+                  clearTimeout(pick.current);
+                  setNaming(c);
+                }}
+                onKeyDown={(k) => k.key === "F2" && setNaming(c)}
+              >
+                <i /> {names?.[c]} <small>{n}</small>
               </button>
             );
           })}
@@ -119,7 +150,52 @@ export function ExcerptsView({ active, search, onItems }: { active: boolean; sea
           ))}
         </section>
       ))}
+      {menu && (
+        <ContextMenu
+          at={menu.at}
+          label={tr("摘录")}
+          onClose={() => setMenu(null)}
+          items={[
+            {
+              key: "image",
+              label: tr("做成图片"),
+              run: () => useQuoteCard.getState().show({ quote: menu.e.quote, note: menu.e.note, title: menu.e.title, chapter: chapterTitle(menu.e) }),
+            },
+            { key: "note", label: tr("改批注"), run: () => setEditing(menu.e.id) },
+          ]}
+        />
+      )}
     </div>
+  );
+}
+
+/** 给颜色起名：回车或点别处存下，Esc 放弃，清空就恢复成颜色本名 */
+function ColorNameInput({ color, names, onDone }: { color: AnnotationColor; names: ColorNames | undefined; onDone: () => void }) {
+  const [text, setText] = useState(names?.[color] ?? "");
+  const done = useRef(false);
+  const finish = (save: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save) useSettings.getState().updateAppearance({ markNames: renameColor(names, color, text) });
+    onDone();
+  };
+  return (
+    <input
+      autoFocus
+      size={10}
+      maxLength={16}
+      value={text}
+      placeholder={colorName(color, undefined)}
+      aria-label={tr("这个颜色的名字")}
+      onFocus={(k) => k.target.select()}
+      onChange={(k) => setText(k.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(k) => {
+        k.stopPropagation();
+        if (k.key === "Enter" && !k.nativeEvent.isComposing) finish(true);
+        else if (k.key === "Escape") finish(false);
+      }}
+    />
   );
 }
 
@@ -127,6 +203,7 @@ function ExcerptRow({
   e,
   withBook,
   editing,
+  onMenu,
   onEdit,
   onSave,
   onCancel,
@@ -134,6 +211,7 @@ function ExcerptRow({
   e: Excerpt;
   withBook: boolean;
   editing: boolean;
+  onMenu: (at: MenuAt) => void;
   onEdit: () => void;
   onSave: (text: string) => void;
   onCancel: () => void;
@@ -156,6 +234,11 @@ function ExcerptRow({
         onDoubleClick={() => {
           clearTimeout(timer.current);
           onEdit();
+        }}
+        onContextMenu={(k) => {
+          if (editing) return;
+          k.preventDefault();
+          onMenu(menuPoint(k));
         }}
         onKeyDown={(k) => {
           if (editing) return;

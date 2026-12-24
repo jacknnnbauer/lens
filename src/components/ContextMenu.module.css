@@ -1,8 +1,11 @@
-/* 和复制菜单同一套样式，只是跟着鼠标位置出现 */
+/* 跟着鼠标出现的菜单，和复制菜单同一套样式 */
 .menu {
   position: fixed;
   z-index: 60;
-  min-width: 180px;
+  min-width: 160px;
+  max-width: 320px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -28,4 +31,21 @@
 .item:focus-visible {
   background: var(--hl);
   box-shadow: none;
+}
+
+.item[data-danger] {
+  color: var(--warn);
+}
+
+.item[data-rule] {
+  position: relative;
+  margin-top: 9px;
+}
+
+.item[data-rule]::before {
+  content: "";
+  position: absolute;
+  inset: -6px 4px auto;
+  height: 1px;
+  background: var(--line);
 }

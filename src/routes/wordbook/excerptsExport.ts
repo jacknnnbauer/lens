@@ -5,6 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { buildNotesBody } from "../../export-templates/notes";
 import { exportTheme, isoDate } from "../../export-templates/template";
 import { runExport } from "../../export/run";
+import { currentColorNames } from "../../annotations/colorNames";
 import { getLang, tr } from "../../i18n";
 import { saveExcerptsMarkdown, type Excerpt } from "../../ipc/annotations";
 import { useSettings } from "../../stores/settings";
@@ -25,7 +26,7 @@ export async function exportExcerptsMarkdown(items: Excerpt[]): Promise<void> {
   const path = await pickPath("md", "Markdown");
   if (!path) return;
   try {
-    await saveExcerptsMarkdown(path, excerptsMarkdown(items, new Date()));
+    await saveExcerptsMarkdown(path, excerptsMarkdown(items, new Date(), currentColorNames()));
     done(path);
   } catch (e) {
     toast(tr("导出失败：{e}", { e: String(e instanceof Error ? e.message : e) }));
@@ -42,7 +43,7 @@ export async function exportExcerptsPdf(items: Excerpt[]): Promise<void> {
     await runExport({
       jobId: crypto.randomUUID(),
       format: "pdf",
-      body: buildNotesBody(excerptsNotesInput(items, new Date())),
+      body: buildNotesBody(excerptsNotesInput(items, new Date(), currentColorNames())),
       title: tr("摘录"),
       theme: exportTheme("paperWhite", useAppliedTheme.getState().theme ?? "paper"),
       accent: s?.appearance.accent ?? "blue",

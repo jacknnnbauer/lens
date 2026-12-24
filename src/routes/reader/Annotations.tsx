@@ -1,17 +1,17 @@
 // 阅读批注的界面：选区上方的颜色条、点标注弹出的小卡片（换色、笔记、删除）、左栏的批注列表。
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tr } from "../../i18n";
 import { ANNOTATION_COLORS, type Annotation, type AnnotationColor } from "../../ipc/annotations";
 import { isoMinute } from "../../export-templates/template";
+import { colorName, useColorNames } from "../../annotations/colorNames";
 import { useAnnotations } from "../../stores/annotations";
 import { toastUndo, type BarState, type CardState } from "./useReaderAnnotations";
 import { breakdownFit, contextAround } from "../../sentence/select";
 import styles from "./Annotations.module.css";
 
-const COLOR_NAME: Record<AnnotationColor, string> = { yellow: "黄色", green: "绿色", blue: "蓝色", pink: "粉色" };
-
 function Dots({ value, onPick }: { value?: AnnotationColor; onPick: (c: AnnotationColor) => void }) {
+  const names = useColorNames();
   return (
     <>
       {ANNOTATION_COLORS.map((c) => (
@@ -21,8 +21,8 @@ function Dots({ value, onPick }: { value?: AnnotationColor; onPick: (c: Annotati
           className={styles.dot}
           data-color={c}
           aria-pressed={value === c}
-          aria-label={tr(COLOR_NAME[c])}
-          title={tr(COLOR_NAME[c])}
+          aria-label={colorName(c, names)}
+          title={colorName(c, names)}
           // 按下时不让选区丢掉
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => onPick(c)}
@@ -75,7 +75,7 @@ export function AnnotationBar({
 }
 
 /** 点了一条标注 */
-export function AnnotationCard({ card, onClose, onBreakdown }: { card: CardState; onClose: () => void; onBreakdown: (sentence: string, before: string | null, after: string | null) => void }) {
+export function AnnotationCard({ card, onClose, onBreakdown, onImage }: { card: CardState; onClose: () => void; onImage: (a: Annotation) => void; onBreakdown: (sentence: string, before: string | null, after: string | null) => void }) {
   const item = useAnnotations((s) => s.items.find((a) => a.id === card.id));
   const [editing, setEditing] = useState(card.editing || !!item?.note);
   const [draft, setDraft] = useState(item?.note ?? "");
@@ -120,9 +120,16 @@ export function AnnotationCard({ card, onClose, onBreakdown }: { card: CardState
     };
   });
 
+  // 标注靠窗口边上时，卡片往里挪，别伸到窗口外面
+  const [left, setLeft] = useState(card.x);
+  useLayoutEffect(() => {
+    const half = (box.current?.offsetWidth ?? 0) / 2 + 8;
+    setLeft(Math.max(half, Math.min(card.x, window.innerWidth - half)));
+  }, [card.x, editing]);
+
   if (!item) return null;
   return (
-    <div ref={box} className={styles.card} style={{ left: card.x, top: card.y }} role="dialog" aria-label={tr("批注")} data-annotation-ui="">
+    <div ref={box} className={styles.card} style={{ left, top: card.y }} role="dialog" aria-label={tr("批注")} data-annotation-ui="">
       <div className={styles.row}>
         <Dots value={item.color} onPick={(c) => void useAnnotations.getState().recolor(item.id, c).then(() => toastUndo(tr("已改颜色")))} />
         <span className={styles.grow} />
@@ -147,6 +154,17 @@ export function AnnotationCard({ card, onClose, onBreakdown }: { card: CardState
             {tr("拆解这句")}
           </button>
         )}
+        <button
+          type="button"
+          className={styles.text}
+          onClick={() => {
+            save();
+            onClose();
+            onImage({ ...item, note: draft.trim() || null });
+          }}
+        >
+          {tr("做成图片")}
+        </button>
         <button
           type="button"
           className={styles.danger}

@@ -42,6 +42,7 @@ import { useMedia } from "./useMedia";
 import { useRoute } from "../../stores/route";
 import { useSettings } from "../../stores/settings";
 import { hasContent, useWeekly, WeeklyDialog } from "../../weekly/WeeklyDialog";
+import { QuoteCardDialog } from "../../quoteCard/QuoteCardDialog";
 import { shiftWeek, weekOf } from "../../weekly/week";
 import { weeklyReport } from "../../ipc/weekly";
 import { useApplyTheme } from "../../theme/useApplyTheme";
@@ -549,6 +550,7 @@ export function MainWindow() {
       </Hint>
       <PdfImportProgress />
       <WeeklyDialog />
+      <QuoteCardDialog />
       <Toast />
       <UpdateBanner />
       <BatchDialog />

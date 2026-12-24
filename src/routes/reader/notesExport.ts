@@ -5,6 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { buildNotesBody, type NotesInput } from "../../export-templates/notes";
 import { exportTheme, isoDate, safeFileName } from "../../export-templates/template";
 import { runExport } from "../../export/run";
+import { currentColorNames, type ColorNames } from "../../annotations/colorNames";
 import { getLang, tr } from "../../i18n";
 import type { Annotation } from "../../ipc/annotations";
 import { useSettings } from "../../stores/settings";
@@ -21,7 +22,7 @@ export interface NotesSource {
 }
 
 /** 按章节分组（章节顺序、组内按时间） */
-export function notesInput(src: NotesSource, exportedAt: Date): NotesInput {
+export function notesInput(src: NotesSource, exportedAt: Date, names?: ColorNames): NotesInput {
   const groups = new Map<number, Annotation[]>();
   for (const a of [...src.items].sort((x, y) => x.chapter - y.chapter || x.createdAt - y.createdAt)) groups.set(a.chapter, [...(groups.get(a.chapter) ?? []), a]);
   return {
@@ -30,7 +31,7 @@ export function notesInput(src: NotesSource, exportedAt: Date): NotesInput {
     exportedAt,
     chapters: [...groups.entries()].map(([ch, list]) => ({
       title: src.chapterTitles ? (src.chapterTitles[ch] ?? tr("第 {n} 节", { n: ch + 1 })) : "",
-      items: list.map((a) => ({ quote: a.quote, note: a.note, color: a.color, createdAt: a.createdAt, missing: src.missing.has(a.id) })),
+      items: list.map((a) => ({ quote: a.quote, note: a.note, color: a.color, label: names?.[a.color], createdAt: a.createdAt, missing: src.missing.has(a.id) })),
     })),
   };
 }
@@ -47,7 +48,7 @@ export async function exportNotesPdf(src: NotesSource): Promise<void> {
     await runExport({
       jobId: crypto.randomUUID(),
       format: "pdf",
-      body: buildNotesBody(notesInput(src, new Date())),
+      body: buildNotesBody(notesInput(src, new Date(), currentColorNames())),
       title: `${src.title} · ${tr("读书笔记")}`,
       theme: exportTheme("paperWhite", useAppliedTheme.getState().theme ?? "paper"),
       accent: s?.appearance.accent ?? "blue",

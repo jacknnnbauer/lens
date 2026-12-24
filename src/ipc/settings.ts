@@ -6,6 +6,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 export const mainReady = () => invoke<void>("main_ready").catch(() => undefined);
 import type { ExportStyle, Paper } from "../export-templates/template";
 import type { CustomTheme } from "../theme/themes";
+import type { AnnotationColor } from "./annotations";
 
 export interface Appearance {
   theme: string;
@@ -26,6 +27,8 @@ export interface Appearance {
   readerPara: "space" | "indent";
   /** 读书时的底色；空 = 跟随软件 */
   readerTheme: "" | "sepia" | "dark";
+  /** 标注颜色的名字（没起的不在里面） */
+  markNames: Partial<Record<AnnotationColor, string>>;
   /** 主窗口缩放（百分比，80–150） */
   uiZoom: number;
   /** 界面语言 */

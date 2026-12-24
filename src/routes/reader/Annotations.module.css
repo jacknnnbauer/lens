@@ -66,6 +66,8 @@
 
 .text,
 .danger {
+  flex: none;
+  white-space: nowrap;
   padding: 2px 6px;
   border: 0;
   border-radius: 6px;
@@ -94,7 +96,9 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 300px;
+  width: max-content;
+  min-width: 300px;
+  max-width: calc(100vw - 16px);
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;

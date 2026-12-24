@@ -2,6 +2,7 @@
 
 import type { NotesInput } from "../../export-templates/notes";
 import { isoDate, isoMinute } from "../../export-templates/template";
+import { colorName, type ColorNames } from "../../annotations/colorNames";
 import { tr } from "../../i18n";
 import type { AnnotationColor, Excerpt } from "../../ipc/annotations";
 
@@ -20,11 +21,13 @@ export interface ExcerptBook {
 }
 
 /** 章节名；一个文件装了好几章时，文件名常常就是书名（Gutenberg 的「The Great Gatsby by …」），那样不如不写 */
-export function chapterTitle(e: Excerpt): string {
-  const t = (e.chapterTitle ?? "").trim();
-  const book = e.title.trim().toLowerCase();
+export function shownChapterTitle(bookTitle: string, chapter: string | null): string {
+  const t = (chapter ?? "").trim();
+  const book = bookTitle.trim().toLowerCase();
   return book && t.toLowerCase().startsWith(book) ? "" : t;
 }
+
+export const chapterTitle = (e: Excerpt) => shownChapterTitle(e.title, e.chapterTitle);
 
 /** 按书、章分组；书和章的先后保持传进来的顺序（后端已经排好：最近打开的书在前，书里按章节、时间） */
 export function groupExcerpts(items: Excerpt[]): ExcerptBook[] {
@@ -72,10 +75,8 @@ export function dailyPicks(items: Excerpt[], day: string, count = 5): Excerpt[] 
   return pool.slice(0, count);
 }
 
-const COLOR_NAMES: Record<string, string> = { yellow: "黄", green: "绿", blue: "蓝", pink: "粉" };
-
 /** Markdown：一级标题「摘录」，二级书名、三级章节；原文用引用块，批注是普通段落，最后一行是时间和颜色 */
-export function excerptsMarkdown(items: Excerpt[], exportedAt: Date): string {
+export function excerptsMarkdown(items: Excerpt[], exportedAt: Date, names?: ColorNames): string {
   const out = [`# ${tr("摘录")}`, "", `${tr("导出于 {d}", { d: isoDate(exportedAt) })} · ${tr("{n} 条", { n: items.length })}`];
   for (const b of groupExcerpts(items)) {
     out.push("", `## ${b.title}`);
@@ -85,7 +86,7 @@ export function excerptsMarkdown(items: Excerpt[], exportedAt: Date): string {
       for (const e of c.items) {
         out.push("", e.quote.trim().split(/\r?\n/).map((l) => `> ${l}`).join("\n"));
         if (e.note?.trim()) out.push("", e.note.trim());
-        out.push("", `<small>${isoMinute(e.createdAt)} · ${tr(COLOR_NAMES[e.color] ?? e.color)}</small>`);
+        out.push("", `<small>${isoMinute(e.createdAt)} · ${colorName(e.color, names)}</small>`);
       }
     }
   }
@@ -93,7 +94,7 @@ export function excerptsMarkdown(items: Excerpt[], exportedAt: Date): string {
 }
 
 /** PDF 沿用读书笔记的排版：封面题目「摘录」，每一组标题写「书名 · 章节」 */
-export function excerptsNotesInput(items: Excerpt[], exportedAt: Date): NotesInput {
+export function excerptsNotesInput(items: Excerpt[], exportedAt: Date, names?: ColorNames): NotesInput {
   return {
     title: tr("摘录"),
     author: null,
@@ -101,7 +102,7 @@ export function excerptsNotesInput(items: Excerpt[], exportedAt: Date): NotesInp
     chapters: groupExcerpts(items).flatMap((b) =>
       b.chapters.map((c) => ({
         title: c.title.trim() ? `${b.title} · ${c.title.trim()}` : b.title,
-        items: c.items.map((e) => ({ quote: e.quote, note: e.note, color: e.color, createdAt: e.createdAt })),
+        items: c.items.map((e) => ({ quote: e.quote, note: e.note, color: e.color, label: names?.[e.color], createdAt: e.createdAt })),
       })),
     ),
   };

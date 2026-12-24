@@ -236,7 +236,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  max-width: 720px;
+  max-width: calc(720px * var(--reader-measure, 1));
   width: 100%;
   margin: 32px auto 8px;
 }
@@ -304,7 +304,11 @@
 }
 
 .prose {
-  max-width: 720px;
+  /* 平常的段落怎么对齐；书里居中的块里又改回来的段落也用它（bookStyle.ts） */
+  --reader-text: var(--reader-align, start);
+  text-align: var(--reader-text);
+  hyphens: var(--reader-hyphens, manual);
+  max-width: calc(720px * var(--reader-measure, 1));
   margin: 0 auto;
   width: 100%;
   font-family: var(--reader-font, var(--font-serif));
@@ -342,6 +346,28 @@
 .prose :global(pre),
 .prose :global(table) {
   margin: 0 0 1em;
+}
+
+/* 段落：段间空行，或首行缩进、段间不空（--reader-gap 为 0）。标题后第一段、书里另有排法的段落不缩进 */
+.prose :global(p) {
+  margin-bottom: var(--reader-gap, 1em);
+}
+
+.prose > :global(p:not([style*="text-"], [style*="margin"])),
+.prose :global(:is(div, section, article) > p:not([style*="text-"], [style*="margin"])) {
+  text-indent: var(--reader-indent, inherit);
+}
+
+.prose :global(:is(h1, h2, h3, h4, h5, h6) + p:not([style*="text-"])) {
+  text-indent: 0;
+}
+
+.prose :global(p + :is(blockquote, ul, ol, pre, table, figure)) {
+  margin-top: 1em;
+}
+
+.prose :global(td) {
+  text-align: start;
 }
 
 .prose :global(blockquote) {

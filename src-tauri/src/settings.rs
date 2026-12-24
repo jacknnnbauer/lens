@@ -27,8 +27,16 @@ pub struct Appearance {
     /// 电脑版阅读方式：page（翻页）| scroll（滚动）
     pub reader_mode: String,
     pub reader_line_height: f64,
-    /// 正文字体：serif | sans
+    /// 正文字体：serif | sans | 本机字体的名字
     pub reader_font: String,
+    /// 翻页时一屏几页：auto（放得下就两页）| one | two
+    pub reader_pages: String,
+    /// 页宽：narrow | mid | wide
+    pub reader_width: String,
+    /// 段落：space（段间空行）| indent（首行缩进）
+    pub reader_para: String,
+    /// 对齐：空 = 翻页两端、滚动靠左；justify | start
+    pub reader_align: String,
     /// 读书时的底色：空 = 跟随软件，sepia | dark
     pub reader_theme: String,
     /// 主窗口缩放（百分比，80–150）
@@ -56,6 +64,10 @@ impl Default for Appearance {
             reader_mode: "page".into(),
             reader_line_height: 1.75,
             reader_font: "serif".into(),
+            reader_pages: "auto".into(),
+            reader_width: "mid".into(),
+            reader_para: "space".into(),
+            reader_align: String::new(),
             reader_theme: String::new(),
             ui_zoom: 100,
             gloss_font: "serif".into(),
@@ -796,6 +808,7 @@ mod tests {
         let a = store.get()?.appearance;
         assert_eq!(a.theme, "dark");
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height, a.reader_font.as_str(), a.reader_theme.as_str()), ("page", 1.75, "serif", ""));
+        assert_eq!((a.reader_pages.as_str(), a.reader_width.as_str(), a.reader_para.as_str(), a.reader_align.as_str()), ("auto", "mid", "space", ""));
         let a = store.patch(json!({ "appearance": { "readerMode": "scroll" } }))?.appearance;
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height), ("scroll", 1.75));
         Ok(())

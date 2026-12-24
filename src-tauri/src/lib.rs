@@ -20,6 +20,7 @@ mod dict;
 mod digest;
 mod epub;
 mod epub_write;
+mod fonts;
 mod mobi;
 mod error;
 mod export;
@@ -532,6 +533,7 @@ pub fn run() {
             commands::articles::book_open,
             commands::articles::book_chapter,
             commands::articles::book_search,
+            fonts::fonts_installed,
             commands::articles::book_progress,
             commands::articles::bookmark_list,
             commands::articles::bookmark_add,

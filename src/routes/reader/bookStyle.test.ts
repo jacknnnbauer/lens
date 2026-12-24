@@ -55,7 +55,7 @@ describe("applyBookStyle", () => {
 
   it("居中的块里又改回来的段落跟着阅读设置走；没有居中的祖先时不写", () => {
     const s = styled(".c{text-align:center}.j{text-align:justify}", '<div class="c"><p class="j a">a</p></div><p class="j b">b</p>');
-    expect(s(".a").textAlign).toBe("var(--reader-align, start)");
+    expect(s(".a").textAlign).toBe("var(--reader-text, start)");
     expect(s(".b").textAlign).toBe("");
   });
 

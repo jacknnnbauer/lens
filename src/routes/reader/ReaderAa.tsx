@@ -1,9 +1,11 @@
-// Aa 面板：怎么读（翻页 / 滚动）、字号、行距、字体、底色，以及生词标注用的词汇量。改了立即生效。
+// Aa 面板：怎么读（翻页 / 滚动、一屏几页）、底色、字体、字号、行距、页宽、段落、对齐，以及生词标注用的词汇量。改了立即生效。
 
 import { useEffect, useState } from "react";
 import { tr } from "../../i18n";
 import type { Appearance } from "../../ipc/settings";
+import { installedFonts } from "../../ipc/fonts";
 import { useSettings } from "../../stores/settings";
+import { readerFontStack } from "../../theme/useApplyTheme";
 import { chooseLevel, effectiveLevel } from "./levelPrefs";
 import styles from "./ReaderAa.module.css";
 
@@ -55,16 +57,42 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
   return (
     <div className={styles.panel} role="dialog" aria-label={tr("阅读设置")}>
       {!original && (
+        <Choice
+          label={tr("读法")}
+          value={a.readerMode}
+          options={[
+            ["page", tr("翻页")],
+            ["scroll", tr("滚动")],
+          ]}
+          onPick={(readerMode) => set({ readerMode })}
+        />
+      )}
+      {!original && a.readerMode === "page" && (
+        <Choice
+          label={tr("页数")}
+          value={a.readerPages}
+          options={[
+            ["auto", tr("自动")],
+            ["one", tr("单页")],
+            ["two", tr("双页")],
+          ]}
+          onPick={(readerPages) => set({ readerPages })}
+        />
+      )}
+      <Choice
+        label={tr("底色")}
+        value={a.readerTheme}
+        options={[
+          ["", tr("跟随软件")],
+          ["sepia", tr("护眼棕")],
+          ["dark", tr("石墨")],
+        ]}
+        onPick={(readerTheme) => set({ readerTheme })}
+      />
+      {!original && (
         <>
-          <Choice
-            label={tr("读法")}
-            value={a.readerMode}
-            options={[
-              ["page", tr("翻页")],
-              ["scroll", tr("滚动")],
-            ]}
-            onPick={(readerMode) => set({ readerMode })}
-          />
+          <hr className={styles.line} />
+          <Font value={a.readerFont} onPick={(readerFont) => set({ readerFont })} />
           <label className={styles.row}>
             <span>{tr("字号")}</span>
             <input type="range" min={14} max={26} value={a.readerFontSize} aria-valuetext={`${a.readerFontSize}px`} onChange={(e) => set({ readerFontSize: Number(e.target.value) })} />
@@ -81,26 +109,35 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
             onPick={(readerLineHeight) => set({ readerLineHeight })}
           />
           <Choice
-            label={tr("字体")}
-            value={a.readerFont}
+            label={tr("页宽")}
+            value={a.readerWidth}
             options={[
-              ["serif", tr("衬线")],
-              ["sans", tr("无衬线")],
+              ["narrow", tr("窄")],
+              ["mid", tr("中")],
+              ["wide", tr("宽")],
             ]}
-            onPick={(readerFont) => set({ readerFont })}
+            onPick={(readerWidth) => set({ readerWidth })}
+          />
+          <Choice
+            label={tr("段落")}
+            value={a.readerPara}
+            options={[
+              ["space", tr("段间空行")],
+              ["indent", tr("首行缩进")],
+            ]}
+            onPick={(readerPara) => set({ readerPara })}
+          />
+          <Choice
+            label={tr("对齐")}
+            value={a.readerAlign || (a.readerMode === "page" ? "justify" : "start")}
+            options={[
+              ["justify", tr("两端")],
+              ["start", tr("靠左")],
+            ]}
+            onPick={(readerAlign) => set({ readerAlign })}
           />
         </>
       )}
-      <Choice
-        label={tr("底色")}
-        value={a.readerTheme}
-        options={[
-          ["", tr("跟随软件")],
-          ["sepia", tr("护眼棕")],
-          ["dark", tr("石墨")],
-        ]}
-        onPick={(readerTheme) => set({ readerTheme })}
-      />
       <hr className={styles.line} />
       <Level />
       {!original && (
@@ -114,6 +151,39 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
         {tr("查词自动收藏")}
       </label>
     </div>
+  );
+}
+
+/** 字体：衬线、无衬线在最前，下面是这台电脑上装好的 */
+function Font({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+  const [fonts, setFonts] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    installedFonts().then(
+      (list) => alive && setFonts(list),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const own = value !== "serif" && value !== "sans";
+  return (
+    <label className={styles.row}>
+      <span>{tr("字体")}</span>
+      <select value={value} style={own ? { fontFamily: readerFontStack(value) } : undefined} onChange={(e) => onPick(e.target.value)}>
+        <option value="serif">{tr("衬线")}</option>
+        <option value="sans">{tr("无衬线")}</option>
+        <hr />
+        {/* 选过的字体后来被卸载了：还列着，免得下拉框对不上 */}
+        {own && !fonts.includes(value) && <option value={value}>{value}</option>}
+        {fonts.map((f) => (
+          <option key={f} value={f} style={{ fontFamily: readerFontStack(f) }}>
+            {f}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

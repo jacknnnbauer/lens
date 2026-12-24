@@ -114,7 +114,7 @@ function wanted(el: Element, d: Declared): [string, string][] {
   const align = v("text-align");
   if (align === "center" || align === "-webkit-center") out.push(["text-align", "center"]);
   else if (align === "right" || align === "end") out.push(["text-align", "right"]);
-  else if (/^(left|start|justify)$/.test(align)) out.push(["text-align", "var(--reader-align, start)"]);
+  else if (/^(left|start|justify)$/.test(align)) out.push(["text-align", "var(--reader-text, start)"]);
   const line = v("text-decoration-line") || v("text-decoration");
   if (!el.matches("a")) {
     if (/\bunderline\b/.test(line)) out.push(["text-decoration", "underline"]);
@@ -142,7 +142,7 @@ const PLAIN: Record<string, { value: string; from: string }> = {
   "font-weight": { value: "400", from: BOLD },
   "font-variant": { value: "normal", from: "" },
   "text-transform": { value: "none", from: "" },
-  "text-align": { value: "var(--reader-align, start)", from: "center" },
+  "text-align": { value: "var(--reader-text, start)", from: "center" },
 };
 
 /** 照书里的样式表给正文每个元素写上要保留的样式；元素上原来的 style、align 去掉。不改动文字和结构 */

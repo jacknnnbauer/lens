@@ -11,6 +11,13 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
 /** 当前已应用到 <html> 的主题，供词典正文等需要随主题重算的地方订阅 */
 export const useAppliedTheme = create<{ theme: ThemeId | null; dark: boolean }>(() => ({ theme: null, dark: false }));
 
+/** 正文字体：serif / sans 或本机字体的名字；字体后来被卸载了就落回衬线 */
+export function readerFontStack(font: string): string {
+  if (font === "sans") return "var(--font-ui)";
+  if (font === "serif") return "var(--font-serif)";
+  return `"${font.replace(/["\\]/g, "")}", var(--font-serif)`;
+}
+
 const NO_CUSTOM: CustomTheme[] = [];
 
 /** 把设置里的主题 / 强调色同步到 <html data-theme data-accent>，并跟随系统深浅色变化。 */
@@ -54,14 +61,29 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   const readerSize = appearance?.readerFontSize;
   const readerLine = appearance?.readerLineHeight;
   const readerFont = appearance?.readerFont;
+  const readerPages = appearance?.readerPages;
+  const readerWidth = appearance?.readerWidth;
+  const readerPara = appearance?.readerPara;
+  const readerAlign = appearance?.readerAlign;
   useEffect(() => {
     const root = document.documentElement;
     if (glossSize) root.style.setProperty("--gloss-size", `${glossSize}px`);
     if (glossFont) root.dataset.glossFont = glossFont;
     if (readerSize) root.style.setProperty("--reader-size", `${readerSize}px`);
     if (readerLine) root.style.setProperty("--reader-lh", String(readerLine));
-    if (readerFont) root.style.setProperty("--reader-font", readerFont === "sans" ? "var(--font-ui)" : "var(--font-serif)");
+    if (readerFont) root.style.setProperty("--reader-font", readerFontStack(readerFont));
   }, [glossSize, glossFont, readerSize, readerLine, readerFont]);
+  // 阅读的版面（Aa 面板）：默认值不写，正文就照样式表里原来的样子排
+  useEffect(() => {
+    const root = document.documentElement;
+    const set = (name: string, value: string | undefined) => (value ? root.style.setProperty(name, value) : root.style.removeProperty(name));
+    set("--reader-pages", readerPages === "auto" ? undefined : readerPages);
+    set("--reader-measure", readerWidth === "narrow" ? "0.8" : readerWidth === "wide" ? "1.3" : undefined);
+    set("--reader-gap", readerPara === "indent" ? "0" : undefined);
+    set("--reader-indent", readerPara === "indent" ? "1.6em" : undefined);
+    set("--reader-align", readerAlign || undefined);
+    set("--reader-hyphens", readerAlign === "justify" ? "auto" : undefined);
+  }, [readerPages, readerWidth, readerPara, readerAlign]);
 
   // 减少动画（设置 › 外观）：base.css 关掉过渡，脚本里的动画问 motionReduced
   const reduceMotion = appearance?.reduceMotion ?? false;

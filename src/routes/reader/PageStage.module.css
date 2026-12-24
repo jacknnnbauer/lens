@@ -37,7 +37,8 @@
   height: 100%;
   margin: 0;
   column-fill: auto;
-  text-align: justify;
+  --reader-text: var(--reader-align, justify);
+  text-align: var(--reader-text);
   hyphens: auto;
   orphans: 2;
   widows: 2;

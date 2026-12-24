@@ -122,6 +122,12 @@
   fill: var(--text);
 }
 
+.node .tag {
+  font-family: var(--font-ui, inherit);
+  font-size: 10px;
+  fill: var(--k-confusable);
+}
+
 .node[data-kind="derived"] rect {
   stroke: var(--k-derived);
 }

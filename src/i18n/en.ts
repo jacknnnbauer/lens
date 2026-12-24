@@ -1389,6 +1389,7 @@ export const en: Record<string, string> = {
   "派生词": "Derived",
   "同根词": "Same root",
   "易混词": "Easily confused",
+  "易混": "Mix-up",
   "近义词": "Synonyms",
   "同一个词干加后缀": "Same stem with suffixes",
   "同一个词根换前缀": "Same root with other prefixes",

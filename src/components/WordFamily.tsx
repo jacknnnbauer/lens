@@ -34,6 +34,11 @@ interface Node {
 /** 文字大概宽度（拉丁字母按 0.56em） */
 const textWidth = (w: string, size: number) => w.length * size * 0.56 + 18;
 
+/** 易混词框里词前面的小字：只靠边框颜色分不出来，会被当成旁边的派生词 */
+const tagOf = (kind: Kind) => (kind === "confusable" ? tr("易混") : "");
+/** 小字占的宽度（汉字 1em，拉丁字母 0.56em），含和词之间的空 */
+const tagWidth = (tag: string) => (tag ? Array.from(tag).reduce((s, c) => s + (c > "\u2e80" ? 10 : 5.6), 0) + 6 : 0);
+
 export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: string) => void }) {
   const [data, setData] = useState<Family | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +141,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
       a0 += sector;
     });
     // 推开重叠的标签（含中心词），并留在画布里
-    const box = (n: { word: string; x: number; y: number }) => ({ w: textWidth(n.word, 13) + 8, h: 32 });
+    const box = (n: Node) => ({ w: textWidth(n.word, 13) + tagWidth(tagOf(n.kind)) + 8, h: 32 });
     // 中心词也占地方，别让相关词压在它上面
     const cw = textWidth(centerWord, 18) + 24;
     for (let iter = 0; iter < 80; iter++) {
@@ -246,7 +251,9 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                   />
                 ))}
                 {nodes.map((n) => {
-                  const w = textWidth(n.word, 13);
+                  const tag = tagOf(n.kind);
+                  const tw = tagWidth(tag);
+                  const w = textWidth(n.word, 13) + tw;
                   return (
                     <g
                       key={`n-${n.word}-${n.kind}`}
@@ -258,14 +265,19 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                     >
                       <a
                         href={`#${n.word}`}
-                        aria-label={tr("查「{word}」", { word: n.word })}
+                        aria-label={(tag && `${tag} `) + tr("查「{word}」", { word: n.word })}
                         onClick={(e) => {
                           e.preventDefault();
                           onLookup(n.word);
                         }}
                       >
                         <rect x={-w / 2} y={-13} width={w} height={26} rx={13} />
-                        <text textAnchor="middle" dominantBaseline="central">
+                        {tag && (
+                          <text className={styles.tag} x={-w / 2 + 9} dominantBaseline="central">
+                            {tag}
+                          </text>
+                        )}
+                        <text x={tw / 2} textAnchor="middle" dominantBaseline="central">
                           {n.word}
                         </text>
                       </a>

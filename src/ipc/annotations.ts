@@ -17,6 +17,8 @@ export interface Annotation {
   note: string | null;
   createdAt: number;
   updatedAt: number;
+  /** 只在 PDF 原版页面上的标注在第几页；null = 按正文定位 */
+  page: number | null;
 }
 
 export interface NewAnnotation {
@@ -29,6 +31,7 @@ export interface NewAnnotation {
   note: string | null;
   /** 撤销删除时带回原来的时间 */
   createdAt: number | null;
+  page?: number | null;
 }
 
 export const listAnnotations = (articleId: number) => invoke<Annotation[]>("annotation_list", { articleId });

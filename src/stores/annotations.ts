@@ -100,7 +100,7 @@ export const useAnnotations = create<AnnotationsState>((set, get) => {
           return tr("已撤销标注");
         case "remove": {
           const { item } = step;
-          const row = await api.add({ articleId: item.articleId, chapter: item.chapter, quote: item.quote, prefix: item.prefix, suffix: item.suffix, color: item.color, note: item.note, createdAt: item.createdAt });
+          const row = await api.add({ articleId: item.articleId, chapter: item.chapter, quote: item.quote, prefix: item.prefix, suffix: item.suffix, color: item.color, note: item.note, createdAt: item.createdAt, page: item.page });
           // 恢复后 id 变了：栈里还指着旧 id 的步骤跟过去
           for (const s of stack) if ("id" in s && s.id === item.id) s.id = row.id;
           set((s) => ({ items: sorted([...s.items, row]) }));

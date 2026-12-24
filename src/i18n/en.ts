@@ -1678,6 +1678,8 @@ export const en: Record<string, string> = {
   "选中正文里的一段文字，点一个颜色就能标注；点「笔记」可以写下想法。": "Select some text and pick a color to highlight it. Choose “Note” to write down your thoughts.",
   "导出 PDF": "Export PDF",
   "第 {n} 节": "Section {n}",
+  "第 {n} 页": "Page {n}",
+  "原版第 {n} 页": "original page {n}",
   "导出读书笔记": "Export reading notes",
   "正在导出读书笔记…": "Exporting reading notes…",
   "读书笔记已导出": "Reading notes exported",

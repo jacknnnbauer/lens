@@ -10,6 +10,7 @@ const ex = (articleId: number, chapter: number, quote: string, o: Partial<Excerp
   quote,
   prefix: "",
   suffix: "",
+  page: null,
   color: "yellow",
   note: null,
   createdAt: Date.UTC(2026, 11, 1, 2, 30) + n,

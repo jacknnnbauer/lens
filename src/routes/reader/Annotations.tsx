@@ -217,6 +217,7 @@ export function AnnotationList({
               {a.note && <span className={styles.itemNote}>{a.note}</span>}
               <span className={styles.meta}>
                 {isoMinute(a.createdAt)}
+                {a.page !== null && ` · ${tr("原版第 {n} 页", { n: a.page })}`}
                 {missing.has(a.id) && <em className={styles.lost}> · {tr("原文已改动")}</em>}
               </span>
             </button>

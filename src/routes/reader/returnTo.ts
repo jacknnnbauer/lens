@@ -5,6 +5,8 @@ export interface Place {
   pos: number;
   /** 那一节叫什么；普通文章是空的 */
   title: string;
+  /** 在 PDF 原版页面上：第几页 */
+  page?: number;
 }
 
 /** 那一处就在眼前这一屏（span：这一屏从哪到哪） */

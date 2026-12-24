@@ -10,7 +10,7 @@ setAnnotationApi({
   list: async (articleId) => rows.filter((r) => r.articleId === articleId),
   add: async (n: NewAnnotation) => {
     const now = ++clock;
-    const row: Annotation = { ...n, id: nextId++, note: n.note?.trim() ? n.note : null, createdAt: n.createdAt ?? now, updatedAt: now };
+    const row: Annotation = { ...n, page: n.page ?? null, id: nextId++, note: n.note?.trim() ? n.note : null, createdAt: n.createdAt ?? now, updatedAt: now };
     rows.push(row);
     return row;
   },

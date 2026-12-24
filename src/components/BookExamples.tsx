@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { tr } from "../i18n";
-import { bookExamples, openBook, setArticleProgress, setBookPdfState, setBookProgress, type BookExample } from "../ipc/articles";
+import { bookExamples, setArticleProgress, setBookProgress, type BookExample } from "../ipc/articles";
 import { useReader } from "../stores/reader";
 import { useRoute } from "../stores/route";
 import { toast } from "../stores/toast";
@@ -23,14 +23,11 @@ export function splitHighlight(s: string, a: number, z: number): [string, string
 export async function openExample(e: BookExample) {
   if (e.book) {
     await setBookProgress(e.articleId, e.chapter, e.pos);
-    // PDF 书停在原版页面视图时换回重排视图，句子才找得到
-    const info = await openBook(e.articleId);
-    if (info?.pdfPages && info.pdfView === "pages") await setBookPdfState(e.articleId, "reflow", info.pdfPage);
   } else {
     await setArticleProgress(e.articleId, e.pos);
   }
   const reader = useReader.getState();
-  reader.setFlash({ articleId: e.articleId, text: e.sentence });
+  reader.setFlash({ articleId: e.articleId, text: e.sentence, chapter: e.chapter, pos: e.pos });
   reader.open(e.articleId);
   useRoute.getState().go("reader");
 }

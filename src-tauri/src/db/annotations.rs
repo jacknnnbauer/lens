@@ -20,6 +20,8 @@ pub struct Annotation {
     pub note: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    /// 只在 PDF 原版页面上的标注在第几页；None = 按正文定位
+    pub page: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -34,9 +36,11 @@ pub struct NewAnnotation {
     pub note: Option<String>,
     /// 撤销删除时带回原来的时间
     pub created_at: Option<i64>,
+    #[serde(default)]
+    pub page: Option<i64>,
 }
 
-const COLS: &str = "id, article_id, chapter, quote, prefix, suffix, color, note, created_at, updated_at";
+const COLS: &str = "id, article_id, chapter, quote, prefix, suffix, color, note, created_at, updated_at, page";
 
 fn row(r: &rusqlite::Row) -> rusqlite::Result<Annotation> {
     Ok(Annotation {
@@ -50,6 +54,7 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<Annotation> {
         note: r.get(7)?,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
+        page: r.get(10)?,
     })
 }
 
@@ -102,7 +107,7 @@ pub fn list_all(conn: &Connection) -> Result<Vec<Excerpt>> {
          ORDER BY COALESCE(a.opened_at, a.updated_at) DESC, a.id, n.chapter, n.created_at, n.id"
     ))?;
     let rows = st
-        .query_map([], |r| Ok(Excerpt { annotation: row(r)?, title: r.get(10)?, author: r.get(11)?, chapter_title: r.get(12)? }))?
+        .query_map([], |r| Ok(Excerpt { annotation: row(r)?, title: r.get(11)?, author: r.get(12)?, chapter_title: r.get(13)? }))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
@@ -112,8 +117,8 @@ pub fn add(conn: &Connection, a: &NewAnnotation) -> Result<Annotation> {
     let now = now_ms();
     let created = a.created_at.unwrap_or(now);
     conn.execute(
-        "INSERT INTO annotation (article_id, chapter, quote, prefix, suffix, color, note, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
-        params![a.article_id, a.chapter, a.quote, a.prefix, a.suffix, a.color, clean_note(a.note.as_deref()), created, now],
+        "INSERT INTO annotation (article_id, chapter, quote, prefix, suffix, color, note, created_at, updated_at, page) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        params![a.article_id, a.chapter, a.quote, a.prefix, a.suffix, a.color, clean_note(a.note.as_deref()), created, now, a.page],
     )?;
     get(conn, conn.last_insert_rowid())?.ok_or_else(|| Error::Other("annotation".into()))
 }
@@ -143,7 +148,7 @@ mod tests {
     use crate::db::Db;
 
     fn new(article_id: i64, chapter: i64, quote: &str) -> NewAnnotation {
-        NewAnnotation { article_id, chapter, quote: quote.into(), prefix: "before ".into(), suffix: " after".into(), color: "yellow".into(), note: None, created_at: None }
+        NewAnnotation { article_id, chapter, quote: quote.into(), prefix: "before ".into(), suffix: " after".into(), color: "yellow".into(), note: None, created_at: None, page: None }
     }
 
     fn article(conn: &Connection) -> Result<i64> {
@@ -186,6 +191,20 @@ mod tests {
             let got: Vec<_> = all.iter().map(|e| (e.annotation.quote.as_str(), e.title.as_str(), e.chapter_title.as_deref())).collect();
             assert_eq!(got, [("untitled", "Gatsby", None), ("party", "Gatsby", Some("Chapter III")), ("plain", "t", None)]);
             assert_eq!(all[0].author.as_deref(), Some("Fitzgerald"));
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn page_survives_delete_and_undo() -> Result<()> {
+        let db = Db::open_in_memory()?;
+        db.with_conn(|c| {
+            let id = article(c)?;
+            let a = add(c, &NewAnnotation { page: Some(12), ..new(id, 0, "in a table") })?;
+            assert_eq!(a.page, Some(12));
+            assert_eq!(add(c, &new(id, 0, "in the text"))?.page, None);
+            assert_eq!(delete(c, a.id)?.and_then(|x| x.page), Some(12), "撤销删除时要带回页码");
+            assert_eq!(list_all(c)?.len(), 1);
             Ok(())
         })
     }

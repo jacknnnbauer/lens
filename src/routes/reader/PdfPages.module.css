@@ -45,6 +45,7 @@
   position: absolute;
   inset: 0;
   overflow: auto;
+  outline: none;
   border-radius: 10px;
   background: color-mix(in srgb, var(--line) 45%, var(--bg));
 }
@@ -57,6 +58,61 @@
 
 .box :global(.textLayer) ::selection {
   background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* 划线和搜索标色：在页面图和文字层之间，像荧光笔一样混色，字照样看得清 */
+.marks {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+.marks > i {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hl) 45%, #fff);
+  transition: background 0.2s;
+}
+
+.marks > [data-color="yellow"] {
+  --hl: #f2c94c;
+}
+
+.marks > [data-color="green"] {
+  --hl: #6fcf97;
+}
+
+.marks > [data-color="blue"] {
+  --hl: #56ccf2;
+}
+
+.marks > [data-color="pink"] {
+  --hl: #f497b6;
+}
+
+/* 有笔记：最后一行末尾一道竖线 */
+.marks > [data-note] {
+  box-shadow: 3px 0 0 -0.5px color-mix(in srgb, var(--hl) 80%, #000);
+}
+
+.marks > [data-flash] {
+  background: var(--hl);
+}
+
+.marks > [data-find] {
+  --hl: var(--accent);
+
+  background: color-mix(in srgb, var(--hl) 22%, #fff);
+}
+
+.marks > [data-find="now"] {
+  background: color-mix(in srgb, var(--hl) 55%, #fff);
+}
+
+.marks > [data-find="flash"] {
+  background: color-mix(in srgb, var(--hl) 38%, #fff);
 }
 
 .error {

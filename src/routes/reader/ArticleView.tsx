@@ -11,10 +11,12 @@ import { createPortal } from "react-dom";
 import { acceptable, paragraphOf } from "../../components/inAppLookup";
 import { bookChapter, openArticle, openBook, renameArticle, saveReadingContext, setArticleProgress, setBookPdfState, setBookProgress, updateArticleBody, type Article, type BookInfo, type TocItem } from "../../ipc/articles";
 import { chapterFor } from "../../pdf/viewMap";
+import { anchorFor, chaptersOn, type PageSelection } from "../../pdf/pageAnchor";
+import type { PdfGoal } from "./pdfMarks";
 import { PdfPages, type PdfStart } from "./PdfPages";
 import { AnnotationBar, AnnotationCard } from "./Annotations";
 import { useReaderAnnotations } from "./useReaderAnnotations";
-import { htmlWithoutMarks, unpaint } from "../../annotations/paint";
+import { htmlWithoutMarks, plainText, unpaint } from "../../annotations/paint";
 import { exportNotesPdf } from "./notesExport";
 import { TranslatePop } from "./TranslatePop";
 import type { TranslateState } from "./useReaderAnnotations";
@@ -223,7 +225,15 @@ export function ArticleView({ id, onBack }: Props) {
   // PDF 书：重排（默认）还是原版页面；原版打开时停在哪；原版看到第几页（共几页）
   const [pdfView, setPdfView] = useState<"reflow" | "pages">("reflow");
   const [pdfStart, setPdfStart] = useState<PdfStart | null>(null);
+  const [pdfGoal, setPdfGoal] = useState<PdfGoal | null>(null);
+  /** 原版页面翻到某一页，或到某一处文字 */
+  const pdfGo = (to: PdfStart | PdfGoal) => {
+    if ("quote" in to) return setPdfGoal(to);
+    setPdfGoal(null);
+    setPdfStart(to);
+  };
   const pdfAt = useRef<{ page: number; total: number } | null>(null);
+  const [pdfPage, setPdfPage] = useState(0);
   const pdfSave = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [tocAt, setTocAt] = useState(-1);
   // 正在换章：新的一章排好之前不再翻
@@ -237,6 +247,11 @@ export function ArticleView({ id, onBack }: Props) {
   // 书库例句跳过来：这篇排好版后找到那一句，滚到视野上部并闪一下；没找到（还没排到那一章）就等下一次排版
   const flash = useReader((s) => s.flash);
   useEffect(() => {
+    if (flash && pdfView === "pages" && book && articleId === flash.articleId) {
+      useReader.getState().setFlash(null);
+      setPdfGoal({ kind: "flash", chapter: flash.chapter ?? 0, pos: flash.pos ?? 0, page: flash.page ?? null, quote: flash.text, prefix: flash.prefix ?? "", suffix: flash.suffix ?? "" });
+      return;
+    }
     const el = bodyRef.current;
     if (!flash || rendered === 0 || articleId !== flash.articleId || !el) return;
     // 等恢复阅读位置的那一帧滚完
@@ -252,7 +267,7 @@ export function ArticleView({ id, onBack }: Props) {
       }
     }, 120);
     return () => clearTimeout(t);
-  }, [rendered, flash, articleId]);
+  }, [rendered, flash, articleId, pdfView, book]);
 
   // 读文章、排版、包词，然后恢复上次读到的位置
   useEffect(() => {
@@ -262,6 +277,9 @@ export function ArticleView({ id, onBack }: Props) {
     setScan(null);
     setBook(null);
     setAt(null);
+    setPdfGoal(null);
+    setPdfView("reflow");
+    pdfAt.current = null;
     // 每次打开都重新判断要不要前情提要（同一本书再打开一次也算）
     recapChecked.current = null;
     openArticle(id).then(
@@ -410,7 +428,13 @@ export function ArticleView({ id, onBack }: Props) {
   }, [articleId]);
   const leave = (why?: "jump" | "find") => {
     const v = view.current;
-    if (!v || turning.current || pdfView === "pages") return;
+    if (pdfView === "pages") {
+      const here = pdfAt.current;
+      if (!here || !book?.pdfPages) return;
+      returnTo.current.leave({ ...chapterFor(book.pdfPages, here.page, here.total), title: book.toc[tocAt]?.title ?? "", page: here.page }, why);
+      return setBackTo(returnTo.current.top);
+    }
+    if (!v || turning.current) return;
     returnTo.current.leave({ chapter: at?.idx ?? 0, pos: v.pos(), title: tocItem?.title ?? chapterInfo?.title ?? "" }, why);
     setBackTo(returnTo.current.top);
   };
@@ -423,7 +447,8 @@ export function ArticleView({ id, onBack }: Props) {
     setBackTo(returnTo.current.top);
     if (!to) return;
     closeFloats();
-    jumpTo(to.chapter, to.pos);
+    if (pdfView === "pages" && to.page) pdfGo({ page: to.page });
+    else jumpTo(to.chapter, to.pos);
   };
 
   // 换章：先把新的位置存下来，上一章没来得及存的就不要了
@@ -438,7 +463,7 @@ export function ArticleView({ id, onBack }: Props) {
 
   // 跳到书签：同一章直接滚过去，别的章先换章再滚到位置
   const jumpTo = (chapter: number, pos: number) => {
-    if (pdfView === "pages") return setPdfStart({ chapter, pos });
+    if (pdfView === "pages") return pdfGo({ chapter, pos });
     if (book && articleId !== undefined) {
       const idx = Math.min(Math.max(0, chapter), book.chapters.length - 1);
       if (idx !== at?.idx) {
@@ -452,6 +477,7 @@ export function ArticleView({ id, onBack }: Props) {
   // PDF 书切换视图：位置按页码换算过去，并记住这次用的是哪种
   const switchPdfView = (to: "reflow" | "pages") => {
     if (!book?.pdfPages || articleId === undefined || to === pdfView) return;
+    setPdfGoal(null);
     if (to === "pages") {
       const pos = view.current?.pos() ?? 0;
       setPdfStart({ chapter: at?.idx ?? 0, pos });
@@ -468,7 +494,20 @@ export function ArticleView({ id, onBack }: Props) {
   };
 
   // 阅读批注：正文排好后画上本章标注；选中文字给颜色条，点标注给卡片
-  const ann = useReaderAnnotations({ body: bodyRef, view, articleId, chapter: book ? (at?.idx ?? 0) : 0, rendered, enabled: !!article && draft === null && pdfView === "reflow" });
+  const ann = useReaderAnnotations({
+    body: bodyRef,
+    view,
+    articleId,
+    chapter: book ? (at?.idx ?? 0) : 0,
+    rendered,
+    enabled: !!article && draft === null,
+    original: pdfView === "pages",
+    pageAnchor: (sel: PageSelection) =>
+      anchorFor(sel, chaptersOn(book?.pdfPages ?? [], sel.page, pdfAt.current?.total ?? sel.page), async (idx) => {
+        const root = await chapterRoot(idx);
+        return root ? plainText(root) : "";
+      }),
+  });
   // 长难句拆解：换文章清空；开始拆就打开右栏、切到「拆解」页
   // 选中文字点「翻译」：卡片浮在选区下方；换文章、换章时收起
   const [translating, setTranslating] = useState<TranslateState | null>(null);
@@ -480,11 +519,19 @@ export function ArticleView({ id, onBack }: Props) {
     if (!useReader.getState().sideHost) setSide("context", true);
   };
 
-  const onPdfPage = (page: number, total: number) => {
+  const onPdfPage = (page: number, total: number, read: boolean) => {
     pdfAt.current = { page, total };
+    setPdfPage(page);
+    if (read) readOn();
     if (book?.pdfPages) setTocAt(currentTocIndex(book.toc, chapterFor(book.pdfPages, page, total).chapter, () => null, 0, 0));
     clearTimeout(pdfSave.current);
-    if (articleId !== undefined) pdfSave.current = setTimeout(() => void setBookPdfState(articleId, "pages", page).catch(() => undefined), 600);
+    if (articleId === undefined || !book?.pdfPages) return;
+    const { chapter, pos } = chapterFor(book.pdfPages, page, total);
+    pdfSave.current = setTimeout(() => {
+      void setBookPdfState(articleId, "pages", page).catch(() => undefined);
+      // 书架上的进度也跟着走；翻到最后一页就是读完
+      if (read) void setBookProgress(articleId, chapter, page === total ? 1 : pos).catch(() => undefined);
+    }, 600);
   };
 
   /** 左栏浮在正文上时，跳过去就收起 */
@@ -493,7 +540,7 @@ export function ArticleView({ id, onBack }: Props) {
   };
   const goChapter = (idx: number, anchor?: string | null) => {
     if (!book || articleId === undefined || idx < 0 || idx >= book.chapters.length) return;
-    if (pdfView === "pages") return setPdfStart({ chapter: idx, pos: 0 });
+    if (pdfView === "pages") return pdfGo({ chapter: idx, pos: 0 });
     if (idx === at?.idx) {
       if (!goAnchor(view.current, bodyRef.current, anchor)) view.current?.goEdge("start");
       return;
@@ -658,11 +705,16 @@ export function ArticleView({ id, onBack }: Props) {
     view,
     rendered,
     shown,
+    original: pdfView === "pages",
+    here: () => {
+      const p = pdfAt.current;
+      return pdfView === "pages" && p && book?.pdfPages ? chapterFor(book.pdfPages, p.page, p.total) : { chapter: shown.current, pos: view.current?.pos() ?? 0 };
+    },
     goChapter: (hit) => {
       closeFloats();
       leave("find");
       if (pdfView === "pages") {
-        setPdfStart({ chapter: hit.chapter, pos: hit.pos });
+        pdfGo({ kind: "find", chapter: hit.chapter, pos: hit.pos, page: null, quote: hit.text, prefix: hit.before, suffix: hit.after });
         return true;
       }
       if (!book || hit.chapter === at?.idx) return false;
@@ -702,13 +754,13 @@ export function ArticleView({ id, onBack }: Props) {
     return () => window.removeEventListener("keydown", on);
   }, []);
   // 搜到的词就在眼前这一页：没离开过，不用给回去的入口
-  const canGoBack = !!backTo && !(pages && inSight(backTo, at?.idx ?? 0, pages.span));
+  const canGoBack = !!backTo && !(pdfView === "pages" ? backTo.page === pdfPage : pages && inSight(backTo, at?.idx ?? 0, pages.span));
   // Alt+← 先回到跳走前的地方，没有可回的才轮到主窗口的后退：赶在它前面处理
   const onBackKey = useRef<(e: KeyboardEvent) => void>(() => undefined);
   onBackKey.current = (e) => {
     if (!canGoBack || !e.altKey || e.key !== "ArrowLeft" || e.ctrlKey || e.shiftKey || e.metaKey) return;
     const el = e.target instanceof Element ? e.target : null;
-    if (useRoute.getState().page !== "reader" || draft !== null || document.querySelector("dialog[open]") || el?.closest("input:not([type='range']), textarea, [data-word-card]")) return;
+    if (useRoute.getState().page !== "reader" || draft !== null || document.querySelector("dialog[open]") || el?.closest("textarea, [data-word-card]")) return;
     e.preventDefault();
     e.stopPropagation();
     goBack();
@@ -1056,7 +1108,7 @@ export function ArticleView({ id, onBack }: Props) {
     return copy.innerHTML;
   };
 
-  const back = backTo && canGoBack && draft === null ? { label: [backTo.title, `${Math.round(backTo.pos * 100)}%`].filter(Boolean).join(" · "), go: goBack } : null;
+  const back = backTo && canGoBack && draft === null ? { label: [backTo.title, pdfView === "pages" && backTo.page ? tr("第 {n} 页", { n: backTo.page }) : `${Math.round(backTo.pos * 100)}%`].filter(Boolean).join(" · "), go: goBack } : null;
 
   const toggle = (key: string, v: boolean, set: (v: boolean) => void) => {
     set(v);
@@ -1161,7 +1213,18 @@ export function ArticleView({ id, onBack }: Props) {
             </>
           )}
           {book?.pdfPages && pdfView === "pages" && pdfStart && article && (
-            <PdfPages articleId={article.id} pdfPages={book.pdfPages} start={pdfStart} onPage={onPdfPage} onPick={(w, r) => void pick(w, r)} />
+            <PdfPages
+              articleId={article.id}
+              pdfPages={book.pdfPages}
+              start={pdfStart}
+              goal={pdfGoal}
+              onPage={onPdfPage}
+              items={ann.items}
+              find={search.open && search.result?.hits.length ? search.result : null}
+              onSelect={ann.selectOnPage}
+              onMark={(id, x, y) => ann.setCard(id === null ? null : { id, x, y, editing: false })}
+              onPick={(w, r) => void pick(w, r)}
+            />
           )}
           <PageStage
             stage={stageRef}
@@ -1205,7 +1268,7 @@ export function ArticleView({ id, onBack }: Props) {
               </button>
             </nav>
           )}
-          {back && !paged && pdfView === "reflow" && <BackTo {...back} className={styles.backTo} />}
+          {back && !paged && <BackTo {...back} className={styles.backTo} />}
           {article && !paged && draft === null && <p className={styles.faint}>{tr("点一个词查词，拖选可以查短语。")}</p>}
         </div>
 
@@ -1304,10 +1367,10 @@ export function ArticleView({ id, onBack }: Props) {
               onReveal={(a) => {
                 foldNav();
                 leave();
-                // 批注画在重排的正文上：先切过去，换章由 reveal 决定
-                if (pdfView === "pages" && articleId !== undefined) {
-                  setPdfView("reflow");
-                  void setBookPdfState(articleId, "reflow", pdfAt.current?.page ?? 0).catch(() => undefined);
+                // 只在原版页面上的：正文里没有，换到原版页面去看
+                if (book?.pdfPages && (pdfView === "pages" || a.page !== null)) {
+                  switchPdfView("pages");
+                  return pdfGo({ kind: "flash", id: a.id, chapter: a.chapter, pos: 0, page: a.page, quote: a.quote, prefix: a.prefix, suffix: a.suffix });
                 }
                 ann.reveal(a, (idx) => toChapter({ idx, pos: 0 }));
               }}

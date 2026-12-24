@@ -2,6 +2,17 @@
 
 import { create } from "zustand";
 
+/** 在哪一章的什么位置（PDF 原版页面用来估页码；page：就在这一页），前后文用来分清重复的句子 */
+export interface Flash {
+  articleId: number;
+  text: string;
+  chapter?: number;
+  pos?: number;
+  page?: number | null;
+  prefix?: string;
+  suffix?: string;
+}
+
 interface ReaderState {
   openId: number | null;
   /** 每次 open 加一：同一篇再打开一次（比如文件更新了）也重新读 */
@@ -17,8 +28,8 @@ interface ReaderState {
   peekNav: boolean;
   peekContext: boolean;
   /** 打开后要找到并闪一下的句子（书库例句跳回书里）；这篇排好版后用掉 */
-  flash: { articleId: number; text: string } | null;
-  setFlash: (flash: { articleId: number; text: string } | null) => void;
+  flash: Flash | null;
+  setFlash: (flash: Flash | null) => void;
 }
 
 export const useReader = create<ReaderState>((set) => ({

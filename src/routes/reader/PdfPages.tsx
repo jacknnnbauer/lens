@@ -1,5 +1,5 @@
 // PDF 书的「原版页面」（只电脑版）：pdf.js 一页页照原样显示，竖向连续滚动；
-// 带文字层，单击单词、拖选短语都交给阅读页的查词（onPick），和重排视图里一样。
+// 带文字层，单击单词、拖选短语都交给阅读页的查词（onPick），和重排视图里一样；划线、搜索标色见 pdfMarks。
 
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
@@ -8,6 +8,11 @@ import { tr } from "../../i18n";
 import { acceptable } from "../../components/inAppLookup";
 import { loadPdf, pdfjs } from "../../pdf/pdfjs";
 import { pageFor } from "../../pdf/viewMap";
+import type { PageSelection } from "../../pdf/pageAnchor";
+import type { Box } from "../../pdf/textMap";
+import type { Annotation } from "../../ipc/annotations";
+import type { Matcher } from "./findHits";
+import { PdfMarks, type PdfGoal } from "./pdfMarks";
 import styles from "./PdfPages.module.css";
 
 /** 打开时停在哪：直接给页码，或者给重排视图里的章节和位置 */
@@ -17,8 +22,16 @@ interface Props {
   articleId: number;
   pdfPages: number[];
   start: PdfStart;
-  /** 翻到第几页（共几页） */
-  onPage: (page: number, total: number) => void;
+  /** 要去的一处文字（标注、搜索结果、例句）；比 start 优先 */
+  goal: PdfGoal | null;
+  /** 翻到第几页（共几页）；read = 自己翻过去的，不是跳过去的 */
+  onPage: (page: number, total: number, read: boolean) => void;
+  items: Annotation[];
+  find: Matcher | null;
+  /** 松开鼠标时选中了什么 */
+  onSelect: (sel: PageSelection | null, box: Box | null) => void;
+  /** 点到一条标注（id 为 null：点在别处） */
+  onMark: (id: number | null, x: number, y: number) => void;
   onPick: (word: string, range: Range) => void;
 }
 
@@ -46,7 +59,7 @@ function wordAt(x: number, y: number): { word: string; range: Range } | null {
   return { word, range };
 }
 
-export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) {
+export function PdfPages({ articleId, pdfPages, start, goal, onPage, items, find, onSelect, onMark, onPick }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const viewer = useRef<Viewer | null>(null);
@@ -57,6 +70,11 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
   const startRef = useRef(start);
   const onPageRef = useRef(onPage);
   onPageRef.current = onPage;
+  const marks = useRef<PdfMarks | null>(null);
+  const now = useRef({ goal, items, find });
+  now.current = { goal, items, find };
+  // 最近一次翻动是不是自己动手的（滚轮、键盘、拖滚动条）
+  const byHand = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -79,16 +97,26 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
       pv.setDocument(doc);
       linkService.setDocument(doc);
       viewer.current = pv as unknown as Viewer;
+      const m = new PdfMarks(box.current, doc, pdfPages, (n) => {
+        byHand.current = false;
+        pv.currentPageNumber = n;
+      });
+      marks.current = m;
+      m.setItems(now.current.items);
+      m.setFind(now.current.find);
+      eventBus.on("textlayerrendered", (e: { pageNumber: number }) => m.rendered(e.pageNumber));
       eventBus.on("pagesinit", () => {
         pv.currentScaleValue = "page-width";
         const s = startRef.current;
         const target = "page" in s ? s.page : pageFor(pdfPages, s.chapter, s.pos, doc.numPages);
         pv.currentPageNumber = Math.min(Math.max(1, target), doc.numPages);
         setPage({ n: pv.currentPageNumber, total: doc.numPages });
+        onPageRef.current(pv.currentPageNumber, doc.numPages, false);
+        if (now.current.goal) void m.show(now.current.goal);
       });
       eventBus.on("pagechanging", (e: { pageNumber: number }) => {
         setPage({ n: e.pageNumber, total: doc.numPages });
-        onPageRef.current(e.pageNumber, doc.numPages);
+        onPageRef.current(e.pageNumber, doc.numPages, byHand.current);
       });
       destroy = () => {
         pv.setDocument(null as never);
@@ -99,6 +127,7 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
       alive = false;
       destroy?.();
       viewer.current = null;
+      marks.current = null;
     };
   }, [articleId, pdfPages]);
 
@@ -109,8 +138,16 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
     const pv = viewer.current;
     if (!pv?.pagesCount) return;
     const target = "page" in start ? start.page : pageFor(pdfPages, start.chapter, start.pos, pv.pagesCount);
+    byHand.current = false;
     pv.currentPageNumber = Math.min(Math.max(1, target), pv.pagesCount);
   }, [start, pdfPages]);
+  useEffect(() => {
+    if (!goal || !viewer.current?.pagesCount) return;
+    byHand.current = false;
+    void marks.current?.show(goal);
+  }, [goal]);
+  useEffect(() => marks.current?.setItems(items), [items]);
+  useEffect(() => marks.current?.setFind(find), [find]);
 
   // 窗口变宽变窄：适应宽度时跟着缩放
   useEffect(() => {
@@ -145,6 +182,10 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
     if (!(e.target as HTMLElement).closest(".textLayer")) return;
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
+    // 点在标注上：只打开批注卡片，不查词
+    const mark = marks.current?.hit(e.clientX, e.clientY);
+    onMark(mark?.id ?? null, mark?.x ?? 0, mark?.y ?? 0);
+    if (mark) return;
     const hit = wordAt(e.clientX, e.clientY);
     if (hit) onPick(hit.word, hit.range);
   };
@@ -153,9 +194,12 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
     if (e.button !== 0 || e.detail > 1) return;
     setTimeout(() => {
       const sel = window.getSelection();
-      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return onSelect(null, null);
       const text = sel.toString().trim();
-      if (acceptable(text, true)) onPick(text.replace(/\s+/g, " "), sel.getRangeAt(0));
+      const range = sel.getRangeAt(0);
+      const at = text ? marks.current?.selection(range) : null;
+      onSelect(at?.sel ?? null, at?.box ?? null);
+      if (acceptable(text, true)) onPick(text.replace(/\s+/g, " "), range);
     }, 0);
   };
 
@@ -175,7 +219,20 @@ export function PdfPages({ articleId, pdfPages, start, onPage, onPick }: Props) 
       </div>
       {error && <p className={styles.error}>{error}</p>}
       <div className={styles.stage}>
-        <div ref={box} className={styles.box} onWheel={onWheel} onClick={onClick} onMouseUp={onMouseUp} data-pdf-pages="">
+        {/* 语言留空，和 pdf.js 量字宽时一样：跟着中文界面走的话，弯引号会排成全角，整行的字就对不上页面了 */}
+        <div
+          ref={box}
+          lang=""
+          className={styles.box}
+          tabIndex={0}
+          onWheelCapture={() => (byHand.current = true)}
+          onPointerDownCapture={() => (byHand.current = true)}
+          onKeyDownCapture={() => (byHand.current = true)}
+          onWheel={onWheel}
+          onClick={onClick}
+          onMouseUp={onMouseUp}
+          data-pdf-pages=""
+        >
           <div ref={inner} className="pdfViewer" />
         </div>
       </div>

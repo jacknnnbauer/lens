@@ -36,6 +36,9 @@ interface Options {
   /** 正文每重新排一次加一；shown 是排出来的是第几章 */
   rendered: number;
   shown: RefObject<number>;
+  /** 正文藏着（PDF 原版页面）：标色由 PdfPages 画；here = 正在看哪里 */
+  original: boolean;
+  here: () => { chapter: number; pos: number };
   /** 去这一处所在的章；已经在这一章时返回 false */
   goChapter: (hit: SearchHit) => boolean;
 }
@@ -43,7 +46,7 @@ interface Options {
 /** 一两个拉丁字母什么都找得到：等多打一个再找 */
 const worth = (q: string) => /[^\x00-\x7f]/.test(q) || q.length > 1;
 
-export function useBookSearch({ articleId, body, view, rendered, shown, goChapter }: Options): BookSearch {
+export function useBookSearch({ articleId, body, view, rendered, shown, original, here, goChapter }: Options): BookSearch {
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState(0);
   const [query, setQuery] = useState("");
@@ -98,8 +101,8 @@ export function useBookSearch({ articleId, body, view, rendered, shown, goChapte
     if (!hits.length) return;
     if (at >= 0) return show((at + dir + hits.length) % hits.length);
     // 第一次：从正在读的地方往后（往前）找
-    const pos = view.current?.pos() ?? 0;
-    const later = hits.findIndex((h) => h.chapter > shown.current || (h.chapter === shown.current && h.pos >= pos));
+    const from = here();
+    const later = hits.findIndex((h) => h.chapter > from.chapter || (h.chapter === from.chapter && h.pos >= from.pos));
     if (dir > 0) show(Math.max(0, later));
     else show(((later < 0 ? hits.length : later) - 1 + hits.length) % hits.length);
   };
@@ -112,7 +115,7 @@ export function useBookSearch({ articleId, body, view, rendered, shown, goChapte
       CSS.highlights.delete(ALL);
       CSS.highlights.delete(NOW);
     };
-    if (!el || !open || !result?.hits.length || rendered === 0) return clear();
+    if (!el || original || !open || !result?.hits.length || rendered === 0) return clear();
     const run = () => {
       clear();
       const found = findHits(el, result);
@@ -131,7 +134,7 @@ export function useBookSearch({ articleId, body, view, rendered, shown, goChapte
     if (view.current?.relayout) run();
     const t = view.current?.relayout ? undefined : setTimeout(run, pending.current ? SETTLE_MS : 0);
     return () => clearTimeout(t);
-  }, [open, result, at, tick, rendered, items, body, view, shown]);
+  }, [open, result, at, tick, rendered, items, body, view, shown, original]);
   useEffect(
     () => () => {
       if (!("highlights" in CSS)) return;

@@ -15,15 +15,15 @@ const COLOR_LABELS: Record<AnnotationColor, string> = { yellow: "黄色", green:
 /** 单击要等这么久，确认不是双击的第一下 */
 const CLICK_MS = 240;
 
-/** 跳回书里：书先换到那一章（PDF 原版页面换回重排视图），排好版后找到这一句闪一下 */
+/** 跳回书里：书先换到那一章，排好版后找到这一句闪一下。PDF 书用上次用的视图；只在原版页面上的那种总是开原版页面 */
 async function openAt(e: Excerpt) {
   const info = await openBook(e.articleId).catch(() => null);
   if (info) {
     await setBookProgress(e.articleId, e.chapter, 0);
-    if (info.pdfPages && info.pdfView === "pages") await setBookPdfState(e.articleId, "reflow", info.pdfPage);
+    if (info.pdfPages && e.page !== null) await setBookPdfState(e.articleId, "pages", e.page);
   }
   const reader = useReader.getState();
-  reader.setFlash({ articleId: e.articleId, text: e.quote });
+  reader.setFlash({ articleId: e.articleId, text: e.quote, chapter: e.chapter, page: e.page, prefix: e.prefix, suffix: e.suffix });
   reader.open(e.articleId);
   useRoute.getState().go("reader");
 }

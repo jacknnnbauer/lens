@@ -423,3 +423,171 @@
     width: 76px;
   }
 }
+
+/* ── 整理：筛选、排序、书单、拖放 ── */
+.booksHead {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 18px;
+  flex-wrap: wrap;
+}
+
+.filters {
+  display: flex;
+  gap: 16px;
+}
+
+.filters button,
+.sort {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--sub);
+  cursor: pointer;
+}
+
+.filters button {
+  border-bottom: 2px solid transparent;
+}
+
+.filters button:hover,
+.sort:hover {
+  color: var(--text);
+}
+
+.filters button[aria-pressed="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.filters small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--faint);
+}
+
+.sort {
+  margin-left: auto;
+}
+
+/* 展开的书单占满一行，后面的书补进它上面那行的空位 */
+.covers {
+  grid-auto-flow: row dense;
+}
+
+.groupCover {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: center;
+  gap: 8%;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  padding: 9%;
+  border-radius: 9px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.thumb .groupCover {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 4px;
+}
+
+.panel {
+  grid-column: 1 / -1;
+  padding: 14px 18px 20px;
+  border-radius: 14px;
+  background: var(--raised);
+  animation: panel-in 0.18s ease;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.panelName,
+.nameInput {
+  margin: 0;
+  font-family: var(--font-gloss);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.nameInput {
+  width: 240px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.rowPanel {
+  padding-left: 34px;
+  animation: panel-in 0.18s ease;
+}
+
+.rowPanel .nameInput {
+  margin: 6px 0 6px 12px;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.shelf[data-dragging],
+.shelf[data-dragging] button {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.shelf[data-dragging] .remove {
+  opacity: 0;
+}
+
+.tile[data-lifted] {
+  opacity: 0.35;
+}
+
+.tile[data-onto] .tileMain > :first-child {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.tile[data-onto] .tileMeta {
+  color: var(--accent);
+}
+
+.panel[data-onto] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.ghost {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  transform: translate(-50%, -40%) rotate(4deg) scale(0.86);
+  pointer-events: none;
+  filter: drop-shadow(0 14px 18px color-mix(in srgb, var(--text) 28%, transparent));
+}
+
+.ghost > span:last-child:not(:first-child) {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 13px;
+  color: var(--text);
+  white-space: nowrap;
+}

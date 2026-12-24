@@ -7,6 +7,7 @@ pub mod dicts;
 pub mod history;
 pub mod migrations;
 pub mod review;
+pub mod shelf;
 pub mod vocab;
 pub mod weekly;
 pub mod words;

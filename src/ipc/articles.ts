@@ -30,6 +30,11 @@ export interface ArticleMeta {
   /** 没有封面时画封面用：书里的插图（压缩包里的路径）、书里反复出现的难词（空格分开） */
   art: string | null;
   artWords: string | null;
+  /** 自己标的读完 / 没读完；null = 按进度算 */
+  finished: boolean | null;
+  /** 放在哪个书单 */
+  groupId: number | null;
+  groupName: string | null;
 }
 
 export interface ChapterInfo {
@@ -87,6 +92,31 @@ export function importArticleFiles(paths: string[]): Promise<{ ids: number[]; fa
 
 export function renameArticle(id: number, title: string): Promise<void> {
   return invoke("article_rename", { id, title });
+}
+
+export function describeArticle(id: number, title: string, author: string): Promise<void> {
+  return invoke("article_describe", { id, title, author });
+}
+
+export function setFinished(id: number, finished: boolean): Promise<void> {
+  return invoke("article_finished", { id, finished });
+}
+
+/** 放进书单；group 为 null 时用 name 新建一个。返回书单 id */
+export function putInGroup(books: number[], group: number | null, name = ""): Promise<number> {
+  return invoke<number>("shelf_group_put", { books, group, name });
+}
+
+export function takeOutOfGroup(id: number): Promise<void> {
+  return invoke("shelf_group_take_out", { id });
+}
+
+export function renameGroup(group: number, name: string): Promise<void> {
+  return invoke("shelf_group_rename", { group, name });
+}
+
+export function deleteGroup(group: number): Promise<void> {
+  return invoke("shelf_group_delete", { group });
 }
 
 /** 改正文（不动导入时的原文件），返回新的词数 */

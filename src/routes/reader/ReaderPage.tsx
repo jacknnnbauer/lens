@@ -109,7 +109,7 @@ export function ReaderPage() {
   if (openId !== null) return <ArticleView key={`${openId}-${rev}`} id={openId} onBack={() => open(null)} />;
 
   return (
-    <Shelf list={list} onOpen={open} onRemove={remove} onPickFiles={() => void pickFiles()} onPaste={() => setPasting(true)}>
+    <Shelf list={list} onOpen={open} onRemove={remove} onChanged={refresh} onPickFiles={() => void pickFiles()} onPaste={() => setPasting(true)}>
       {sideHost && createPortal(<p className={styles.sideEmpty}>{tr("打开一篇文章，点词后释义显示在这里。")}</p>, sideHost)}
 
       {error && (

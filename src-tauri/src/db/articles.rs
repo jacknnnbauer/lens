@@ -37,6 +37,11 @@ pub struct ArticleMeta {
     /// 没有封面时画封面用：书里的插图（压缩包里的路径）、书里反复出现的难词（空格分开）
     pub art: Option<String>,
     pub art_words: Option<String>,
+    /// 用户自己标的读完 / 没读完；None = 按进度算
+    pub finished: Option<bool>,
+    /// 放在哪个书单
+    pub group_id: Option<i64>,
+    pub group_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -153,13 +158,17 @@ fn meta_of(r: &rusqlite::Row) -> rusqlite::Result<(ArticleMeta, String)> {
             chapter_title: filled(r.get(14)?),
             art: filled(r.get(15)?),
             art_words: filled(r.get(16)?),
+            finished: r.get(17)?,
+            group_id: r.get(18)?,
+            group_name: r.get(19)?,
         },
         body,
     ))
 }
 
 const COLS: &str = "id, title, source_path, words, progress, created_at, updated_at, opened_at, 0, body, author, (SELECT COUNT(*) FROM article_chapter WHERE article_id = article.id), cover, last_text, \
-     (SELECT c.title FROM article_chapter c WHERE c.article_id = article.id AND c.idx = article.chapter), art, art_words";
+     (SELECT c.title FROM article_chapter c WHERE c.article_id = article.id AND c.idx = article.chapter), art, art_words, \
+     finished, shelf_group, (SELECT g.name FROM shelf_group g WHERE g.id = article.shelf_group)";
 
 /// 最近打开（或新建）的在前
 pub fn list(conn: &Connection) -> Result<Vec<ArticleMeta>> {
@@ -277,7 +286,10 @@ pub fn set_progress(conn: &Connection, id: i64, progress: f64, text: Option<&str
 }
 
 pub fn delete(conn: &Connection, id: i64) -> Result<bool> {
-    Ok(conn.execute("DELETE FROM article WHERE id = ?1", params![id])? > 0)
+    let group: Option<i64> = conn.query_row("SELECT shelf_group FROM article WHERE id = ?1", params![id], |r| r.get(0)).optional()?.flatten();
+    let gone = conn.execute("DELETE FROM article WHERE id = ?1", params![id])? > 0;
+    super::shelf::settle(conn, group)?;
+    Ok(gone)
 }
 
 // ── 电子书 ──

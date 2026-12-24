@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ArticleMeta } from "../../ipc/articles";
-import { progressLabel, quoteOf, shelve } from "./shelve";
+import { arrange, cells, countBooks, groupName, progressLabel, quoteOf, shelve } from "./shelve";
 
 const meta = (id: number, o: Partial<ArticleMeta> = {}): ArticleMeta => ({
   id,
@@ -19,6 +19,9 @@ const meta = (id: number, o: Partial<ArticleMeta> = {}): ArticleMeta => ({
   chapterTitle: null,
   art: null,
   artWords: null,
+  finished: null,
+  groupId: null,
+  groupName: null,
   ...o,
 });
 
@@ -52,6 +55,60 @@ describe("progressLabel", () => {
     expect(label(0.17)).toEqual({ kind: "reading", percent: 17 });
     expect(label(0.979)).toEqual({ kind: "reading", percent: 97 });
     expect(label(0.98)).toEqual({ kind: "done" });
+  });
+});
+
+describe("progress set by hand", () => {
+  it("wins over the measured one", () => {
+    expect(progressLabel(meta(1, { progress: 0.3, finished: true }))).toEqual({ kind: "done" });
+    expect(progressLabel(meta(1, { progress: 0, finished: true }))).toEqual({ kind: "done" });
+    expect(progressLabel(meta(1, { progress: 1, finished: false }))).toEqual({ kind: "reading", percent: 99 });
+  });
+
+  it("a book marked as read is not offered to continue", () => {
+    expect(shelve([meta(1, { openedAt: 9, finished: true }), meta(2, { openedAt: 5 })], "").current?.id).toBe(2);
+    expect(shelve([meta(1, { openedAt: 9, finished: true })], "").current).toBeNull();
+  });
+});
+
+describe("arranging the shelf", () => {
+  const b = (id: number, o: Partial<ArticleMeta>) => meta(id, { chapters: 3, ...o });
+  const books = [
+    b(1, { title: "The Waves", author: "Virginia Woolf", progress: 0.5, openedAt: 90 }),
+    b(2, { title: "Emma", author: "Jane Austen", progress: 1, openedAt: 80 }),
+    b(3, { title: "An Ideal Husband", author: null, openedAt: 70 }),
+    b(4, { title: "Persuasion", author: "Jane Austen", finished: true }),
+  ];
+  const ids = (l: ArticleMeta[]) => l.map((x) => x.id);
+
+  it("counts by stage", () => {
+    expect(countBooks(books)).toEqual({ all: 4, reading: 1, new: 1, done: 2 });
+  });
+
+  it("filters and sorts", () => {
+    expect(ids(arrange(books, "all", "recent"))).toEqual([1, 2, 3, 4]);
+    expect(ids(arrange(books, "done", "recent"))).toEqual([2, 4]);
+    // 书名不看开头的 The / A / An；作者空着的排最后，同一作者按书名
+    expect(ids(arrange(books, "all", "title"))).toEqual([2, 3, 4, 1]);
+    expect(ids(arrange(books, "all", "author"))).toEqual([2, 4, 1, 3]);
+    expect(ids(arrange(books, "all", "added"))).toEqual([4, 3, 2, 1]);
+  });
+
+  it("authors go by family name", () => {
+    const names = ["Jane Austen", "Woolf, Virginia", "Jim Collins; Jerry I. Porras", "鲁迅", "George Eliot"].map((author, i) => b(i + 1, { author, title: `T${i}` }));
+    expect(arrange(names, "all", "author").map((x) => x.author)).toEqual(["Jane Austen", "Jim Collins; Jerry I. Porras", "George Eliot", "Woolf, Virginia", "鲁迅"]);
+  });
+
+  it("a group sits where its first book would be", () => {
+    const g = { groupId: 7, groupName: "Austen" };
+    const list = cells([books[0], { ...books[1], ...g }, books[2], { ...books[3], ...g }]);
+    expect(list.map((c) => (c.kind === "book" ? c.book.id : [c.id, c.name, ids(c.books)]))).toEqual([1, [7, "Austen", [2, 4]], 3]);
+  });
+
+  it("suggests a name when two books meet", () => {
+    expect(groupName(books[1], books[3])).toBe("Jane Austen");
+    expect(groupName(books[0], books[1])).toBe("新书单");
+    expect(groupName(books[2], books[2])).toBe("新书单");
   });
 });
 

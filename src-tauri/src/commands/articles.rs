@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::app_state::AppState;
 use crate::db::articles::{self, Article, ArticleMeta, BookInfo};
+use crate::db::shelf;
 use crate::db::Db;
 use crate::epub;
 use crate::error::{Error, Result};
@@ -345,6 +346,40 @@ pub fn article_take_pending_pdfs(pending: State<'_, PendingPdfs>) -> Vec<String>
 #[tauri::command]
 pub async fn article_rename(state: State<'_, AppState>, id: i64, title: String) -> Result<()> {
     state.db.with_conn(|c| articles::rename(c, id, &title))
+}
+
+/// 改书名和作者
+#[tauri::command]
+pub async fn article_describe(state: State<'_, AppState>, id: i64, title: String, author: String) -> Result<()> {
+    state.db.with_conn(|c| shelf::describe(c, id, &title, &author))
+}
+
+/// 标为读完 / 没读完
+#[tauri::command]
+pub async fn article_finished(state: State<'_, AppState>, id: i64, finished: bool) -> Result<()> {
+    state.db.with_conn(|c| shelf::set_finished(c, id, finished))
+}
+
+/// 放进书单（没给 group 就用 name 新建一个），返回书单 id
+#[tauri::command]
+pub async fn shelf_group_put(state: State<'_, AppState>, books: Vec<i64>, group: Option<i64>, name: String) -> Result<i64> {
+    state.db.with_conn(|c| shelf::put(c, &books, group, &name))
+}
+
+/// 从书单里拿出来；书单只剩一本时散掉
+#[tauri::command]
+pub async fn shelf_group_take_out(state: State<'_, AppState>, id: i64) -> Result<()> {
+    state.db.with_conn(|c| shelf::take_out(c, id))
+}
+
+#[tauri::command]
+pub async fn shelf_group_rename(state: State<'_, AppState>, group: i64, name: String) -> Result<()> {
+    state.db.with_conn(|c| shelf::rename_group(c, group, &name))
+}
+
+#[tauri::command]
+pub async fn shelf_group_delete(state: State<'_, AppState>, group: i64) -> Result<()> {
+    state.db.with_conn(|c| shelf::ungroup(c, group))
 }
 
 /// 改正文，返回新的词数

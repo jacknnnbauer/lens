@@ -644,7 +644,16 @@ pub fn run() {
             commands::popup::context_of,
             commands::popup::save_clip_context,
         ])
-        .run(context);
+        .build(context)
+        .map(|app| {
+            app.run(|app, event| {
+                if let tauri::RunEvent::Exit = event {
+                    if let Some(Err(e)) = app.try_state::<app_state::AppState>().map(|s| s.db.settle()) {
+                        tracing::warn!(error = %e, "退出前整理数据库日志文件失败");
+                    }
+                }
+            });
+        });
 
     if let Err(e) = result {
         tracing::error!(error = %e, "Tauri 运行失败");

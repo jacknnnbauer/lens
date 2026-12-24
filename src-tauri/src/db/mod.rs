@@ -90,7 +90,20 @@ impl Db {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(5))?;
         migrations::apply(&mut conn)?;
-        Ok(Self { conn: Mutex::new(conn) })
+        let db = Self { conn: Mutex::new(conn) };
+        // 上次可能是关机、强制结束的，没来得及并回去
+        if let Err(e) = db.settle() {
+            tracing::warn!(error = %e, "整理数据库日志文件失败");
+        }
+        Ok(db)
+    }
+
+    /// 把旁边日志文件（lens.db-wal）里的内容并回 lens.db，让它单独一个文件也是完整的。
+    /// 数据库正忙就算了：内容仍在日志文件里，不会丢
+    pub fn settle(&self) -> Result<()> {
+        let Ok(conn) = self.conn.try_lock() else { return Ok(()) };
+        conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
     }
 
     pub fn with_conn<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
@@ -114,6 +127,21 @@ mod tests {
             assert_eq!(fk, 1);
             Ok(())
         })
+    }
+
+    #[test]
+    fn settling_leaves_everything_in_the_main_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("lens.db");
+        let db = Db::open(&path)?;
+        db.with_conn(|c| Ok(c.execute("INSERT INTO word (lemma, created_at) VALUES ('run', 0)", [])?))?;
+        db.settle()?;
+        // 只拿走 lens.db 一个文件，也什么都不缺
+        let copy = dir.path().join("copy.db");
+        std::fs::copy(&path, &copy)?;
+        let n: i64 = Connection::open(&copy)?.query_row("SELECT COUNT(*) FROM word", [], |r| r.get(0))?;
+        assert_eq!(n, 1);
+        Ok(())
     }
 
     #[test]

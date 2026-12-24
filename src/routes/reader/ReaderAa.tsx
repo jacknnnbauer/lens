@@ -125,7 +125,7 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
           {tr("标出生词")}
         </label>
       )}
-      <label className={styles.check} title={tr("点词查到后，连同所在句子收进生词本")}>
+      <label className={styles.check} title={tr("点词查到后，连同所在句子收进生词本；你词汇量以内的词只查不收")}>
         <input type="checkbox" checked={autoSave} onChange={(e) => onAutoSave(e.target.checked)} />
         {tr("查词自动收藏")}
       </label>

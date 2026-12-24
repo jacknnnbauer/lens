@@ -1520,7 +1520,7 @@ export const en: Record<string, string> = {
   "文章标题": "Article title",
   "改标题": "Rename",
   "标出生词": "Mark new words",
-  "点词查到后，连同所在句子收进生词本": "After a word is looked up, save it to the wordbook with its sentence",
+  "点词查到后，连同所在句子收进生词本；你词汇量以内的词只查不收": "After a word is looked up, save it to the wordbook with its sentence. Words within your vocabulary are looked up but not saved",
   "查词自动收藏": "Auto-save lookups",
   "点一个词查词，拖选可以查短语。": "Click a word to look it up; drag to select a phrase.",
   "释义与生词": "Definitions and new words",

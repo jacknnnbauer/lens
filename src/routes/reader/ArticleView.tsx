@@ -75,6 +75,7 @@ import { mendDrag } from "./dragSelect";
 import { onReleaseOutside } from "./releaseOutside";
 import { tr } from "../../i18n";
 import { pressed } from "../../keys";
+import { worthSaving } from "./autoSave";
 import { effectiveLevel, migrateLevel } from "./levelPrefs";
 
 
@@ -992,8 +993,12 @@ export function ArticleView({ id, onBack }: Props) {
     if (!done || !handle || handle.query.trim() !== picked.word) return;
     if (!cards.some((c) => c.status === "hit")) return;
     savedFor.current = picked.at;
-    void doSave(picked, true);
-  }, [picked, autoSave, done, handle, cards, doSave]);
+    // 取不到词频也照收：宁可多收，别漏
+    void scanText(picked.word.toLowerCase(), level).then(
+      (s) => (worthSaving(picked.word, s) ? doSave(picked, true) : undefined),
+      () => doSave(picked, true),
+    );
+  }, [picked, autoSave, done, handle, cards, doSave, level]);
 
   // 在右栏改查别的词（改输入框、点「查原形」）：仍算同一处，收藏时带着原句
   const requery = (w: string) => {

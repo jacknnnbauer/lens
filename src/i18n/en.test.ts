@@ -21,4 +21,15 @@ describe("English table", () => {
     }
     expect([...missing]).toEqual([]);
   });
+
+  // 设置页的名字、说明、选项直接写中文传进去，由 rows.tsx 统一翻
+  it("covers every Chinese string on the settings page", () => {
+    const missing = new Set<string>();
+    for (const [file, text] of Object.entries(sources)) {
+      if (!file.includes("/routes/settings/") || !/(?<!\.test)\.tsx$/.test(file)) continue;
+      const code = text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$|`[^`]*`/gm, "");
+      for (const m of code.matchAll(/"((?:[^"\\\n]|\\.)*[㐀-鿿](?:[^"\\\n]|\\.)*)"/g)) if (!(m[1] in en)) missing.add(m[1]);
+    }
+    expect([...missing]).toEqual([]);
+  });
 });

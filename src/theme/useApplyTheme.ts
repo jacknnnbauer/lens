@@ -60,6 +60,7 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   const glossSize = appearance?.glossFontSize;
   const glossFont = appearance?.glossFont;
   const headwordFont = appearance?.headwordFont;
+  const hanFont = appearance?.hanFont;
   const readerSize = appearance?.readerFontSize;
   const readerLine = appearance?.readerLineHeight;
   const readerFont = appearance?.readerFont;
@@ -69,13 +70,14 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
     const root = document.documentElement;
     if (glossSize) root.style.setProperty("--gloss-size", `${glossSize}px`);
     if (glossFont) root.dataset.glossFont = glossFont;
+    if (hanFont) root.dataset.hanFont = hanFont;
     const stack = headwordStack(headwordFont);
     if (stack) root.style.setProperty("--font-headword", stack);
     else root.style.removeProperty("--font-headword");
     if (readerSize) root.style.setProperty("--reader-size", `${readerSize}px`);
     if (readerLine) root.style.setProperty("--reader-lh", String(readerLine));
     if (readerFont) root.style.setProperty("--reader-font", readerFontStack(readerFont));
-  }, [glossSize, glossFont, headwordFont, readerSize, readerLine, readerFont]);
+  }, [glossSize, glossFont, headwordFont, hanFont, readerSize, readerLine, readerFont]);
   // 阅读的版面（Aa 面板）：默认值不写，正文就照样式表里原来的样子排
   useEffect(() => {
     const root = document.documentElement;

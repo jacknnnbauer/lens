@@ -96,7 +96,7 @@ pnpm portable           # 用上一步的 exe 打便携版 zip
 ```
 
 - 代码结构：[ARCHITECTURE.md](ARCHITECTURE.md)。
-- 内置数据由脚本生成：`scripts/build_wordnet.py`（WordNet 3.1）、`scripts/build_freq.py`（wordfreq 词频表）、`scripts/build_headword.py`（词头的音标、重音和构词，由内置词典和 WordNet 得出）。
+- 内置数据由脚本生成：`scripts/build_wordnet.py`（WordNet 3.1）、`scripts/build_freq.py`（wordfreq 词频表）、`scripts/build_headword.py`（词头的音标、重音和构词，由内置词典和 WordNet 得出）、`scripts/build_hanzi.py`（中文词头的笔画、部件、拼音和繁体）。
 - 测试只用 `fixtures/` 里自制的小词典，仓库不收录任何商业词典。
 
 ## 第三方数据与代码
@@ -105,7 +105,9 @@ pnpm portable           # 用上一步的 exe 打便携版 zip
 |---|---|---|
 | `src-tauri/data/wordnet.tsv.gz` | Princeton WordNet 3.1 | [WordNet License](src-tauri/data/WORDNET-LICENSE) |
 | `src-tauri/data/wordfreq_en.txt.gz` | wordfreq 3.1（Robyn Speer） | [CC BY-SA 4.0](src-tauri/data/WORDFREQ-LICENSE) |
-| `src/assets/fonts` | Newsreader、Fraunces、Playfair、Literata、Bricolage Grotesque、Geist、Instrument Sans、Charis SIL（取自 Google Fonts，未改动） | [SIL OFL 1.1](src/assets/fonts/licenses) |
+| `src/assets/fonts` | Newsreader、Fraunces、Playfair、Literata、Bricolage Grotesque、Geist、Instrument Sans、Charis SIL（取自 Google Fonts，未改动）；思源宋体、霞鹜文楷（只留常用字，后者改名 Lens Kai） | [SIL OFL 1.1](src/assets/fonts/licenses) |
+| `src-tauri/data/hanzi.bin.gz` | Make Me a Hanzi 的笔画和部件 | [Arphic Public License、LGPL 3](src-tauri/data/HANZI-LICENSE) |
+| `src-tauri/data/zh_words.tsv.gz` | CC-CEDICT 的拼音和繁体 | [CC BY-SA 4.0](src-tauri/data/HANZI-LICENSE) |
 | `src-tauri/third_party/speex` | Xiph.Org libspeex | [BSD](src-tauri/third_party/speex/COPYING) |
 
 ## 许可证

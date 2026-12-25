@@ -5,15 +5,13 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { onSounded, playSound } from "../dict-render/sound";
 import { type HeadwordInfo, headwordInfo } from "../ipc/lookup";
 import type { Card } from "../stores/lookup";
-import { useImmersive } from "../stores/immersive";
-import { useSettings } from "../stores/settings";
 import { motionReduced } from "../theme/motion";
-import { scrollRoot, topInset } from "../windows/main/scroll";
-import { titleBarStyle } from "../windows/main/titleBarStyle";
 import { firstSound } from "./firstSound";
 import { useFocusIn } from "./focusIn";
+import { isHan } from "./han";
+import { HanRow } from "./HanRow";
 import { fitSize, isLatin, lensAt, partStarts, placeLabels, SIZE, splitGap, stressPlan } from "./logic";
-import { useHeadwordAway } from "./store";
+import { useAway } from "./useAway";
 import styles from "./HeadwordRow.module.css";
 
 /** 停住多久算「想看这个词怎么拆」 */
@@ -47,10 +45,18 @@ interface Props {
   /** 确定的查询的编号（见 useFocusIn） */
   seq: number | null;
   cards: Card[];
+  /** 没有词典收这个词（只有中文词会这样显示） */
+  missed: boolean;
+  /** 点了形近字：去查它 */
+  onLookup: (word: string) => void;
 }
 
-export function HeadwordRow({ word: raw, seq, cards }: Props) {
+export function HeadwordRow({ word: raw, seq, cards, missed, onLookup }: Props) {
   const word = useMemo(() => raw.normalize("NFC").trim(), [raw]);
+  return isHan(word) ? <HanRow word={word} seq={seq} cards={cards} missed={missed} onLookup={onLookup} /> : <WordRow word={word} seq={seq} cards={cards} />;
+}
+
+function WordRow({ word, seq, cards }: Omit<Props, "missed" | "onLookup">) {
   const latin = isLatin(word);
   const info = useInfo(latin ? word : "");
   const parts = info?.parts ?? [];
@@ -60,6 +66,7 @@ export function HeadwordRow({ word: raw, seq, cards }: Props) {
   const labels = useRef<HTMLSpanElement>(null);
   const letters = () => Array.from(head.current?.querySelectorAll<HTMLElement>("[data-l]") ?? []);
   useFocusIn(head, word, seq);
+  useAway(head, word);
 
   // 字号按一行放得下来定；每个字母的宽度从连着写的样子量出来
   useLayoutEffect(() => {
@@ -200,23 +207,6 @@ export function HeadwordRow({ word: raw, seq, cards }: Props) {
     if (!url) bounce(null);
     else void playSound(url).then((ok) => ok || bounceRef.current(null));
   };
-
-  // —— 滚出去：交给顶栏 ——
-  const bar = titleBarStyle(useSettings((s) => s.settings?.layout));
-  const immersive = useImmersive((s) => s.on);
-  useEffect(() => {
-    const el = head.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      ([e]) => useHeadwordAway.setState({ word, away: !e.isIntersecting && e.boundingClientRect.height > 0 && e.boundingClientRect.bottom <= (e.rootBounds?.top ?? 0) + 1 }),
-      { root: scrollRoot(), rootMargin: `-${Math.round(topInset())}px 0px 0px 0px` },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      useHeadwordAway.setState({ away: false });
-    };
-  }, [word, bar, immersive]);
 
   const showUnder = latin && (info === undefined || !!info?.ipa || parts.length > 1);
   return (

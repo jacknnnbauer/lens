@@ -37,13 +37,26 @@ describe("headword font", () => {
     // 不显示词头：小窗、阅读卡片顶上的词也照原来的字体
     expect(headwordStack("none")).toBe("var(--font-gloss)");
     expect(headwordStack("No Such Font")).toBeNull();
-    expect(headwordStack("Fraunces")).toMatch(/^"Fraunces", .*YaHei/);
+    expect(headwordStack("Fraunces")).toBe('"Fraunces", var(--han-head), serif');
   });
 
   it("gives_two_themes_their_own_face", () => {
     const block = (id: string) => tokens.slice(tokens.indexOf(`[data-theme="${id}"] {`)).split("\n}")[0];
     expect(block("etching")).toMatch(/--font-headword: "Playfair"/);
     expect(block("bauhaus")).toMatch(/--font-headword: "Bricolage Grotesque"/);
+  });
+});
+
+describe("chinese fonts", () => {
+  it("uses_song_for_headwords_and_kai_for_translations_unless_switched_back", () => {
+    expect(tokens).toMatch(/--han-head: "Noto Serif SC"/);
+    expect(tokens).toMatch(/--han-note: "Lens Kai"/);
+    const yahei = tokens.slice(tokens.indexOf(`:root[data-han-font="yahei"] {`)).split("\n}")[0];
+    expect(yahei.match(/--han-(head|note): "Microsoft YaHei UI"/g)).toHaveLength(2);
+  });
+
+  it("leaves_latin_text_and_quotes_to_the_latin_face", () => {
+    for (const f of faces.filter((x) => /Noto Serif SC|Lens Kai/.test(x))) expect(f).toMatch(/unicode-range: U\+3000/);
   });
 });
 

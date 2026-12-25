@@ -170,6 +170,18 @@ pub async fn headword_info(word: String) -> Option<crate::headword::Headword> {
     crate::headword::get(&word)
 }
 
+/// 中文词头的拼音和繁体
+#[tauri::command]
+pub async fn han_word(word: String) -> Option<crate::hanzi::Word> {
+    crate::hanzi::word(&word)
+}
+
+/// 一个汉字的笔画、部件和形近字
+#[tauri::command]
+pub async fn han_glyph(char: char) -> Option<crate::hanzi::Glyph> {
+    crate::hanzi::glyph(char)
+}
+
 /// 词汇网络（离线）：派生词、同根词、易混词、近义词。只查当前配置组里的本地词典词头。
 #[tauri::command]
 pub async fn word_family(state: State<'_, AppState>, query: String) -> Result<crate::word_family::WordFamily> {

@@ -1,0 +1,207 @@
+.word {
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.han {
+  position: relative;
+  display: inline-block;
+  width: 1em;
+  text-align: center;
+  transition: margin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 左右拆开的字两边让一点，不碰到旁边的字 */
+.han[data-wide] {
+  margin: 0 9px;
+}
+
+.ink,
+.other {
+  transition:
+    opacity 0.32s,
+    filter 0.32s;
+}
+
+.other {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  filter: blur(5px);
+  user-select: none;
+}
+
+.han[data-swap] .ink {
+  opacity: 0;
+  filter: blur(5px);
+}
+
+.han[data-swap] .other {
+  opacity: 1;
+  filter: none;
+}
+
+.han[data-drawn] .ink {
+  opacity: 0;
+  transition-duration: 0.12s;
+}
+
+/* 笔画是楷体，同样的字号看着比宋体小：放大一点，才和旁边的字一样大、坐在同一条线上 */
+.glyph {
+  position: absolute;
+  top: 0.01em;
+  left: -0.06em;
+  width: 1.12em;
+  height: 1.12em;
+  overflow: visible;
+  fill: currentColor;
+  pointer-events: none;
+  animation: appear 0.16s both;
+}
+
+.part {
+  transform: var(--to);
+  transform-origin: 256px 194px;
+  animation: apart 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+.part[data-tint] {
+  fill: var(--accent);
+}
+
+@keyframes apart {
+  from {
+    transform: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.dim {
+  opacity: 0.22;
+}
+
+.differs {
+  fill: var(--warn);
+}
+
+.beside {
+  height: 1.24em;
+  margin-left: 14px;
+  vertical-align: top;
+}
+
+.label b {
+  color: var(--text);
+  font-family: var(--font-headword);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.label[data-tint] b {
+  color: var(--accent);
+}
+
+.which {
+  margin-left: 12px;
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.near {
+  margin-left: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-family: var(--font-headword);
+  font-size: 17px;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+.near + .near {
+  margin-left: 8px;
+}
+
+.near:hover,
+.near:focus-visible {
+  color: var(--text);
+}
+
+/* 田字格：盖在下面的内容上，写完自己收起来 */
+.padAt {
+  position: absolute;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.pad {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 148px;
+  height: 148px;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line));
+  border-radius: 6px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--warn) 24%, transparent) 0 0) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--warn) 24%, transparent) 0 0) 0 50% / 100% 1px no-repeat,
+    var(--panel);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.14);
+  transform-origin: 26px 30px;
+  animation: grow 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes grow {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.pen {
+  position: absolute;
+  inset: 9px;
+  width: 128px;
+  height: 128px;
+}
+
+.pen polyline {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 100;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ghost {
+  fill: var(--text);
+  opacity: 0.1;
+}
+
+:global([data-motion="reduce"]) :is(.glyph, .part, .pad) {
+  animation: none;
+}
+
+:global([data-motion="reduce"]) :is(.han, .ink, .other) {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glyph,
+  .part,
+  .pad {
+    animation: none;
+  }
+  .han,
+  .ink,
+  .other {
+    transition: none;
+  }
+}

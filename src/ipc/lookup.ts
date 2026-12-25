@@ -46,6 +46,38 @@ export function headwordInfo(word: string): Promise<HeadwordInfo | null> {
   return invoke<HeadwordInfo | null>("headword_info", { word });
 }
 
+export interface HanSyllable {
+  text: string;
+  /** 1 到 4，轻声是 5 */
+  tone: number;
+}
+
+/** 中文词头的拼音和另一种写法（查简体给繁体，查繁体给简体） */
+export interface HanWord {
+  readings: HanSyllable[][];
+  other: string | null;
+  traditional: boolean;
+}
+
+/** 一个字的笔画，坐标说明见 hanzi.rs */
+export interface HanGlyph {
+  strokes: string[];
+  medians: Array<Array<[number, number]>>;
+  /** 部件怎么排：左右、上下、内外；拆不开为空 */
+  layout: "h" | "v" | "o" | "";
+  /** gloss 以 ~ 开头的是读音 */
+  parts: Array<{ text: string; gloss: string; strokes: number[] }>;
+  near: Array<{ text: string; mine: number[]; theirs: number[] }>;
+}
+
+export function hanWord(word: string): Promise<HanWord | null> {
+  return invoke<HanWord | null>("han_word", { word });
+}
+
+export function hanGlyph(char: string): Promise<HanGlyph | null> {
+  return invoke<HanGlyph | null>("han_glyph", { char });
+}
+
 // —— 义项图谱（实验） ——
 
 export interface AtlasSense {

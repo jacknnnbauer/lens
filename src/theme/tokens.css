@@ -8,12 +8,17 @@
  */
 
 :root {
-  /* 自带的西文字体见 fonts.css；中文都用系统的微软雅黑 */
+  /* 自带的字体见 fonts.css。中文按用处分三种：界面和释义微软雅黑，词头和正文思源宋体，译文和摘录文楷；
+     词头和译文的可以在设置里改回微软雅黑。自带的只收常用字，生僻字落到系统的宋体、楷体 */
+  --han-head: "Noto Serif SC", "Source Han Serif SC", "SimSun";
+  --han-note: "Lens Kai", "KaiTi";
   --font-ui: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   /* 释义、例句。Charis SIL 只补 Newsreader 没有的音标；导出的 HTML 不带字体文件，西文落到 Georgia */
   --font-gloss: "Newsreader", "Charis SIL", Georgia, "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", serif;
+  /* Lens 自己写的译文、语境句、摘录 */
+  --font-note: "Newsreader", "Charis SIL", Georgia, var(--han-note), serif;
   /* 词头、生词本里的词（设置 › 外观 › 词头字体） */
-  --font-headword: "Newsreader", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", serif;
+  --font-headword: "Newsreader", var(--han-head), serif;
   /* 音标：Charis SIL 没有重音符、长音符和 θ，由 Cambria 补 */
   --font-ipa: "Charis SIL", Cambria, "Segoe UI", serif;
   /* 书的正文、书名：长文的中文用宋体；Georgia 在宋体之前，西文不落到宋体的等宽字形 */
@@ -268,7 +273,7 @@
   /* 铜版画的排线：极淡的横线 */
   --bg-texture: repeating-linear-gradient(0deg, rgb(27 24 20 / 3.5%) 0 1px, transparent 1px 5px);
   --window-edge: rgb(27 24 20 / 32%);
-  --font-headword: "Playfair", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", serif;
+  --font-headword: "Playfair", var(--han-head), serif;
   --font-display: "Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif SC", "SimSun", serif;
 }
 
@@ -465,4 +470,11 @@
 /* 释义字体（设置 › 外观）：无衬线时改用界面字体 */
 :root[data-gloss-font="sans"] {
   --font-gloss: var(--font-ui);
+  --font-note: "Instrument Sans", "Charis SIL", var(--han-note), sans-serif;
+}
+
+/* 中文字体（设置 › 外观）：全用微软雅黑 */
+:root[data-han-font="yahei"] {
+  --han-head: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC";
+  --han-note: "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC";
 }

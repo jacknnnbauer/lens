@@ -18,6 +18,8 @@ export interface Appearance {
   glossFont: "serif" | "sans";
   /** 词头字体："theme"（跟随主题）| "none"（不显示词头）| 自带字体的名字 */
   headwordFont: string;
+  /** 中文字体：study（词头宋体、译文文楷）| yahei（都用微软雅黑） */
+  hanFont: "study" | "yahei";
   /** 阅读正文字号（px） */
   readerFontSize: number;
   /** 阅读方式：翻页 / 滚动 */

@@ -17,7 +17,7 @@ pub const ID: &str = "ai-examples";
 const AI_STYLE: &str = "<style>\
 .lens-ai li{margin:.6em 0}\
 .lens-ai li p{margin:0}\
-.lens-ai .ai-zh{color:var(--sub)}\
+.lens-ai .ai-zh{color:var(--sub);font-family:var(--font-note)}\
 .lens-ai .ai-col{margin-top:.1em;font-size:.85em;color:var(--faint)}\
 </style>";
 

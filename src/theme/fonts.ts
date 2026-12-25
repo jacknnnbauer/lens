@@ -5,12 +5,10 @@ import fontsCss from "./fonts.css?raw";
 /** 词头可以选的字体（设置 › 外观），名字就是 font-family */
 export const HEADWORD_FONTS = ["Newsreader", "Fraunces", "Playfair", "Literata", "Bricolage Grotesque", "Geist"] as const;
 
-const HAN = `"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC"`;
-
 /** 选了某一款时的 --font-headword；不显示词头时和释义一样；跟随主题、不认识的名字返回 null（用 tokens.css 里主题的） */
 export function headwordStack(font: string | undefined): string | null {
   if (font === "none") return "var(--font-gloss)";
-  return (HEADWORD_FONTS as readonly string[]).includes(font ?? "") ? `"${font}", ${HAN}, serif` : null;
+  return (HEADWORD_FONTS as readonly string[]).includes(font ?? "") ? `"${font}", var(--han-head), serif` : null;
 }
 
 /** 阅读的字体列表里多给两款适合长文的 */

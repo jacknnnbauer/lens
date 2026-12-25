@@ -31,6 +31,7 @@ mod fatal;
 mod freq;
 mod fulltext;
 mod gloss;
+mod hanzi;
 mod headword;
 mod i18n;
 mod lemma;
@@ -504,6 +505,8 @@ pub fn run() {
             commands::lookup::first_entry,
             commands::lookup::context_sense,
             commands::lookup::headword_info,
+            commands::lookup::han_word,
+            commands::lookup::han_glyph,
             commands::lookup::word_family,
             commands::lookup::word_family_ai_cached,
             commands::lookup::word_family_ai,

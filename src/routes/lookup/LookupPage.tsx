@@ -34,6 +34,7 @@ import { toast } from "../../stores/toast";
 import type { CopyFormat } from "../../copy/convert";
 import { copyCard, copyMerged, DEFAULT_COPY, FORMAT_NAME } from "../../copy/copy";
 import { burstCounter, startCardShow, stopCardShow } from "./cardShow";
+import { isHan } from "../../headword/han";
 import { HeadwordRow } from "../../headword/HeadwordRow";
 import { riseIn } from "./riseIn";
 import { scrollRoot, scrollToTop } from "../../windows/main/scroll";
@@ -310,12 +311,14 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
   const allMissed = done && handle && visible.length === 0;
   const hitCount = cards.filter((c) => c.status === "hit").length;
   const headword = cards.find((c) => c.status === "hit")?.entries[0]?.headword ?? "";
-  // 词头那一行：查到了才有；查下一个词的结果还没到时先留着上一个，免得下面的卡片跳上跳下
+  // 词头那一行：查到了才有（中文词没有词典收也有，拼音、笔画是自带的）；查下一个词的结果还没到时先留着上一个，免得下面的卡片跳上跳下
   const showHeadword = (useSettings((s) => s.settings?.appearance.headwordFont) ?? "theme") !== "none";
   const lastHead = useRef("");
+  const hanOnly = !!done && hitCount === 0 && !!handle && isHan(handle.query.trim());
   if (hitCount > 0 && handle) lastHead.current = headword || handle.normalized || handle.query;
+  else if (hanOnly) lastHead.current = handle.query.trim();
   else if (!handle || done) lastHead.current = "";
-  const headSeq = hitCount > 0 && handle && committed?.query === handle.query.trim() ? committed.seq : null;
+  const headSeq = (hitCount > 0 || hanOnly) && handle && committed?.query === handle.query.trim() ? committed.seq : null;
   // 查 left 时词典给的是 left：提示它也可能是 leave 的变形（结果里已经有 leave 的就不提示）
   const base = handle?.base ?? null;
   const otherForm =
@@ -386,7 +389,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
         {actions}
       </div>
 
-      {showHeadword && lastHead.current && <HeadwordRow word={lastHead.current} seq={headSeq} cards={cards} />}
+      {showHeadword && lastHead.current && <HeadwordRow word={lastHead.current} seq={headSeq} cards={cards} missed={hanOnly} onLookup={lookupWord} />}
 
       {otherForm && handle && (
         <p className={styles.otherForm}>

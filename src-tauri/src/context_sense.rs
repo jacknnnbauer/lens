@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use serde::{Deserialize, Serialize};
 
 use crate::coca::Coca;
-use crate::wordnet::WordNet;
+use crate::wordnet::{WordNet, ADJ, ADV};
 use crate::senses::{self, AtlasInput, Cluster, SenseAtlas};
 
 #[derive(Debug, Clone, Deserialize)]
@@ -58,15 +58,6 @@ pub struct ContextSense {
     /// 词性与搭配都支持、且领先明显
     pub confident: bool,
 }
-
-/// 以 -ly 结尾但不是副词的常见词（名词、形容词、动词）
-const LY_NOT_ADVERB: &[&str] = &[
-    "family", "supply", "reply", "apply", "ally", "rally", "belly", "jelly", "bully", "fly", "july", "italy", "assembly",
-    "anomaly", "monopoly", "melancholy", "holy", "ugly", "friendly", "lovely", "likely", "unlikely", "early", "daily",
-    "weekly", "monthly", "yearly", "only", "silly", "elderly", "costly", "lonely", "lively", "deadly", "orderly", "worldly",
-    "timely", "manly", "womanly", "cowardly", "scholarly", "heavenly", "lowly", "comely", "curly", "burly", "surly", "oily",
-    "chilly", "hilly", "jolly", "woolly", "smelly", "bubbly", "wobbly", "prickly", "ghostly", "kindly", "sickly", "homely",
-];
 
 const DETERMINERS: &[&str] = &[
     "the", "a", "an", "this", "that", "these", "those", "my", "your", "his", "her", "its", "our", "their", "some", "any", "no",
@@ -126,9 +117,39 @@ fn words_of(sentence: &str) -> Vec<(String, usize)> {
     out
 }
 
+/// -ly 结尾的词是不是副词
+#[derive(Debug, PartialEq)]
+enum Ly {
+    Adverb,
+    /// 副词之外还有别的词性（daily、poorly）：看句中位置
+    Either,
+    No,
+}
+
+/// 先看 WordNet 记的词性；它没有的词，词根是形容词才算副词（fiddly 来自动词 fiddle，不算）
+fn ly_kind(w: &str, wordnet: Option<&WordNet>) -> Ly {
+    let Some(wn) = wordnet else { return Ly::Adverb };
+    let poses = wn.poses(w);
+    if poses == ADV {
+        return Ly::Adverb;
+    }
+    if poses != 0 {
+        return if poses & ADV != 0 { Ly::Either } else { Ly::No };
+    }
+    let Some(stem) = w.strip_suffix("ly") else { return Ly::No };
+    let mut roots = vec![stem.to_string(), format!("{stem}le"), format!("{stem}l"), format!("{stem}e")];
+    roots.extend(stem.strip_suffix('i').map(|x| format!("{x}y")));
+    roots.extend(stem.strip_suffix("al").map(str::to_string));
+    if roots.iter().any(|r| wn.poses(r) & ADJ != 0) {
+        Ly::Adverb
+    } else {
+        Ly::No
+    }
+}
+
 /// 句中词性：返回 (词性, 理由)
 /// `pause_after`：这个词后面紧跟逗号、分号等停顿（acknowledged, that …），后面的词就不是它的宾语
-fn guess_pos(words: &[(String, usize)], at: usize, headword: &str, pause_after: bool) -> (Option<&'static str>, String) {
+fn guess_pos(words: &[(String, usize)], at: usize, headword: &str, pause_after: bool, wordnet: Option<&WordNet>) -> (Option<&'static str>, String) {
     let w = words[at].0.as_str();
     let prev = at.checked_sub(1).map(|i| words[i].0.as_str());
     let next = words.get(at + 1).map(|x| x.0.as_str());
@@ -136,8 +157,15 @@ fn guess_pos(words: &[(String, usize)], at: usize, headword: &str, pause_after: 
     let inflected_ing = w != headword && w.ends_with("ing");
     let in_list = |list: &[&str], x: Option<&str>| x.is_some_and(|x| list.contains(&x));
 
-    if w.len() > 4 && w.ends_with("ly") && !LY_NOT_ADVERB.contains(&w) {
-        return (Some("adv."), format!("{w} 以 -ly 结尾，是副词"));
+    if w.len() > 4 && w.ends_with("ly") {
+        match ly_kind(w, wordnet) {
+            Ly::Adverb => return (Some("adv."), format!("{w} 以 -ly 结尾，是副词")),
+            // poorly designed：后面紧跟分词时是修饰它的副词
+            Ly::Either if next.is_some_and(|n| n.len() > 4 && (n.ends_with("ed") || n.ends_with("ing"))) => {
+                return (Some("adv."), format!("{w} 修饰后面的 {}，是副词", next.unwrap_or_default()));
+            }
+            _ => {}
+        }
     }
     if prev == Some("to") && w == headword && in_list(OBJECT_STARTS, next) {
         return (Some("v."), format!("to {w} 后面接 {}，是动词不定式", next.unwrap_or_default()));
@@ -328,7 +356,7 @@ pub fn analyze(input: &ContextInput, coca: Option<&Coca>, wordnet: Option<&WordN
         input.sentence.encode_utf16().skip(end16).take(2).any(|u| [b',', b';', b':'].iter().any(|p| u == u16::from(*p)))
     });
     let (guessed, guess_reason) = match at {
-        Some(i) => guess_pos(&words, i, &headword, pause_after),
+        Some(i) => guess_pos(&words, i, &headword, pause_after, wordnet),
         None => (None, String::new()),
     };
     // 这个词只有一种词性（词典义项全是副词，或 COCA 里只作副词）：直接用，句中位置的猜测让位
@@ -621,9 +649,7 @@ mod tests {
     #[test]
     fn adverbs_are_adverbs() {
         let w = words_of("with significantly enhanced capabilities");
-        assert_eq!(guess_pos(&w, 1, "significantly", false).0, Some("adv."), "词头本身带 -ly 也是副词");
-        let w = words_of("my family is large");
-        assert_ne!(guess_pos(&w, 1, "family", false).0, Some("adv."));
+        assert_eq!(guess_pos(&w, 1, "significantly", false, None).0, Some("adv."), "词头本身带 -ly 也是副词");
         let mw = r#"<span class="pos">adverb</span><span class="def">in a significant manner; to a significant degree</span>
             <span class="def">it is significant</span>"#;
         let s = "DeepSeek has been updated, with significantly enhanced capabilities.";
@@ -641,6 +667,33 @@ mod tests {
         );
         assert_eq!(r.pos.as_deref(), Some("adv."));
         assert!(r.best.is_some_and(|b| b.label.contains("significant degree") || b.label.contains("manner")), "不在句首，不选「it is significant」");
+    }
+
+    #[test]
+    fn ly_words_follow_wordnet() -> crate::error::Result<()> {
+        let wn = WordNet::load()?;
+        let pos = |s: &str, at: usize| {
+            let w = words_of(s);
+            guess_pos(&w, at, &w[at].0, false, Some(&wn)).0
+        };
+        for w in ["butterfly", "tally", "grizzly", "pearly", "family", "drizzly"] {
+            assert_eq!(ly_kind(w, Some(&wn)), Ly::No, "{w}");
+        }
+        for w in ["daily", "leisurely", "quarterly", "kindly", "poorly", "multiply"] {
+            assert_eq!(ly_kind(w, Some(&wn)), Ly::Either, "{w}");
+        }
+        for w in ["reluctantly", "gently", "fully", "frantically", "happily"] {
+            assert_eq!(ly_kind(w, Some(&wn)), Ly::Adverb, "{w}");
+        }
+        // WordNet 没有的词：看词根
+        assert_eq!((wn.poses("untweetably"), wn.poses("fiddly")), (0, 0));
+        assert_eq!(ly_kind("fiddly", Some(&wn)), Ly::No);
+        assert_eq!(pos("A butterfly landed on her hand.", 1), Some("n."));
+        assert_eq!(pos("You must multiply the numbers.", 2), Some("v."));
+        assert_eq!(pos("It is a leisurely walk.", 3), Some("adj."));
+        assert_eq!(pos("It was poorly designed.", 2), Some("adv."));
+        assert_eq!(pos("He reluctantly agreed.", 1), Some("adv."));
+        Ok(())
     }
 
     #[test]
@@ -724,11 +777,11 @@ mod tests {
     #[test]
     fn pos_rules() {
         let w = words_of("She will address the crowd and has addressed letters.");
-        assert_eq!(guess_pos(&w, 2, "address", false).0, Some("v."));
-        assert_eq!(guess_pos(&w, 7, "address", false).0, Some("v."));
+        assert_eq!(guess_pos(&w, 2, "address", false, None).0, Some("v."));
+        assert_eq!(guess_pos(&w, 7, "address", false, None).0, Some("v."));
         let w = words_of("The company addressed the issue.");
-        assert_eq!(guess_pos(&w, 2, "address", false).0, Some("v."), "前面隔一个词的 the 不能让它变成名词");
+        assert_eq!(guess_pos(&w, 2, "address", false, None).0, Some("v."), "前面隔一个词的 the 不能让它变成名词");
         let w = words_of("The speaker's address was moving.");
-        assert_eq!(guess_pos(&w, 2, "address", false).0, Some("n."));
+        assert_eq!(guess_pos(&w, 2, "address", false, None).0, Some("n."));
     }
 }

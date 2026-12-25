@@ -10,7 +10,8 @@ import { useContextSense } from "../stores/contextSense";
 import { createContextAi } from "../stores/contextAi";
 import type { Card } from "../stores/lookup";
 import styles from "./ContextSenseCard.module.css";
-import { footText, openSettingsAt } from "./ExpressionCard";
+import { openSettingsAt } from "../stores/settingsTarget";
+import { footText } from "./ExpressionCard";
 import shared from "./ExpressionCard.module.css";
 import { splitWords } from "./sentence";
 

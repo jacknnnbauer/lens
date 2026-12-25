@@ -5,7 +5,7 @@ import { Fragment } from "react";
 import { tr } from "../../i18n";
 import type { Breakdown, BreakdownResult } from "../../ipc/sentence";
 import { placePieces } from "../../sentence/place";
-import { useRoute } from "../../stores/route";
+import { openSettingsAt } from "../../stores/settingsTarget";
 import { currentAiName } from "../../ai/services";
 import { useSentences, type SentenceItem } from "../../stores/sentences";
 import styles from "./SentencePanel.module.css";
@@ -119,10 +119,7 @@ function Body({ item }: { item: SentenceItem }) {
         <button
           type="button"
           className={styles.link}
-          onClick={() => {
-            useRoute.getState().go("settings");
-            setTimeout(() => document.getElementById("set-ai")?.scrollIntoView({ block: "start" }), 300);
-          }}
+          onClick={() => openSettingsAt("set-ai")}
         >
           {tr("去填写")}
         </button>

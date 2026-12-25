@@ -25,11 +25,17 @@
   border-bottom: 1px solid var(--line);
 }
 
-/* 设置页里：没有外框，左右和别的设置对齐 */
+/* 设置页里：没有外框；把手挂在线外，词典名对着大标题，按钮收在右线 */
 .inPage .head {
   position: static;
-  padding: 0 0 12px;
+  padding: 0 0 14px;
+  border-bottom: 0;
   background: none;
+}
+
+.inPage .list {
+  padding: 0;
+  border-top: 1px solid var(--line);
 }
 
 .inPage .head h2 {
@@ -37,14 +43,19 @@
 }
 
 .inPage .row {
-  padding-left: 8px;
+  padding-left: 0;
   padding-right: 0;
+}
+
+.inPage .grip {
+  margin-left: -36px;
 }
 
 .inPage .note,
 .inPage .empty {
-  padding-left: 0;
-  padding-right: 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  line-height: 1.7;
 }
 
 .title {

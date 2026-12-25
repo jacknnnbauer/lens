@@ -13,16 +13,7 @@
   text-decoration: underline;
 }
 
-.restore {
-  margin: 0;
-  padding: 12px 0 4px;
-  font-size: 13px;
-}
 
-.choices {
-  display: flex;
-  gap: 8px;
-}
 
 .error,
 small.error {

@@ -9,7 +9,8 @@ import { createTranslate } from "../stores/translate";
 import { useSettings } from "../stores/settings";
 import { toast } from "../stores/toast";
 import { CopyIcon } from "./CopyMenu";
-import { footText, openSettingsAt } from "./ExpressionCard";
+import { openSettingsAt } from "../stores/settingsTarget";
+import { footText } from "./ExpressionCard";
 import shared from "./ExpressionCard.module.css";
 import styles from "./TranslateCard.module.css";
 

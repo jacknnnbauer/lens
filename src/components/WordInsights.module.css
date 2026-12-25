@@ -164,6 +164,7 @@
 .zh {
   color: var(--sub);
   line-height: 1.5;
+  font-family: var(--font-note);
 }
 
 .examples .chip {

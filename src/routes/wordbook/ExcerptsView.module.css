@@ -163,7 +163,7 @@
 
 .quote {
   margin: 0;
-  font-family: var(--font-gloss);
+  font-family: var(--font-note);
   font-size: 15px;
   line-height: 1.65;
   white-space: pre-wrap;
@@ -178,6 +178,7 @@
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
+  font-family: var(--font-note);
 }
 
 .where {

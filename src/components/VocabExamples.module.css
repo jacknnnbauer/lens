@@ -73,7 +73,7 @@
 
 .sentence {
   margin: 0;
-  font-family: var(--font-gloss);
+  font-family: var(--font-note);
   font-size: var(--gloss-size, 17px);
   line-height: 1.55;
 }

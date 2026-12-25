@@ -17,7 +17,7 @@ import { BatchChip, BatchDialog, BatchResumeNotice } from "../../components/batc
 import { HotkeyNotice, useCaptureStatus } from "../../components/HotkeyNotice";
 import { ImmersiveBar, useImmersiveMode } from "../../components/ImmersiveBar";
 import { ContextPanel } from "../../components/ContextPanel";
-import { GearIcon, ImmersiveIcon, WallIcon } from "../../components/icons";
+import { GearIcon, ImmersiveIcon, LibraryIcon, WallIcon } from "../../components/icons";
 import { TitleBar } from "../../components/TitleBar";
 import { useImmersive } from "../../stores/immersive";
 import { isDragGap, SCROLL_ID, scrollRoot, useScrollbarWidth, viewTop } from "./scroll";
@@ -501,6 +501,9 @@ export function MainWindow() {
             // 只留查词相关的按钮，历史、生词本、设置从左侧导航或 Ctrl+H / Ctrl+B / Ctrl+, 进入
             actions={
               <>
+                <button type="button" className={styles.iconBtn} data-ui="tool" aria-label={tr("词典库")} title={tr("词典库（Ctrl+L）")} onClick={() => setLibraryOpen(true)}>
+                  <LibraryIcon />
+                </button>
                 <button type="button" className={styles.iconBtn} data-ui="tool" aria-label={tr("设置")} title={tr("设置（Ctrl+,）")} onClick={() => go("settings")}>
                   <GearIcon />
                 </button>

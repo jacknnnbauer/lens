@@ -1,9 +1,10 @@
-// 「关于」里自带字体的授权文本：点开才读。八份只有第一行（版权人）不同，正文只放一遍。
+// 「关于」里自带字体和汉字数据的授权文本：点开才读。字体的多数只有第一行（版权人）不同，相同的正文只放一遍。
 
 import { useState } from "react";
 import { tr } from "../../i18n";
 import styles from "./FontLicenses.module.css";
 
+const HANZI = () => import("../../../src-tauri/data/HANZI-LICENSE?raw").then((m) => m.default);
 const FILES = import.meta.glob<string>("../../assets/fonts/licenses/*.txt", { query: "?raw", import: "default" });
 
 /** 各字体的版权行，加一份共同的正文 */
@@ -22,11 +23,11 @@ export function mergeLicenses(texts: string[]): string {
 export function FontLicenses() {
   const [text, setText] = useState("");
   const load = () => {
-    if (!text) void Promise.all(Object.values(FILES).map((f) => f())).then((t) => setText(mergeLicenses(t)));
+    if (!text) void Promise.all(Object.values(FILES).map((f) => f())).then(async (t) => setText(`${mergeLicenses(t)}\n\n${"=".repeat(72)}\n\n${await HANZI()}`));
   };
   return (
     <details className={styles.box} onToggle={(e) => e.currentTarget.open && load()}>
-      <summary>{tr("字体授权文本")}</summary>
+      <summary>{tr("字体和汉字数据的授权文本")}</summary>
       <pre tabIndex={0}>{text}</pre>
     </details>
   );

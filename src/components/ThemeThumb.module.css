@@ -17,6 +17,8 @@
   font-size: 17px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .search {

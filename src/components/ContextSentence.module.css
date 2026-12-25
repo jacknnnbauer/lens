@@ -1,6 +1,6 @@
 .sentence {
   margin: 0;
-  font-family: var(--font-gloss);
+  font-family: var(--font-note);
   font-size: 14px;
   line-height: 1.55;
 }

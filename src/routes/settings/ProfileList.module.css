@@ -1,14 +1,11 @@
 .wrap {
-  margin: 4px 0 16px;
+  margin: 0;
 }
 
 .list {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
 }
 
 .item {
@@ -17,14 +14,17 @@
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: 4px 12px 4px 8px;
+  padding: 4px 12px;
+  border-radius: 10px;
 }
 
-.item + .item {
-  border-top: 1px solid var(--line);
+.item:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .grip {
+  /* 把手挂在线外，名字对着中线 */
+  margin-left: -34px;
   flex: none;
   display: flex;
   align-items: center;

@@ -69,13 +69,18 @@ export function collectSettings(root: HTMLElement): SettingEntry[] {
   for (const section of Array.from(root.querySelectorAll<HTMLElement>("section[id^='set-']"))) {
     const name = section.querySelector("h2")?.textContent?.trim() ?? "";
     for (const el of Array.from(section.querySelectorAll<HTMLElement>("h2, label, h3, legend, [data-setting]"))) {
-      const first = el.tagName === "LABEL" ? (el.querySelector(":scope > span") ?? el) : el;
+      // 设置行里专门标了名字的那一小块；卡片标题（h3）归它自己那一项
+      const own = Array.from(el.querySelectorAll("[data-name]")).find((n) => n.closest("[data-setting]") === el);
+      const first = own ?? (el.tagName === "LABEL" ? (el.querySelector(":scope > span") ?? el) : el);
       const title = ownText(first).replace(/\s+/g, " ").trim();
       if (!title || width(title) > MAX_TITLE) continue;
       const key = `${name}|${title}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const hint = el.querySelector("small")?.textContent?.trim() ?? "";
+      const hint = Array.from(el.querySelectorAll("small"))
+        .filter((n) => !el.matches("[data-setting]") || n.closest("[data-setting]") === el)
+        .map((n) => n.textContent?.trim())
+        .join(" ");
       out.push({ title, hint, section: name, aliases: aliasOf.get(normalize(title)) ?? "", el });
     }
   }

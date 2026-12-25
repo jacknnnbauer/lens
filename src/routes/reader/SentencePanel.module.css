@@ -87,7 +87,7 @@ button.item:hover {
 
 .sentence {
   margin: 0;
-  font: 15px/1.9 var(--font-gloss);
+  font: 15px/1.9 var(--font-note);
 }
 
 .skel {
@@ -191,12 +191,14 @@ button.item:hover {
   font-size: 13px;
   line-height: 1.5;
   color: var(--sub);
+  font-family: var(--font-note);
 }
 
 .translation {
   margin: 0;
   font-size: 14px;
   line-height: 1.7;
+  font-family: var(--font-note);
 }
 
 .point {

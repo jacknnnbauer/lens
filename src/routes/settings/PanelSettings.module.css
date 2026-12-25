@@ -1,27 +1,5 @@
-.box {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.box legend {
-  padding: 0;
-  margin-bottom: 6px;
-  font-weight: 600;
-}
-
-.hint {
-  margin: 0 0 10px;
-  font-size: 12px;
-  color: var(--sub);
-}
-
 .list {
-  max-width: 520px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
+  min-width: 0;
 }
 
 /* 一行：拖动把手 + 勾选 + （词典）移除 */
@@ -30,11 +8,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 2px 8px 2px 4px;
+  padding: 4px 12px;
+  border-radius: 10px;
 }
 
-.row + .row {
-  border-top: 1px solid var(--line);
+.row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 
 .row[data-dragging] {
@@ -79,6 +58,8 @@
 }
 
 .grip {
+  /* 把手挂在线外，名字对着中线 */
+  margin-left: -34px;
   flex: none;
   display: flex;
   align-items: center;
@@ -108,22 +89,4 @@
   font-size: 12px;
   color: var(--sub);
   cursor: pointer;
-}
-
-.add {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 10px;
-  font-size: 13px;
-}
-
-.add select {
-  min-width: 0;
-  max-width: 360px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
-  color: var(--text);
 }

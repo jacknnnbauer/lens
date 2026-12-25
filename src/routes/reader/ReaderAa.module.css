@@ -19,12 +19,6 @@
 }
 
 /* 设置页里 */
-.inPage {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 420px;
-}
 
 .row {
   display: flex;
@@ -107,7 +101,53 @@
 
 .check {
   display: flex;
+  flex-direction: row-reverse;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   cursor: pointer;
+}
+
+/* 设置页里：和别的设置一样，一项一行，控件靠右 */
+.inPage > * {
+  min-height: 46px;
+  padding: 7px 12px;
+}
+
+.inPage > .line {
+  display: none;
+}
+
+.inPage .row > :first-child {
+  margin-right: auto;
+  color: var(--text);
+}
+
+.inPage .choice,
+.inPage .row input[type="range"] {
+  flex: 0 1 260px;
+}
+
+.inPage .row select {
+  flex: 0 1 auto;
+  margin-right: -6px;
+  padding: 5px 22px 5px 8px;
+  border: 0;
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--faint) 50% 64%, transparent 64%) right 11px center / 6px 6px no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--faint) 50% 64%, transparent 64%) right 6px center / 6px 6px no-repeat;
+  color: var(--sub);
+  text-align-last: right;
+  cursor: pointer;
+}
+
+.inPage .row select:hover {
+  background-color: var(--raised);
+  color: var(--text);
+}
+
+.inPage .row select option {
+  background: var(--panel);
+  color: var(--text);
 }

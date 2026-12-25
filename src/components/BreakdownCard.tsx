@@ -8,7 +8,7 @@ import { tr } from "../i18n";
 import { BreakdownView } from "../routes/reader/SentencePanel";
 import { breakdownFit } from "../sentence/select";
 import { createBreakdown } from "../stores/breakdown";
-import { openSettingsAt } from "./ExpressionCard";
+import { openSettingsAt } from "../stores/settingsTarget";
 import shared from "./ExpressionCard.module.css";
 
 export function BreakdownCard({ sentence }: { sentence: string }) {

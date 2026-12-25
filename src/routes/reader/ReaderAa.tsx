@@ -151,12 +151,12 @@ function Fields({ original, marks, onMarks, autoSave, onAutoSave }: Props) {
       <Level />
       {!original && (
         <label className={styles.check}>
-          <input type="checkbox" checked={marks} onChange={(e) => onMarks(e.target.checked)} />
+          <input type="checkbox" role="switch" checked={marks} onChange={(e) => onMarks(e.target.checked)} />
           {tr("标出生词")}
         </label>
       )}
       <label className={styles.check} title={tr("点词查到后，连同所在句子收进生词本；你词汇量以内的词只查不收")}>
-        <input type="checkbox" checked={autoSave} onChange={(e) => onAutoSave(e.target.checked)} />
+        <input type="checkbox" role="switch" checked={autoSave} onChange={(e) => onAutoSave(e.target.checked)} />
         {tr("查词自动收藏")}
       </label>
     </>

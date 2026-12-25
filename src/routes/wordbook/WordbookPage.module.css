@@ -240,7 +240,7 @@
 
 .quote {
   margin: 0;
-  font-family: var(--font-gloss);
+  font-family: var(--font-note);
   font-size: 15px;
   line-height: 1.55;
   color: var(--sub);
@@ -432,7 +432,7 @@
 }
 
 .cardQuote {
-  font-family: var(--font-gloss);
+  font-family: var(--font-note);
   font-size: 16px;
   line-height: 1.55;
 }

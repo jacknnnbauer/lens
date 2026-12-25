@@ -203,7 +203,7 @@
   overflow: hidden;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
-  font: 13px/1.55 var(--font-gloss);
+  font: 13px/1.55 var(--font-note);
   quotes: none;
 }
 

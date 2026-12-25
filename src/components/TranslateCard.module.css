@@ -1,7 +1,7 @@
 /* 整句翻译卡片：外框、标题、页脚沿用「英文怎么说」卡片 */
 .zh {
   margin: 0;
-  font-family: var(--font-gloss);
+  font-family: var(--font-note);
   font-size: var(--gloss-size, 17px);
   line-height: 1.6;
   color: var(--text);

@@ -158,3 +158,19 @@ export const GripIcon = ({ size = 16 }) => (
     <circle cx="10.5" cy="12.5" r="1.4" />
   </svg>
 );
+
+const GROUP_ICONS = {
+  book: "M4 5.5A2.5 2.5 0 016.5 3H20v15H6.5A2.5 2.5 0 004 20.5zM4 20.5A2.5 2.5 0 006.5 21H20v-3",
+  look: "M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18M12 8h7.5M12 12h9M12 16h7.5",
+  find: "M11 4a7 7 0 100 14 7 7 0 000-14zM16.2 16.2L21 21",
+  read: "M12 6C10 4.5 7 4 3 4v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14",
+  ai: "M12 3l1.9 5.6 5.6 1.9-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9zM19 16v5M16.5 18.5h5",
+  box: "M4 8h16v12H4zM3 4h18v4H3zM10 12h4",
+};
+
+/** 设置左侧六个大类的图标 */
+export const GroupIcon = ({ name, size = 18 }: { name: keyof typeof GROUP_ICONS; size?: number }) => (
+  <svg {...base(size)} strokeWidth={1.6}>
+    <path d={GROUP_ICONS[name]} />
+  </svg>
+);

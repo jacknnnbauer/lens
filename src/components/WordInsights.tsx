@@ -4,9 +4,8 @@
 import { useEffect, useState } from "react";
 import { tr } from "../i18n";
 import { aiExamples, aiKeyStatus, cocaLookup, cocaStatus, expandCollocate, type CocaEntry, type Examples } from "../ipc/ai";
-import { useRoute } from "../stores/route";
+import { openSettingsAt } from "../stores/settingsTarget";
 import { useSettings } from "../stores/settings";
-import { scrollRoot } from "../windows/main/scroll";
 import { VocabExamples } from "./VocabExamples";
 import { clauseName, styleKey } from "../ai/style";
 import { examplesText } from "../ai/examplesText";
@@ -34,13 +33,7 @@ const POS: Record<string, string> = {
 const GROUP: Record<string, string> = { adj: "形容词", noun: "名词", verb: "动词", adv: "副词", misc: "其他", all: "搭配" };
 const REGISTER: Record<string, string> = { S: "口语", F: "小说", M: "杂志", N: "报纸", A: "学术" };
 
-export function openAiSettings() {
-  useRoute.getState().go("settings");
-  setTimeout(() => {
-    document.getElementById("set-ai")?.scrollIntoView({ block: "start" });
-    if (!document.getElementById("set-ai")) scrollRoot().scrollTo(0, 0);
-  }, 50);
-}
+export const openAiSettings = () => openSettingsAt("set-ai");
 
 export function CocaSection({ word }: { word: string }) {
   const [entries, setEntries] = useState<CocaEntry[] | null>(null);

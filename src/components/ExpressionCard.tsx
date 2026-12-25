@@ -10,30 +10,17 @@ import type { EntryResult, ExpressionResult } from "../ipc/expression";
 import { useExpression } from "../stores/expression";
 import { currentAiName } from "../ai/services";
 import { useSettings } from "../stores/settings";
-import { useRoute } from "../stores/route";
 import { toast } from "../stores/toast";
 import { isoMinute } from "../export-templates/template";
 import { splitWords } from "./sentence";
 import { CopyIcon } from "./CopyMenu";
 import { useAiReady } from "../ai/useAiReady";
 import { withEngine } from "../search/engines";
+import { openSettingsAt } from "../stores/settingsTarget";
 import { openSearch, useDefaultEngine, useSearchMenu } from "../search/SearchMenu";
 import styles from "./ExpressionCard.module.css";
 
 const EDIT = "__edit__";
-
-/** 打开设置并滚到某一节（设置页按需加载，等它出现再滚） */
-export function openSettingsAt(id: string) {
-  useRoute.getState().go("settings");
-  let n = 0;
-  const t = setInterval(() => {
-    const el = document.getElementById(id);
-    if (el || ++n > 40) {
-      clearInterval(t);
-      el?.scrollIntoView({ block: "start" });
-    }
-  }, 100);
-}
 
 // 和长难句拆解一样按 1 美元 ≈ 7.2 元折算
 const fen = (usd: number) => (usd * 7.2 * 100 < 0.1 ? tr("不到 0.1 分") : tr("{n} 分", { n: (usd * 7.2 * 100).toFixed(1) }));

@@ -7,6 +7,7 @@ import { tr } from "../../i18n";
 import type { PanelItem } from "../../ipc/settings";
 import { useDicts } from "../../stores/dicts";
 import { useSettings } from "../../stores/settings";
+import { Card, Row } from "./rows";
 import styles from "./PanelSettings.module.css";
 
 export function PanelSettings() {
@@ -33,9 +34,7 @@ export function PanelSettings() {
   const addable = dicts.filter((d) => !ids.includes(DICT_PREFIX + d.id));
 
   return (
-    <fieldset className={styles.box}>
-      <legend>{tr("右侧栏内容")}</legend>
-      <p className={styles.hint}>{tr("勾选要显示的内容，拖动左侧把手（或 Alt+↑ / Alt+↓）调整先后。加进来的词典只显示当前配置组里查到的词条。")}</p>
+    <Card title={tr("右侧栏内容")} hint={tr("勾选要显示的内容，拖动左侧把手（或 Alt+↑ / Alt+↓）调整先后。加进来的词典只显示当前配置组里查到的词条。")}>
       <div className={styles.list}>
         {panel.map((p, i) => {
           const isDict = dictIdOf(p.id) !== null;
@@ -69,9 +68,9 @@ export function PanelSettings() {
         })}
       </div>
       {addable.length > 0 && (
-        <label className={styles.add}>
-          <span>{tr("添加词典")}</span>
+        <Row label={tr("添加词典")} asLabel>
           <select
+            aria-label={tr("添加词典")}
             value=""
             onChange={(e) => {
               if (e.target.value) save([...panel, { id: DICT_PREFIX + e.target.value, show: true }]);
@@ -84,8 +83,8 @@ export function PanelSettings() {
               </option>
             ))}
           </select>
-        </label>
+        </Row>
       )}
-    </fieldset>
+    </Card>
   );
 }

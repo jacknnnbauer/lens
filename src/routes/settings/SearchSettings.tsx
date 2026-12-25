@@ -5,6 +5,7 @@ import { useState } from "react";
 import { tr } from "../../i18n";
 import { useSettings } from "../../stores/settings";
 import { BUILTIN_ENGINES, allEngines, engineName, pickEngine, templateError, type SearchEngine } from "../../search/engines";
+import { Card, Fold, Section, Select } from "./rows";
 import styles from "./SettingsPage.module.css";
 
 export function SearchSettings() {
@@ -34,40 +35,26 @@ export function SearchSettings() {
   };
 
   return (
-    <section id="set-search" className={styles.section} aria-labelledby="h-search">
-      <h2 id="h-search">{tr("网页搜索")}</h2>
-      <p className={styles.hint}>
-        {tr("不花钱查「英文怎么说」和例句：没配 AI 时点这两张卡片的标题，用默认引擎搜；配了 AI 也可以右键标题挑引擎搜。Lens 只打开网页，不抓取搜索结果。")}
-      </p>
-      <label className={styles.row}>
-        <span>{tr("默认搜索引擎")}</span>
-        <select value={current.id} onChange={(e) => void update({ search: { engine: e.target.value } })}>
-          {allEngines(custom).map((e) => (
-            <option key={e.id} value={e.id}>
-              {engineName(e)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <fieldset className={styles.fieldset}>
-        <legend>{tr("在哪打开")}</legend>
-        {(
-          [
-            ["lens", "Lens 网页窗口", "不用切到浏览器，窗口一直复用"],
-            ["browser", "系统浏览器", "能用浏览器里登录的账号和插件"],
-          ] as const
-        ).map(([id, label, hint]) => (
-          <label key={id} className={styles.radioRow}>
-            <input type="radio" name="search-open" checked={(search.openIn ?? "lens") === id} onChange={() => void update({ search: { openIn: id } })} />
-            <span>
-              {tr(label)}
-              <small>{tr(hint)}</small>
-            </span>
-          </label>
-        ))}
-      </fieldset>
-      <fieldset className={styles.fieldset}>
-        <legend>{tr("自定义搜索引擎")}</legend>
+    <Section id="search" title={tr("网页搜索")} intro={tr("没配 AI 时，点「英文怎么说」「双语例句」的标题就用它搜。")}>
+      <Card title={tr("搜索引擎")}>
+        <Select
+          label="默认搜索引擎"
+          hint="不花钱查「英文怎么说」和例句：没配 AI 时点这两张卡片的标题，用默认引擎搜；配了 AI 也可以右键标题挑引擎搜。Lens 只打开网页，不抓取搜索结果。"
+          value={current.id}
+          options={allEngines(custom).map((e) => [e.id, engineName(e)] as [string, string])}
+          onChange={(engine) => void update({ search: { engine } })}
+        />
+        <Select
+          label="在哪打开"
+          hint="Lens 网页窗口：不用切到浏览器，窗口一直复用。系统浏览器：能用浏览器里登录的账号和插件。"
+          value={search.openIn ?? "lens"}
+          options={[
+            ["lens", "Lens 网页窗口"],
+            ["browser", "系统浏览器"],
+          ]}
+          onChange={(openIn) => void update({ search: { openIn } })}
+        />
+        <Fold label={tr("自定义搜索引擎")} value={custom.length ? tr("{n} 个", { n: custom.length }) : tr("没有")}>
         <p className={styles.hint}>{tr("网址里用 {word} 代表要搜的内容，例如 https://dict.youdao.com/result?word={word}&lang=en。自定义引擎只填原词，不加「英文怎么说」「例句」。")}</p>
         {custom.map((c) => (
           <div key={c.id} className={styles.audienceRow}>
@@ -96,7 +83,8 @@ export function SearchSettings() {
             {error}
           </p>
         )}
-      </fieldset>
-    </section>
+        </Fold>
+      </Card>
+    </Section>
   );
 }

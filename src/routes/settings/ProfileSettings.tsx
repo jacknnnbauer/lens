@@ -5,6 +5,7 @@ import { useDicts } from "../../stores/dicts";
 import { useSettings } from "../../stores/settings";
 import { tr } from "../../i18n";
 import { ProfileList } from "./ProfileList";
+import { Card, Section, Select } from "./rows";
 import styles from "./SettingsPage.module.css";
 
 /** 阅读页点词用哪组词典：跟随当前配置组、固定某一组，或自选（表格多一列「阅读」） */
@@ -23,23 +24,13 @@ function ReadingDicts() {
     else update({ reading: { profile: v } });
   };
   return (
-    <>
-      <div className={styles.grid2}>
-        <label className={styles.row}>
-          <span>{tr("阅读时的词典")}</span>
-          <select value={current} onChange={(e) => onChange(e.target.value)}>
-            <option value="">{tr("跟随当前配置组")}</option>
-            <option value="custom">{tr("自选词典（在下面的表里勾选）")}</option>
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {tr("配置组「{name}」· {n} 部", { name: tr(p.name), n: p.dictCount })}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <p className={styles.hint}>{tr("阅读页点词时右栏「释义」用哪些词典。选「自选词典」后，表格最右边多出「阅读页」一列，勾上要用的词典；顺序和词典库一致（Ctrl+L 里拖动调整）。")}</p>
-    </>
+    <Select
+      label="阅读时的词典"
+      hint="阅读页点词时右栏「释义」用哪些词典。选「自选词典」后，表格最右边多出「阅读页」一列，勾上要用的词典；顺序和词典库一致（Ctrl+L 里拖动调整）。"
+      value={current}
+      options={[["", "跟随当前配置组"], ["custom", "自选词典"], ...profiles.map((p) => [p.id, tr("配置组「{name}」· {n} 部", { name: tr(p.name), n: p.dictCount })] as [string, string])]}
+      onChange={onChange}
+    />
   );
 }
 
@@ -61,14 +52,15 @@ export function ProfileSettings() {
     update({ reading: { dicts: on ? [...readingDicts.filter((d) => d !== id), id] : readingDicts.filter((d) => d !== id) } });
 
   return (
-    <section id="set-profiles" className={styles.section} aria-labelledby="h-profiles">
-      <h2 id="h-profiles">{tr("场景配置组")}</h2>
-      <p className={styles.hint}>{tr("按用途或语种分组（如「英语」「日语」），每组勾自己的词典。双击名称改名，拖动左侧把手调整先后，左侧栏和 Ctrl+1…9 跟着这个顺序。")}</p>
-      <ProfileList />
-      {dicts.length > 0 && <ReadingDicts />}
+    <Section id="profiles" title={tr("场景配置组")} intro={tr("按用途或语种分组（如「英语」「日语」），每组勾自己的词典，左侧栏或 Ctrl+1…9 切换。")}>
+      <Card title={tr("配置组")} hint={tr("双击名称改名，拖动左侧把手调整先后，左侧栏和 Ctrl+1…9 跟着这个顺序。")} plain>
+        <ProfileList />
+      </Card>
       {dicts.length === 0 ? (
-        <p className={styles.hint}>{tr("还没有导入词典。")}</p>
+        <p className={styles.intro}>{tr("还没有导入词典。")}</p>
       ) : (
+        <Card title={tr("每组用哪些词典")} hint={tr("勾选每个场景查词时用哪些词典，同一部词典可以用在多个场景。词典的先后顺序在词典库（Ctrl+L）里拖动调整。")}>
+          <ReadingDicts />
         <div className={styles.matrixWrap}>
           <table className={styles.matrix}>
             <thead>
@@ -136,10 +128,8 @@ export function ProfileSettings() {
             </tbody>
           </table>
         </div>
+        </Card>
       )}
-      <p className={styles.hint}>
-        {tr("勾选每个场景查词时用哪些词典，同一部词典可以用在多个场景。左侧栏或 Ctrl+1…9 切换场景；词典的先后顺序在词典库（Ctrl+L）里拖动调整。")}
-      </p>
-    </section>
+    </Section>
   );
 }

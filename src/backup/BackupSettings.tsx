@@ -5,6 +5,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useState } from "react";
 import { tr } from "../i18n";
 import { backupAutoNow, backupCreate, backupInfo, backupInspect, type BackupInfo } from "../ipc/backup";
+import { Row } from "../routes/settings/rows";
 import row from "../routes/settings/SettingsPage.module.css";
 import { useSettings } from "../stores/settings";
 import { toast } from "../stores/toast";
@@ -72,53 +73,45 @@ export function BackupSettings() {
 
   return (
     <>
-      <div className={row.row}>
-        <span>
-          {tr("备份")}
-          <small>{asking ? tr("书和 PDF 一共 {size}，要一起存吗？", { size: megabytes(info?.booksBytes ?? 0) }) : last}</small>
-        </span>
+      <Row label={tr("备份")} note={error ?? (asking ? tr("书和 PDF 一共 {size}，要一起存吗？", { size: megabytes(info?.booksBytes ?? 0) }) : last)} noteRole={error ? "alert" : undefined}>
         {asking ? (
-          <span className={styles.choices}>
+          <>
             <button type="button" className={row.ghost} onClick={() => void save(false)}>
               {tr("不带书")}
             </button>
             <button type="button" className={row.ghost} onClick={() => void save(true)}>
               {tr("连书一起")}
             </button>
-          </span>
+          </>
         ) : (
-          <button type="button" className={row.ghost} disabled={saving} onClick={() => ((info?.booksBytes ?? 0) > ASK_ABOUT_BOOKS ? setAsking(true) : void save(true))}>
-            {saving ? tr("正在存…") : tr("存一份备份…")}
-          </button>
+          <>
+            <button type="button" className={row.textBtn} onClick={() => void pickBackup()}>
+              {tr("从备份恢复…")}
+            </button>
+            <button type="button" className={row.ghost} disabled={saving} onClick={() => ((info?.booksBytes ?? 0) > ASK_ABOUT_BOOKS ? setAsking(true) : void save(true))}>
+              {saving ? tr("正在存…") : tr("存一份备份…")}
+            </button>
+          </>
         )}
-      </div>
-      <div className={row.row}>
-        <span>
-          {tr("每天自动备份")}
-          <small>
+      </Row>
+      <Row
+        label={tr("每天自动备份")}
+        note={
+          <>
             {tr("保留最近 7 天，不含书。存在")}{" "}
             <button type="button" className={styles.link} title={tr("换一个文件夹，比如 OneDrive 里的，电脑坏了也不怕")} onClick={() => void pickFolder()}>
               {info?.dir}
             </button>
-          </small>
-          {auto && info?.error && (
-            <small role="alert" className={styles.error}>
-              {tr("上次自动备份没有存到这个文件夹：{error}", { error: info.error })}
-            </small>
-          )}
-        </span>
-        <input type="checkbox" role="switch" className={row.switch} aria-label={tr("每天自动备份")} checked={auto} onChange={(e) => void change({ autoBackup: e.target.checked })} />
-      </div>
-      {error && (
-        <p role="alert" className={styles.error}>
-          {error}
-        </p>
-      )}
-      <p className={styles.restore}>
-        <button type="button" className={styles.link} onClick={() => void pickBackup()}>
-          {tr("从备份恢复…")}
-        </button>
-      </p>
+            {auto && info?.error && (
+              <span role="alert" className={styles.error}>
+                {tr("上次自动备份没有存到这个文件夹：{error}", { error: info.error })}
+              </span>
+            )}
+          </>
+        }
+      >
+        <input type="checkbox" role="switch" aria-label={tr("每天自动备份")} checked={auto} onChange={(e) => void change({ autoBackup: e.target.checked })} />
+      </Row>
       {candidate && <RestoreDialog candidate={candidate} onClose={() => setCandidate(null)} />}
     </>
   );

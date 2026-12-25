@@ -57,6 +57,7 @@ function CardDictSelect() {
 import { ExcerptsView } from "./ExcerptsView";
 import { exportExcerptsMarkdown, exportExcerptsPdf } from "./excerptsExport";
 import type { Excerpt } from "../../ipc/annotations";
+import { familiarWeight } from "../../headword/logic";
 import styles from "./WordbookPage.module.css";
 import { tr } from "../../i18n";
 
@@ -259,13 +260,13 @@ function ContextCard({ word, onLookup }: { word: Word; onLookup: (w: string) => 
               “<Sentence ctx={ctx} />”
             </span>
           ) : (
-            <span className={styles.cardWord}>{word.lemma}</span>
+            <span className={styles.cardWord} style={{ fontWeight: familiarWeight(word.familiarity) }}>{word.lemma}</span>
           )}
           {ctx && <span className={styles.cardSource}>{sourceText(ctx)}</span>}
         </>
       ) : (
         <>
-          <span className={styles.cardWord}>{word.lemma}</span>
+          <span className={styles.cardWord} style={{ fontWeight: familiarWeight(word.familiarity) }}>{word.lemma}</span>
           {ctx && (
             <span className={styles.cardBackQuote}>
               “<Sentence ctx={ctx} />”
@@ -499,7 +500,7 @@ export function WordbookPage({ onLookup, active }: Props) {
               <li key={w.id} className={styles.row}>
                 <div className={styles.rowMain}>
                   <div className={styles.line}>
-                    <button type="button" className={styles.wordBtn} onClick={() => onLookup(w.lemma)}>
+                    <button type="button" className={styles.wordBtn} style={{ fontWeight: familiarWeight(w.familiarity) }} onClick={() => onLookup(w.lemma)}>
                       {w.lemma}
                     </button>
                     {shownBrief(w) && <span className={styles.brief}>{shownBrief(w)}</span>}

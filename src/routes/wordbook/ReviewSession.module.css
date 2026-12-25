@@ -74,7 +74,7 @@
 }
 
 .bare {
-  font-family: var(--font-gloss);
+  font-family: var(--font-headword);
   font-size: 34px;
   font-weight: 600;
 }
@@ -100,7 +100,7 @@
 }
 
 .word {
-  font-family: var(--font-gloss);
+  font-family: var(--font-headword);
   font-size: 26px;
   font-weight: 600;
 }

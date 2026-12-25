@@ -78,6 +78,8 @@ export interface Layout {
   mergeTitleBar: boolean;
   /** 融进侧栏时中栏也铺满到窗口顶端（标题栏浮在内容上）；只在 mergeTitleBar 时生效 */
   fillTop: boolean;
+  /** 词头滚出去以后，收进标题栏中间 */
+  headwordTag: boolean;
 }
 
 export interface PanelItem {

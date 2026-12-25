@@ -544,6 +544,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
             ]}
             onChange={(v) => setL(titleBarFlags(v))}
           />
+          <Toggle label="词头收进标题栏" hint="查词页往下滚、词头看不见以后，标题栏中间显示正在看的词，点它回到顶部" checked={l.headwordTag} onChange={(v) => setL({ headwordTag: v })} />
         </Card>
         <Card title={tr("显示哪些")}>
           <Toggle label="显示左侧导航" checked={l.showNav} onChange={(v) => setL({ showNav: v })} />

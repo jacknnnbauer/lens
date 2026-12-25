@@ -667,6 +667,8 @@ export const en: Record<string, string> = {
   "无衬线 · Instrument Sans + 微软雅黑": "Sans · Instrument Sans + Microsoft YaHei",
   "词头字体": "Headword font",
   "中文字体": "Chinese font",
+  "词头收进标题栏": "Show the headword in the title bar",
+  "查词页往下滚、词头看不见以后，标题栏中间显示正在看的词，点它回到顶部": "Once the headword scrolls out of view, the title bar shows the word you are reading. Click it to go back to the top.",
   "界面与动画": "Interface and motion",
   "服务": "Service",
   "查询方式": "Lookups",

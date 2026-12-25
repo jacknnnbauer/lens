@@ -118,6 +118,8 @@ pub struct Layout {
     pub merge_title_bar: bool,
     /// 融进侧栏时，中栏也铺满到窗口顶端：标题栏浮在内容上，往下滚时卡片从它底下穿过（只在 merge_title_bar 时生效）
     pub fill_top: bool,
+    /// 词头滚出去以后，收进标题栏中间
+    pub headword_tag: bool,
 }
 
 /// 右侧栏的一项
@@ -149,6 +151,7 @@ impl Default for Layout {
             start_compact: true,
             merge_title_bar: true,
             fill_top: true,
+            headword_tag: true,
             nav_width: 220,
             context_width: 280,
             panel: default_panel(),
@@ -858,6 +861,8 @@ mod tests {
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height, a.reader_font.as_str(), a.reader_theme.as_str()), ("page", 1.75, "serif", ""));
         assert_eq!((a.reader_width.as_str(), a.reader_para.as_str()), ("mid", "space"));
         assert_eq!((a.gloss_font.as_str(), a.headword_font.as_str(), a.han_font.as_str()), ("serif", "theme", "study"));
+        assert!(store.get()?.layout.headword_tag);
+        assert!(!store.patch(json!({ "layout": { "headwordTag": false } }))?.layout.headword_tag);
         let a = store.patch(json!({ "appearance": { "readerMode": "scroll" } }))?.appearance;
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height), ("scroll", 1.75));
         Ok(())

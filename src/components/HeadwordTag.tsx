@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { useHeadwordAway } from "../headword/store";
 import { tr } from "../i18n";
 import { useRoute } from "../stores/route";
+import { useSettings } from "../stores/settings";
 import { scrollToTop } from "../windows/main/scroll";
 import styles from "./HeadwordTag.module.css";
 
@@ -12,9 +13,10 @@ const DRAG_PX = 4;
 
 export function HeadwordTag() {
   const { word, away } = useHeadwordAway();
+  const on = useSettings((s) => s.settings?.layout.headwordTag) ?? true;
   const shown = useRoute((s) => s.page) === "lookup" && away;
   const press = useRef<{ x: number; y: number } | null>(null);
-  if (!word) return null;
+  if (!word || !on) return null;
   return (
     <button
       type="button"

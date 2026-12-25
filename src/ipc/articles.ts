@@ -156,11 +156,20 @@ export interface SearchResults {
   /** 最多 500 处；total 是一共几处 */
   hits: SearchHit[];
   total: number;
+  /** 按正则找的：写法（不带两头的 /） */
+  regex: string | null;
+  /** 正则写错了：哪里不对 */
+  error: string | null;
 }
 
 /** 在一本书（一篇文章）的正文里找 */
 export function searchBook(id: number, query: string): Promise<SearchResults | null> {
   return invoke<SearchResults | null>("book_search", { id, query });
+}
+
+/** 正则在排好的各段正文里的命中：[第几段, 起, 止] */
+export function bookRegexRanges(pattern: string, paras: string[]): Promise<[number, number, number][]> {
+  return invoke<[number, number, number][]>("book_regex_ranges", { pattern, paras });
 }
 
 /** PDF 书：记住上次用的视图和原版页面看到第几页 */

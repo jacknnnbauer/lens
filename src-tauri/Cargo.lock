@@ -2262,6 +2262,7 @@ dependencies = [
  "memmap2",
  "ogg",
  "percent-encoding",
+ "regex",
  "reqwest",
  "ripemd",
  "roxmltree",

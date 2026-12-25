@@ -7,7 +7,8 @@ import { findQuote, fold, mergeLines, outward, type Box, type Folded, type Quote
 import { layerText, rangeOf, selectedPart, type LayerText } from "../../pdf/pageLayer";
 import { pagesOf, selectionText, type PageSelection } from "../../pdf/pageAnchor";
 import { pageFor } from "../../pdf/viewMap";
-import { findHits, type Matcher } from "./findHits";
+import type { SearchResults } from "../../ipc/articles";
+import { findHits } from "./findHits";
 import { motionReduced } from "../../theme/motion";
 import styles from "./PdfPages.module.css";
 
@@ -25,6 +26,8 @@ export interface PdfGoal extends Quote {
 /** 跳过去以后那一处停在视野上部的这个高度 */
 const LAND = 0.3;
 const FLASH_MS = 1600;
+/** 按章里的位置估出来的页码，最多差这么几页 */
+const NEAR = 4;
 
 interface PageText extends LayerText {
   folded: Folded;
@@ -32,7 +35,7 @@ interface PageText extends LayerText {
 
 export class PdfMarks {
   private items: Annotation[] = [];
-  private find: Matcher | null = null;
+  private find: SearchResults | null = null;
   private now: { page: number; goal: PdfGoal } | null = null;
   private pages = new Map<number, PageText>();
   private folds = new Map<number, Promise<{ text: string; folded: Folded }>>();
@@ -66,7 +69,7 @@ export class PdfMarks {
   }
 
   /** 书内搜索在找什么；收起搜索时给 null */
-  setFind(find: Matcher | null) {
+  setFind(find: SearchResults | null) {
     this.find = find;
     if (!find) this.now = null;
     this.repaint();
@@ -112,7 +115,14 @@ export class PdfMarks {
       const at = this.spot(a, n, t);
       if (at) put(rangeOf(t, ...at), { hl: String(a.id), color: a.color, ...(a.note ? { note: "1" } : {}) });
     }
-    if (this.find) for (const h of findHits(layer as HTMLElement, this.find)) put(h.range, { find: "all" });
+    if (this.find?.regex) {
+      // 原版页面分不出段落，正则不能在这里重找：把结果里在这一页附近的几处标出来
+      for (const h of this.find.hits) {
+        if (Math.abs(pageFor(this.pdfPages, h.chapter, h.pos, this.doc.numPages) - n) > NEAR) continue;
+        const at = findQuote(t.text, t.folded, { quote: h.text, prefix: h.before, suffix: h.after }, true);
+        if (at) put(rangeOf(t, ...at), { find: "all" });
+      }
+    } else if (this.find) for (const h of findHits(layer as HTMLElement, this.find)) put(h.range, { find: "all" });
     if (this.now?.page === n) {
       const at = findQuote(t.text, t.folded, this.now.goal, true);
       if (at) put(rangeOf(t, ...at), { find: "now" });

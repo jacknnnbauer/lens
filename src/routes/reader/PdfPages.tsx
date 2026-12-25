@@ -11,7 +11,7 @@ import { pageFor } from "../../pdf/viewMap";
 import type { PageSelection } from "../../pdf/pageAnchor";
 import type { Box } from "../../pdf/textMap";
 import type { Annotation } from "../../ipc/annotations";
-import type { Matcher } from "./findHits";
+import type { SearchResults } from "../../ipc/articles";
 import { PdfMarks, type PdfGoal } from "./pdfMarks";
 import styles from "./PdfPages.module.css";
 
@@ -27,7 +27,7 @@ interface Props {
   /** 翻到第几页（共几页）；read = 自己翻过去的，不是跳过去的 */
   onPage: (page: number, total: number, read: boolean) => void;
   items: Annotation[];
-  find: Matcher | null;
+  find: SearchResults | null;
   /** 松开鼠标时选中了什么 */
   onSelect: (sel: PageSelection | null, box: Box | null) => void;
   /** 点到一条标注（id 为 null：点在别处） */

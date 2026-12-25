@@ -1904,6 +1904,7 @@ export const en: Record<string, string> = {
   "阅读：在书里找": "Reading: find in book",
   "{n} 处": "{n} found",
   "没找到「{q}」。": "Nothing found for “{q}”.",
+  "想按正则找？在前面加 /": "Meant a regular expression? Put / in front",
   "只列出前 {n} 处。": "Showing the first {n}.",
   "找书名、作者、正文": "Search titles, authors, text",
   "正文里": "In the text",

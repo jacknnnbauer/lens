@@ -5,6 +5,7 @@ import { SearchIcon } from "../../components/icons";
 import { tr } from "../../i18n";
 import type { SearchHit } from "../../ipc/articles";
 import { useKeyLabel } from "../../keys";
+import { looksLikePattern } from "./findHits";
 import type { BookSearch } from "./useBookSearch";
 import styles from "./BookSearchPanel.module.css";
 
@@ -56,14 +57,36 @@ export function SearchLine({ search, book }: { search: BookSearch; book: boolean
   );
 }
 
+/** 正则可能命中一大段：列表里只显示开头 */
+const SHOWN = 120;
+const brief = (s: string) => (s.length > SHOWN ? `${s.slice(0, SHOWN)}…` : s);
+
 export function SearchResults({ search, titles }: { search: BookSearch; titles: string[] | null }) {
-  const { result, at } = search;
+  const { result, problem, at } = search;
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   }, [at]);
-  if (!result) return null;
-  if (!result.hits.length) return <p className={styles.none}>{tr("没找到「{q}」。", { q: search.query.trim() })}</p>;
+  const wrong = problem && (
+    <p className={styles.none} role="status">
+      {problem}
+    </p>
+  );
+  if (!result) return wrong;
+  if (!result.hits.length) {
+    if (wrong) return wrong;
+    const q = search.query.trim();
+    return (
+      <>
+        <p className={styles.none}>{tr("没找到「{q}」。", { q })}</p>
+        {looksLikePattern(q) && (
+          <button type="button" className={styles.tip} onClick={() => search.setQuery(`/${q}`)}>
+            {tr("想按正则找？在前面加 /")}
+          </button>
+        )}
+      </>
+    );
+  }
   const groups: { chapter: number; from: number; hits: SearchHit[] }[] = [];
   result.hits.forEach((h, i) => {
     const last = groups[groups.length - 1];
@@ -72,6 +95,7 @@ export function SearchResults({ search, titles }: { search: BookSearch; titles: 
   });
   return (
     <div ref={list}>
+      {wrong}
       {groups.map((g) => (
         <section key={g.chapter}>
           {titles && (
@@ -83,7 +107,7 @@ export function SearchResults({ search, titles }: { search: BookSearch; titles: 
           {g.hits.map((h, k) => (
             <button key={k} type="button" className={styles.hit} aria-current={g.from + k === at ? "true" : undefined} onClick={() => search.show(g.from + k)}>
               {h.before}
-              <b>{h.text}</b>
+              <b>{brief(h.text)}</b>
               {h.after}
             </button>
           ))}

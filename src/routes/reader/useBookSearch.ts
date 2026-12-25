@@ -2,9 +2,9 @@
 // 结果由 Rust 逐章找出来；跳到一处时先换章，正文排好以后再对准那个词。
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import { searchBook, type SearchHit, type SearchResults } from "../../ipc/articles";
+import { bookRegexRanges, searchBook, type SearchHit, type SearchResults } from "../../ipc/articles";
 import { useAnnotations } from "../../stores/annotations";
-import { findHits, nearest } from "./findHits";
+import { findHits, findPattern, nearest, type Hit } from "./findHits";
 import type { ReadView } from "./readView";
 
 const TYPING_MS = 180;
@@ -18,6 +18,8 @@ export interface BookSearch {
   query: string;
   setQuery: (q: string) => void;
   result: SearchResults | null;
+  /** 正则写错了：哪里不对。上一次的结果先留着 */
+  problem: string | null;
   /** 现在看的是第几条；-1 = 还没挑 */
   at: number;
   show: (i: number) => void;
@@ -44,13 +46,14 @@ interface Options {
 }
 
 /** 一两个拉丁字母什么都找得到：等多打一个再找 */
-const worth = (q: string) => /[^\x00-\x7f]/.test(q) || q.length > 1;
+const worth = (q: string) => /[^\x00-\x7f]/.test(q) || q.replace(/^\/|\/$/g, "").length > (q.startsWith("/") ? 0 : 1);
 
 export function useBookSearch({ articleId, body, view, rendered, shown, original, here, goChapter }: Options): BookSearch {
   const [open, setOpen] = useState(false);
   const [focus, setFocus] = useState(0);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<SearchResults | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   const [at, setAt] = useState(-1);
   // 要翻到现在这一处（换了一条、或刚换好章）；只是重画标色时不翻
   const pending = useRef(false);
@@ -69,17 +72,26 @@ export function useBookSearch({ articleId, body, view, rendered, shown, original
     setOpen(false);
     setQuery("");
     setResult(null);
+    setProblem(null);
     setAt(-1);
   }, [articleId]);
 
   const q = query.trim();
   useEffect(() => {
     setAt(-1);
-    if (!open || articleId === undefined || !worth(q)) return setResult(null);
+    if (!open || articleId === undefined || !worth(q)) {
+      setResult(null);
+      setProblem(null);
+      return;
+    }
     let alive = true;
     const t = setTimeout(() => {
       searchBook(articleId, q).then(
-        (r) => alive && setResult(r),
+        (r) => {
+          if (!alive) return;
+          setProblem(r?.error ?? null);
+          if (!r?.error) setResult(r);
+        },
         () => alive && setResult(null),
       );
     }, TYPING_MS);
@@ -116,24 +128,35 @@ export function useBookSearch({ articleId, body, view, rendered, shown, original
       CSS.highlights.delete(NOW);
     };
     if (!el || original || !open || !result?.hits.length || rendered === 0) return clear();
-    const run = () => {
+    let alive = true;
+    const mark = (found: Hit[]) => {
       clear();
-      const found = findHits(el, result);
       if (!found.length) return;
       CSS.highlights.set(ALL, new Highlight(...found.map((h) => h.range)));
       const want = result.hits[at];
       const now = want?.chapter === shown.current ? found[nearest(found, want)] : undefined;
       if (!now) return;
-      const mark = new Highlight(now.range);
-      mark.priority = 1;
-      CSS.highlights.set(NOW, mark);
+      const one = new Highlight(now.range);
+      one.priority = 1;
+      CSS.highlights.set(NOW, one);
       if (!pending.current) return;
       pending.current = false;
       view.current?.goEl(now.range, { middle: true });
     };
+    const run = () => {
+      if (!result.regex) return mark(findHits(el, result));
+      // 正文在等的时候又换了就作罢，下一轮重来
+      findPattern(el, result.regex, bookRegexRanges).then(
+        (found) => alive && mark(found),
+        () => alive && clear(),
+      );
+    };
     if (view.current?.relayout) run();
     const t = view.current?.relayout ? undefined : setTimeout(run, pending.current ? SETTLE_MS : 0);
-    return () => clearTimeout(t);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
   }, [open, result, at, tick, rendered, items, body, view, shown, original]);
   useEffect(
     () => () => {
@@ -144,5 +167,5 @@ export function useBookSearch({ articleId, body, view, rendered, shown, original
     [],
   );
 
-  return { open, query, setQuery, result, at, show, step, begin, close, focus };
+  return { open, query, setQuery, result, problem, at, show, step, begin, close, focus };
 }

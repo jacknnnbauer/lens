@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { findHits, nearest } from "./findHits";
+import { findHits, findPattern, looksLikePattern, nearest } from "./findHits";
 import { wrapWords } from "./markdown";
 
 const dom = (html: string) => {
@@ -43,5 +43,33 @@ describe("nearest", () => {
     expect(nearest(list, { nth: 1, before: "zzz ", after: " zzz" })).toBe(1);
     expect(nearest(list, { nth: 9, before: "zzz ", after: " zzz" })).toBe(2);
     expect(nearest([], { nth: 0, before: "", after: "" })).toBe(-1);
+  });
+});
+
+describe("findPattern", () => {
+  // 代替 Rust 那边：同样逐段匹配，不分大小写
+  const js = async (pattern: string, paras: string[]) =>
+    paras.flatMap((p, i) => [...p.matchAll(new RegExp(pattern, "gi"))].filter((m) => m[0]).map((m): [number, number, number] => [i, m.index, m.index + m[0].length]));
+  const got = async (html: string, pattern: string) => {
+    const root = dom(html);
+    wrapWords(root);
+    return (await findPattern(root, pattern, js)).map((h) => h.range.toString().replace(/\s+/g, " "));
+  };
+
+  it("逐段找，段首段尾对得上，跨标签也行", async () => {
+    expect(await got("<p>\n Not only <i>this</i>\n but that </p><p>not only here</p><p>but there</p>", "not only.*but")).toEqual(["Not only this but"]);
+    expect(await got("<div>\n<p> One two</p>\n<p>three four \n</p></div>", "^\\w+")).toEqual(["One", "three"]);
+    expect(await got("<p>One two</p><p>three four \n</p>", "\\w+$")).toEqual(["two", "four"]);
+  });
+
+  it("弯引号当直引号，注号隔开前后的词，前后文跨段", async () => {
+    expect(await got("<p>It’s a sea<sup>1</sup>way</p>", "it's|sea\\b")).toEqual(["It’s", "sea"]);
+    const [h] = await findPattern(dom("<p>calm</p><p>sea</p><p>lay</p>"), "sea", js);
+    expect([h.before, h.after]).toEqual(["calm", "lay"]);
+  });
+
+  it("只有像正则的输入才提示", () => {
+    for (const q of ["not only.*but", "\\bsea\\b", "gr[ae]y", "never|just", "\\w+ing"]) expect(looksLikePattern(q), q).toBe(true);
+    for (const q of ["/a.*b", "\"a.*b\"", "Mr. Darcy", "what?", "a [", "| x", "3.5"]) expect(looksLikePattern(q), q).toBe(false);
   });
 });

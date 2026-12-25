@@ -47,7 +47,7 @@ export function ReaderSide({ article, book, chapter, tocAt, onRename, onGo, miss
   const notes = useAnnotations((s) => s.items.length);
   const [editing, setEditing] = useState(false);
   // 有结果（或确定没有）了才换掉目录；还在打第一个字时目录留着
-  const finding = search.open && search.result !== null;
+  const finding = search.open && (search.result !== null || search.problem !== null);
   const titles = book ? book.chapters.map((c) => c.title) : null;
 
   // 没有目录的书按文件列出各章

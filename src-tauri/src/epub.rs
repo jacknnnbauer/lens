@@ -246,7 +246,8 @@ pub fn text_of_html(html: &str) -> String {
     strip_tags(html, true, false)
 }
 
-/// 同上，但句子里的标签不留空格：书内搜索要找得到首字母放大、半个词加粗的词。上下标仍隔开，词后面的注号不算词的一部分
+/// 同上，但句子里的标签不留空格：书内搜索要找得到首字母放大、半个词加粗的词。上下标仍隔开，词后面的注号不算词的一部分。
+/// 段落之间用 U+2029 隔开，和原文里只为排版换的行分得清
 pub fn joined_text_of_html(html: &str) -> String {
     strip_tags(html, true, true)
 }
@@ -299,7 +300,7 @@ fn strip_tags(html: &str, lines: bool, join: bool) -> String {
         }
         let tag: String = tail[1..].trim_start_matches('/').chars().take_while(|c| c.is_ascii_alphanumeric()).collect::<String>().to_ascii_lowercase();
         if lines && is_block(&tag) {
-            out.push('\n');
+            out.push(if join { crate::book_regex::PARA } else { '\n' });
         } else if !join || matches!(tag.as_str(), "sup" | "sub") {
             out.push(' ');
         }

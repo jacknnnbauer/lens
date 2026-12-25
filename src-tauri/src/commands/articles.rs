@@ -515,6 +515,12 @@ pub async fn book_search(app: AppHandle, id: i64, query: String) -> Result<Optio
     tauri::async_runtime::spawn_blocking(move || crate::book_search::run(&app.state::<AppState>(), id, &query)).await.map_err(|e| Error::Other(e.to_string()))?
 }
 
+/// 书内搜索用正则时，正文里哪几段字要标色（`paras` 是排好的各段）
+#[tauri::command]
+pub async fn book_regex_ranges(pattern: String, paras: Vec<String>) -> Result<Vec<crate::book_regex::Span>> {
+    tauri::async_runtime::spawn_blocking(move || crate::book_regex::ranges(&pattern, &paras)).await.map_err(|e| Error::Other(e.to_string()))
+}
+
 #[tauri::command]
 pub async fn book_progress(state: State<'_, AppState>, id: i64, chapter: i64, pos: f64, text: Option<String>) -> Result<()> {
     if !pos.is_finite() {

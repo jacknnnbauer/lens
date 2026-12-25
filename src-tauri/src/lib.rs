@@ -9,6 +9,7 @@ mod audio;
 mod audio_pick;
 mod backup;
 mod batch;
+mod book_regex;
 mod book_search;
 mod capture;
 mod clipboard;
@@ -561,6 +562,7 @@ pub fn run() {
             commands::articles::book_open,
             commands::articles::book_chapter,
             commands::articles::book_search,
+            commands::articles::book_regex_ranges,
             fonts::fonts_installed,
             commands::articles::book_progress,
             commands::articles::bookmark_list,

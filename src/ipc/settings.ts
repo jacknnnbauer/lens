@@ -207,6 +207,10 @@ export interface AiPrefs {
   baseUrl?: string;
   /** DeepSeek 的模型 */
   deepseekModel: string;
+  /** 整句翻译单独用哪家服务；空（旧设置没有）= 和上面一样 */
+  translateService?: string;
+  translateModel?: string;
+  translateBaseUrl?: string;
   count: number;
   /** 查词后自动生成（否则点按钮） */
   auto: boolean;

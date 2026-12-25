@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
+import { translateServiceOf } from "../ai/services";
 import { tr } from "../i18n";
 import { createTranslate } from "../stores/translate";
 import { useSettings } from "../stores/settings";
@@ -26,6 +27,8 @@ export function TranslateCard({ sentence, before = null, after = null, auto, inP
   const [store] = useState(createTranslate);
   const { status, result, error, show, run } = useStore(store);
   const autoSetting = useSettings((s) => s.settings?.ai?.translateAuto) ?? true;
+  const ai = useSettings((s) => s.settings?.ai);
+  const service = translateServiceOf(ai);
   const go = auto ?? autoSetting;
   const text = sentence.trim();
 
@@ -59,7 +62,12 @@ export function TranslateCard({ sentence, before = null, after = null, auto, inP
         )}
       </header>
 
-      {status === "loading" && !result && <div className={shared.skeleton} aria-busy="true" />}
+      {status === "loading" && !result && (
+        <>
+          <div className={shared.skeleton} aria-busy="true" />
+          {service.local && <p className={styles.wait}>{tr("本机模型第一次较慢")}</p>}
+        </>
+      )}
 
       {(status === "done" || (status === "loading" && result)) && result && (
         <>
@@ -67,7 +75,7 @@ export function TranslateCard({ sentence, before = null, after = null, auto, inP
             {result.zh}
           </p>
           <footer className={shared.foot}>
-            <span>{footText(result)}</span>
+            <span>{footText(result, service.name)}</span>
             <button type="button" className={shared.link} disabled={status === "loading"} onClick={() => void run(true)}>
               {tr("重新翻译")}
             </button>
@@ -86,11 +94,11 @@ export function TranslateCard({ sentence, before = null, after = null, auto, inP
 
       {status === "nokey" &&
         (inPopup ? (
-          <p className={shared.error}>{tr("要先在主窗口的 设置 › AI 服务 里配好 AI 服务。")}</p>
+          <p className={shared.error}>{ai?.translateService ? tr("要先在主窗口的 设置 › AI 服务 里配好「翻译用」这一项。") : tr("要先在主窗口的 设置 › AI 服务 里配好 AI 服务。")}</p>
         ) : (
           <p className={shared.error}>
-            {tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
-            <button type="button" className={shared.link} onClick={() => openSettingsAt("set-ai")}>
+            {ai?.translateService ? tr("「翻译用」的服务还没配好。") : tr("要先配好 AI 服务（填 Key 或选本机模型）。")}{" "}
+            <button type="button" className={shared.link} onClick={() => openSettingsAt(ai?.translateService ? "set-translate" : "set-ai")}>
               {tr("去填写")}
             </button>
           </p>

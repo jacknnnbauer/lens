@@ -57,8 +57,7 @@ function ClickableEnglish({ text, onLookup }: { text: string; onLookup: (w: stri
 }
 
 // 和长难句拆解一样的费用说明：服务名 · 缓存时间或这次花了多少（只有 DeepSeek 能估出钱数，其他服务不写）
-export const footText = (r: { cachedAt: number | null; costUsd: number }) => {
-  const name = currentAiName();
+export const footText = (r: { cachedAt: number | null; costUsd: number }, name = currentAiName()) => {
   if (r.cachedAt !== null) return `${name} · ${tr("已存本机，再看不花钱")} · ${isoMinute(r.cachedAt)}`;
   return r.costUsd > 0 ? `${name} · ${fen(r.costUsd)}` : name;
 };

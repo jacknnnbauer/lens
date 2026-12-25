@@ -11,7 +11,7 @@ import { useCaptureStatus } from "../../components/HotkeyNotice";
 import { htmlToMarkdown, sourceLine } from "../../copy/convert";
 import { importCocaPdf } from "../../coca/importCocaPdf";
 import { PdfPasswordError } from "../../pdf/pdfjs";
-import { findService, SERVICES } from "../../ai/services";
+import { findService, SERVICES, type AiService } from "../../ai/services";
 import { BackupSettings } from "../../backup/BackupSettings";
 import { SearchSettings } from "./SearchSettings";
 import { aiKeySaved, aiSetKey, aiTest, aiUsage, aiUsageClear, cocaImport, cocaStatus, type CocaStatus, type ModelUsage, type UsageSummary } from "../../ipc/ai";
@@ -164,10 +164,13 @@ function ClausePicker({ value, onChange }: { value: string[]; onChange: (v: stri
   );
 }
 
-function Select<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
+function Select<T extends string | number>({ label, hint, value, options, onChange }: { label: string; hint?: string; value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
   return (
     <label className={styles.row}>
-      <span>{tr(label)}</span>
+      <span>
+        {tr(label)}
+        {hint && <small>{hint}</small>}
+      </span>
       <select
         value={String(value)}
         onChange={(e) => {
@@ -185,59 +188,38 @@ function Select<T extends string | number>({ label, value, options, onChange }: 
   );
 }
 
-/** 设置 › AI 服务：COCA 词频表导入、用哪家 AI 服务（地址、模型、Key） */
-function AiSettings() {
-  const ai = useSettings((s) => s.settings?.ai);
-  const update = useSettings((s) => s.update);
-  const [coca, setCoca] = useState<CocaStatus | null>(null);
-  const [hasKey, setHasKey] = useState(false);
+/** 一家服务的 Key 一行：填、存、删，旁边测试连接。translate：整句翻译用的那家 */
+function ServiceKey({ service, translate = false }: { service: AiService; translate?: boolean }) {
   const [key, setKey] = useState("");
+  const [hasKey, setHasKey] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
-
-  useEffect(() => {
-    cocaStatus().then(setCoca, () => setCoca(null));
-  }, []);
-  // Key 按服务分开存：换了服务重新看这家有没有存过
-  const serviceId = ai?.service;
-  useEffect(() => {
-    setKey("");
-    aiKeySaved().then(setHasKey, () => setHasKey(false));
-  }, [serviceId]);
-
   const [testing, setTesting] = useState(false);
-  const [cocaBusy, setCocaBusy] = useState(false);
-
-  if (!ai) return null;
-  const setAi = (p: Partial<AiPrefs>) => update({ ai: p });
-  const service = findService(ai.service);
   const serviceName = tr(service.name);
   const canTest = hasKey || !service.needsKey;
-
-  const importCoca = async () => {
-    const path = await openDialog({ multiple: false, title: tr("选择 COCA 词表"), filters: [{ name: tr("COCA 词频表 PDF 或 JSON"), extensions: ["pdf", "json"] }] });
-    if (typeof path !== "string") return;
-    setCocaBusy(true);
-    try {
-      const st = /\.pdf$/i.test(path)
-        ? await importCocaPdf(path, (done, total) => {
-            if (done % 20 === 0 || done === total) setMessage({ text: tr("正在读取 PDF：{done} / {total} 页", { done, total }) });
-          })
-        : await cocaImport(path);
-      setCoca(st);
-      setMessage({ text: tr("已导入 COCA 词频表：{n} 个词条", { n: st.entries.toLocaleString() }) });
-    } catch (e) {
-      const text = e instanceof PdfPasswordError ? tr("这个 PDF 设了打开密码，Lens 打不开。") : e instanceof Error ? e.message : String(e);
-      setMessage({ text, error: true });
-    } finally {
-      setCocaBusy(false);
-    }
-  };
+  // Key 按服务分开存：换了服务重新看这家有没有存过（等设置写回去再问）
+  useEffect(() => {
+    let alive = true;
+    setKey("");
+    setMessage(null);
+    void useSettings
+      .getState()
+      .saved()
+      .then(() => aiKeySaved(translate))
+      .then(
+        (k) => alive && setHasKey(k),
+        () => alive && setHasKey(false),
+      );
+    return () => {
+      alive = false;
+    };
+  }, [service.id, translate]);
 
   const testConnection = async () => {
     setTesting(true);
     setMessage({ text: tr("正在测试连接…") });
     try {
-      const r = await aiTest();
+      await useSettings.getState().saved();
+      const r = await aiTest(translate);
       setMessage({ text: tr("连接正常：{provider} · {model}，用时 {s} 秒", { provider: r.provider, model: r.model, s: (r.ms / 1000).toFixed(1) }) });
     } catch (e) {
       setMessage({ text: tr("连接失败：{msg}", { msg: String(e) }), error: true });
@@ -248,7 +230,8 @@ function AiSettings() {
 
   const saveKey = async (value: string | null) => {
     try {
-      setHasKey(await aiSetKey(value));
+      await useSettings.getState().saved();
+      setHasKey(await aiSetKey(value, translate));
       setKey("");
       setMessage({ text: value ? tr("API Key 已保存到 Windows 凭据管理器") : tr("已删除 API Key") });
     } catch (e) {
@@ -257,50 +240,7 @@ function AiSettings() {
   };
 
   return (
-    <section id="set-ai" className={styles.section} aria-labelledby="h-ai">
-      <h2 id="h-ai">{tr("AI 服务")}</h2>
-      <p className={styles.hint}>{tr("右侧栏显示当前词的 COCA 词频、语体与搭配。双语例句、翻译、长难句拆解、英文怎么说、语境判断要用 AI 服务：可以用付费的 DeepSeek，也可以用 OpenRouter 的免费模型，或本机的 Ollama / LM Studio（离线、免费）。")}</p>
-
-      <div className={styles.row}>
-        <span>
-          {tr("COCA 2 万词频表")}
-          <small>{coca?.loaded ? tr("已导入 · {n} 个词条", { n: coca.entries.toLocaleString() }) : tr("未导入 · 选择词频表 PDF（或解析好的 coca20k.json）")}</small>
-        </span>
-        <button type="button" className={styles.ghost} disabled={cocaBusy} onClick={() => void importCoca()}>
-          {coca?.loaded ? tr("重新导入…") : tr("导入…")}
-        </button>
-      </div>
-
-      <div className={styles.grid2}>
-        <Select label={tr("AI 服务")} value={service.id} options={SERVICES.map((s) => [s.id, s.free ? `${tr(s.name)} · ${tr("免费")}` : tr(s.name)] as [string, string])} onChange={(v) => setAi({ service: v, serviceModel: "" })} />
-        {service.id === "deepseek" ? (
-          <Select
-            label={tr("模型")}
-            value={ai.deepseekModel}
-            options={[
-              ["deepseek-flash", "DeepSeek Flash（默认，快、便宜）"],
-              ["deepseek-v4-pro", "DeepSeek V4 Pro（质量更好）"],
-            ]}
-            onChange={(v) => setAi({ deepseekModel: v })}
-          />
-        ) : (
-          <label className={styles.row}>
-            <span>{tr("模型")}</span>
-            <input value={ai.serviceModel ?? ""} placeholder={service.model || tr("照服务商给的模型名填")} spellCheck={false} onChange={(e) => setAi({ serviceModel: e.target.value })} />
-          </label>
-        )}
-      </div>
-      <p className={styles.hint}>{tr(service.hint)}</p>
-      {service.id === "custom" && (
-        <label className={styles.row}>
-          <span>
-            {tr("地址")}
-            <small>{tr("OpenAI 兼容接口，到 /v1 为止，如 https://api.moonshot.cn/v1")}</small>
-          </span>
-          <input value={ai.baseUrl ?? ""} placeholder="https://…/v1" spellCheck={false} onChange={(e) => setAi({ baseUrl: e.target.value })} />
-        </label>
-      )}
-
+    <>
       <div className={styles.row}>
         <span>
           {tr("{name} API Key", { name: serviceName })}
@@ -331,6 +271,132 @@ function AiSettings() {
           )}
         </span>
       </div>
+      {message && (
+        <p className={styles.hint} role={message.error ? "alert" : "status"} data-error={message.error || undefined}>
+          {message.text}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** 模型一行：DeepSeek 从两个里挑，其他服务自己填 */
+function ServiceModel({ service, value, onChange }: { service: AiService; value: string; onChange: (v: string) => void }) {
+  if (service.id === "deepseek")
+    return (
+      <Select
+        label={tr("模型")}
+        value={value || service.model}
+        options={[
+          ["deepseek-flash", "DeepSeek Flash（默认，快、便宜）"],
+          ["deepseek-v4-pro", "DeepSeek V4 Pro（质量更好）"],
+        ]}
+        onChange={onChange}
+      />
+    );
+  return (
+    <label className={styles.row}>
+      <span>{tr("模型")}</span>
+      <input value={value} placeholder={service.model || tr("照服务商给的模型名填")} spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+function ServiceAddress({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={styles.row}>
+      <span>
+        {tr("地址")}
+        <small>{tr("OpenAI 兼容接口，到 /v1 为止，如 https://api.moonshot.cn/v1")}</small>
+      </span>
+      <input value={value} placeholder="https://…/v1" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
+    </label>
+  );
+}
+
+/** 「翻译用」：整句翻译可以单独选一家服务（比如只会翻译的本机模型） */
+function TranslateService({ ai, setAi }: { ai: AiPrefs; setAi: (p: Partial<AiPrefs>) => void }) {
+  const id = ai.translateService ?? "";
+  const service = id ? findService(id) : null;
+  return (
+    <>
+      <div id="set-translate" className={styles.grid2}>
+        <Select
+          label={tr("翻译用")}
+          hint={tr("只管整句翻译，其他 AI 功能不变")}
+          value={service?.id ?? ""}
+          options={[["", tr("和上面一样")], ...SERVICES.map((s) => [s.id, s.free ? `${tr(s.name)} · ${tr("免费")}` : tr(s.name)] as [string, string])]}
+          onChange={(v) => setAi({ translateService: v, translateModel: "" })}
+        />
+        {service && <ServiceModel service={service} value={ai.translateModel ?? ""} onChange={(v) => setAi({ translateModel: v })} />}
+      </div>
+      {service && <p className={styles.hint}>{tr("可以用专门的翻译模型，如 Hy-MT3：装好 Ollama 后运行 ollama run hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M（约 5 GB），这里选 Ollama，模型名填 hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M。")}</p>}
+      {service?.id === "custom" && <ServiceAddress value={ai.translateBaseUrl ?? ""} onChange={(v) => setAi({ translateBaseUrl: v })} />}
+      {service && (service.id === "custom" || service.id !== findService(ai.service).id) && <ServiceKey service={service} translate />}
+    </>
+  );
+}
+
+/** 设置 › AI 服务：COCA 词频表导入、用哪家 AI 服务（地址、模型、Key） */
+function AiSettings() {
+  const ai = useSettings((s) => s.settings?.ai);
+  const update = useSettings((s) => s.update);
+  const [coca, setCoca] = useState<CocaStatus | null>(null);
+  const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+
+  useEffect(() => {
+    cocaStatus().then(setCoca, () => setCoca(null));
+  }, []);
+  const [cocaBusy, setCocaBusy] = useState(false);
+
+  if (!ai) return null;
+  const setAi = (p: Partial<AiPrefs>) => update({ ai: p });
+  const service = findService(ai.service);
+
+  const importCoca = async () => {
+    const path = await openDialog({ multiple: false, title: tr("选择 COCA 词表"), filters: [{ name: tr("COCA 词频表 PDF 或 JSON"), extensions: ["pdf", "json"] }] });
+    if (typeof path !== "string") return;
+    setCocaBusy(true);
+    try {
+      const st = /\.pdf$/i.test(path)
+        ? await importCocaPdf(path, (done, total) => {
+            if (done % 20 === 0 || done === total) setMessage({ text: tr("正在读取 PDF：{done} / {total} 页", { done, total }) });
+          })
+        : await cocaImport(path);
+      setCoca(st);
+      setMessage({ text: tr("已导入 COCA 词频表：{n} 个词条", { n: st.entries.toLocaleString() }) });
+    } catch (e) {
+      const text = e instanceof PdfPasswordError ? tr("这个 PDF 设了打开密码，Lens 打不开。") : e instanceof Error ? e.message : String(e);
+      setMessage({ text, error: true });
+    } finally {
+      setCocaBusy(false);
+    }
+  };
+
+  return (
+    <section id="set-ai" className={styles.section} aria-labelledby="h-ai">
+      <h2 id="h-ai">{tr("AI 服务")}</h2>
+      <p className={styles.hint}>{tr("右侧栏显示当前词的 COCA 词频、语体与搭配。双语例句、翻译、长难句拆解、英文怎么说、语境判断要用 AI 服务：可以用付费的 DeepSeek，也可以用 OpenRouter 的免费模型，或本机的 Ollama / LM Studio（离线、免费）。")}</p>
+
+      <div className={styles.row}>
+        <span>
+          {tr("COCA 2 万词频表")}
+          <small>{coca?.loaded ? tr("已导入 · {n} 个词条", { n: coca.entries.toLocaleString() }) : tr("未导入 · 选择词频表 PDF（或解析好的 coca20k.json）")}</small>
+        </span>
+        <button type="button" className={styles.ghost} disabled={cocaBusy} onClick={() => void importCoca()}>
+          {coca?.loaded ? tr("重新导入…") : tr("导入…")}
+        </button>
+      </div>
+
+      <div className={styles.grid2}>
+        <Select label={tr("AI 服务")} value={service.id} options={SERVICES.map((s) => [s.id, s.free ? `${tr(s.name)} · ${tr("免费")}` : tr(s.name)] as [string, string])} onChange={(v) => setAi({ service: v, serviceModel: "" })} />
+        <ServiceModel service={service} value={(service.id === "deepseek" ? ai.deepseekModel : ai.serviceModel) ?? ""} onChange={(v) => setAi(service.id === "deepseek" ? { deepseekModel: v } : { serviceModel: v })} />
+      </div>
+      <p className={styles.hint}>{tr(service.hint)}</p>
+      {service.id === "custom" && <ServiceAddress value={ai.baseUrl ?? ""} onChange={(v) => setAi({ baseUrl: v })} />}
+
+      <ServiceKey service={service} />
+      <TranslateService ai={ai} setAi={setAi} />
 
       <div className={styles.grid2}>
         <Select

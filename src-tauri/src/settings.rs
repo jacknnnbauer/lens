@@ -310,6 +310,12 @@ pub struct Ai {
     pub base_url: String,
     /// DeepSeek 的模型
     pub deepseek_model: String,
+    /// 整句翻译单独用哪家服务；空 = 和上面一样
+    pub translate_service: String,
+    /// 翻译用的模型名（DeepSeek 也写在这里）；空 = 那家服务的默认模型
+    pub translate_model: String,
+    /// 翻译用自定义服务时的地址
+    pub translate_base_url: String,
     /// 每次生成几句
     pub count: usize,
     /// 查词后自动生成（否则点按钮再生成）；有缓存时总是直接显示
@@ -331,6 +337,9 @@ impl Default for Ai {
             service_model: String::new(),
             base_url: String::new(),
             deepseek_model: "deepseek-flash".into(),
+            translate_service: String::new(),
+            translate_model: String::new(),
+            translate_base_url: String::new(),
             count: 5,
             auto: false,
             length: "medium".into(),
@@ -345,6 +354,20 @@ impl Ai {
     /// 实际用的服务预设；不认识的 id 按 DeepSeek
     pub fn preset(&self) -> &'static crate::ai::Preset {
         crate::ai::preset(&self.service)
+    }
+
+    /// 整句翻译用的服务：没有单独选就是同一份
+    pub fn for_translation(&self) -> Self {
+        let mut a = self.clone();
+        if self.translate_service.is_empty() {
+            return a;
+        }
+        a.service = self.translate_service.clone();
+        a.service_model = self.translate_model.clone();
+        a.base_url = self.translate_base_url.clone();
+        let m = self.translate_model.trim();
+        a.deepseek_model = if m.is_empty() { crate::ai::preset("deepseek").model.into() } else { m.into() };
+        a
     }
 
     /// 实际调用的模型名（缓存也按它区分）
@@ -706,6 +729,23 @@ mod tests {
         // 不认识的服务（比如以后删掉的）按 DeepSeek 处理
         let a: Ai = serde_json::from_str(r#"{"service":"gone","serviceModel":"x"}"#).unwrap();
         assert_eq!(a.active_model(), "deepseek-flash");
+    }
+
+    #[test]
+    fn translation_can_use_its_own_service() {
+        // 旧设置：和其他功能同一家
+        let a: Ai = serde_json::from_str(r#"{"service":"openrouter","serviceModel":"x/y"}"#).unwrap();
+        assert_eq!(a.for_translation(), a);
+        // 单独选了：只有翻译换，原来的不变
+        let a: Ai = serde_json::from_str(r#"{"service":"custom","serviceModel":"kimi","baseUrl":"https://a.test/v1","translateService":"ollama","translateModel":"hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M"}"#).unwrap();
+        let t = a.for_translation();
+        assert_eq!((t.preset().id, t.active_model().as_str()), ("ollama", "hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M"));
+        assert_eq!((a.preset().id, a.active_model().as_str()), ("custom", "kimi"));
+        // 翻译用 DeepSeek：不带默认模型时用默认的，不跟着别处选的
+        let a: Ai = serde_json::from_str(r#"{"service":"ollama","deepseekModel":"deepseek-v4-pro","translateService":"deepseek"}"#).unwrap();
+        assert_eq!(a.for_translation().active_model(), "deepseek-flash");
+        let a: Ai = serde_json::from_str(r#"{"translateService":"custom","translateBaseUrl":"http://localhost:8000/v1","translateModel":"m","baseUrl":"https://a.test/v1"}"#).unwrap();
+        assert_eq!(a.for_translation().base_url, "http://localhost:8000/v1");
     }
 
     #[test]

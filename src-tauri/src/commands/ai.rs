@@ -66,22 +66,23 @@ pub async fn coca_lookup(state: State<'_, AppState>, word: String) -> Result<Vec
     Ok(coca_of(&state).map(|c| c.lookup(&word)).unwrap_or_default())
 }
 
-/// 当前 AI 服务能不能用：要 Key 的服务已保存 Key，或这家服务不要 Key。
+/// 当前 AI 服务能不能用：要 Key 的服务已保存 Key，或这家服务不要 Key。`translate`：问的是整句翻译用的那家
 #[tauri::command]
-pub async fn ai_key_status(state: State<'_, AppState>) -> Result<bool> {
-    Ok(ai::has_key(&state.settings.get()?.ai))
+pub async fn ai_key_status(state: State<'_, AppState>, translate: Option<bool>) -> Result<bool> {
+    let (cfg, id) = ai::pick(&state.settings.get()?.ai, translate.unwrap_or(false));
+    Ok(ai::ready(&cfg, &id))
 }
 
 /// 当前 AI 服务是否已保存 Key（设置页显示「已保存」用；不要 Key 的服务也可以填）
 #[tauri::command]
-pub async fn ai_key_saved(state: State<'_, AppState>) -> Result<bool> {
-    Ok(credentials::read(&ai::key_id(&state.settings.get()?.ai.service))?.is_some())
+pub async fn ai_key_saved(state: State<'_, AppState>, translate: Option<bool>) -> Result<bool> {
+    Ok(credentials::read(&ai::pick(&state.settings.get()?.ai, translate.unwrap_or(false)).1)?.is_some())
 }
 
 /// 保存或删除（传空）当前 AI 服务的 Key。
 #[tauri::command]
-pub async fn ai_set_key(state: State<'_, AppState>, key: Option<String>) -> Result<bool> {
-    let id = ai::key_id(&state.settings.get()?.ai.service);
+pub async fn ai_set_key(state: State<'_, AppState>, key: Option<String>, translate: Option<bool>) -> Result<bool> {
+    let id = ai::pick(&state.settings.get()?.ai, translate.unwrap_or(false)).1;
     match key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
         Some(k) => {
             credentials::write(&id, &k)?;
@@ -104,8 +105,8 @@ pub struct AiTest {
 
 /// 设置 › AI 例句的「测试连接」：用当前模型发一句最短的请求
 #[tauri::command]
-pub async fn ai_test(state: State<'_, AppState>) -> Result<AiTest> {
-    let conn = crate::ai::conn(&state)?;
+pub async fn ai_test(state: State<'_, AppState>, translate: Option<bool>) -> Result<AiTest> {
+    let conn = crate::ai::conn_for(&state, translate.unwrap_or(false))?;
     let t = std::time::Instant::now();
     let usage = ai::ping(&conn).await?;
     let ms = t.elapsed().as_millis() as u64;
@@ -256,29 +257,37 @@ fn translate_input(sentence: &str) -> Result<String> {
 pub async fn translate_cached(state: State<'_, AppState>, sentence: String) -> Result<Option<TranslateResult>> {
     use crate::translate_ai;
     let Ok(sentence) = translate_input(&sentence) else { return Ok(None) };
-    let model = state.settings.get()?.ai.active_model();
+    let model = state.settings.get()?.ai.for_translation().active_model();
     Ok(state
         .db
         .with_conn(|c| translate_ai::cached(c, &sentence, &model))?
         .map(|(t, at)| TranslateResult { zh: t.zh, model, cached_at: Some(at), cost_usd: 0.0 }))
 }
 
-/// 翻译一句：先查缓存（force 时跳过），没有再问 DeepSeek；前后句只作参考
+/// 翻译一句：先查缓存（force 时跳过），没有再问翻译用的那家服务；前后句只作参考
 #[tauri::command]
 pub async fn translate_sentence(state: State<'_, AppState>, sentence: String, before: Option<String>, after: Option<String>, force: bool) -> Result<TranslateResult> {
     use crate::translate_ai;
     let sentence = translate_input(&sentence)?;
-    let model = state.settings.get()?.ai.active_model();
+    let model = state.settings.get()?.ai.for_translation().active_model();
     if !force {
         if let Some((t, at)) = state.db.with_conn(|c| translate_ai::cached(c, &sentence, &model))? {
             return Ok(TranslateResult { zh: t.zh, model, cached_at: Some(at), cost_usd: 0.0 });
         }
     }
-    let conn = crate::ai::conn(&state)?;
-    let user = translate_ai::prompt(&sentence, before.as_deref(), after.as_deref());
+    let conn = crate::ai::conn_for(&state, true)?;
     let label: String = sentence.chars().take(40).collect();
-    let (text, cost_usd) = ai::complete_json(&state.db, &conn, &label, translate_ai::SYSTEM, &user, translate_ai::JSON_FORMAT, 2000, std::time::Duration::from_secs(45)).await?;
-    let t = translate_ai::parse(&text)?;
+    // 本机模型第一次要先读进内存
+    let timeout = std::time::Duration::from_secs(if ai::is_local(&conn) { 120 } else { 45 });
+    let (t, cost_usd) = if translate_ai::is_mt(&conn.model) {
+        let body = translate_ai::mt_body(&conn.model, &sentence, before.as_deref(), after.as_deref());
+        let (zh, cost) = ai::complete_text(&state.db, &conn, &label, &body, timeout).await?;
+        (translate_ai::Translation { zh }, cost)
+    } else {
+        let user = translate_ai::prompt(&sentence, before.as_deref(), after.as_deref());
+        let (text, cost) = ai::complete_json(&state.db, &conn, &label, translate_ai::SYSTEM, &user, translate_ai::JSON_FORMAT, 2000, timeout).await?;
+        (translate_ai::parse(&text)?, cost)
+    };
     state.db.with_conn(|c| translate_ai::store(c, &sentence, &model, &t, now_ms()))?;
     Ok(TranslateResult { zh: t.zh, model, cached_at: None, cost_usd })
 }

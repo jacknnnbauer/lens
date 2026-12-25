@@ -37,6 +37,16 @@ export function aiServiceName(ai: { service?: string } | undefined): string {
   return tr(findService(ai?.service).name);
 }
 
+type TranslatePrefs = { service?: string; baseUrl?: string; translateService?: string; translateBaseUrl?: string } | undefined;
+
+/** 整句翻译实际用的服务：名字，以及是不是本机的（第一次要等模型读进内存） */
+export function translateServiceOf(ai: TranslatePrefs): { name: string; local: boolean } {
+  const own = !!ai?.translateService;
+  const s = findService(own ? ai?.translateService : ai?.service);
+  const url = s.id === "custom" ? ((own ? ai?.translateBaseUrl : ai?.baseUrl) ?? "") : s.baseUrl;
+  return { name: tr(s.name), local: /\/\/(localhost|127\.0\.0\.1|\[::1\])/.test(url) };
+}
+
 export function useAiName(): string {
   return aiServiceName(useSettings((s) => s.settings?.ai));
 }

@@ -45,6 +45,17 @@ pub fn key_id(service: &str) -> String {
     format!("ai-{}", preset(service).id)
 }
 
+/// 一项功能用的服务设置和它的 Key 条目名。翻译可以单独选一家；同一家服务共用一个 Key，
+/// 自定义服务两处可能不是同一个地址，Key 分开存
+pub fn pick(cfg: &crate::settings::Ai, translate: bool) -> (crate::settings::Ai, String) {
+    if !translate || cfg.translate_service.is_empty() {
+        return (cfg.clone(), key_id(&cfg.service));
+    }
+    let own = cfg.for_translation();
+    let id = if own.preset().id == "custom" { "ai-custom-translate".into() } else { key_id(&own.service) };
+    (own, id)
+}
+
 /// 一次调用要用的连接：地址、Key、模型、服务名（报错和记账用）
 #[derive(Debug, Clone)]
 pub struct Conn {
@@ -79,18 +90,27 @@ pub fn connect(cfg: &crate::settings::Ai, key: Option<String>) -> Result<Conn> {
 
 /// 按当前设置连接：读设置和这家服务的 Key
 pub fn conn(state: &crate::app_state::AppState) -> Result<Conn> {
-    let cfg = state.settings.get()?.ai;
-    let key = crate::online::credentials::read(&key_id(&cfg.service))?;
-    connect(&cfg, key)
+    conn_for(state, false)
+}
+
+/// `translate`：整句翻译用的那一家
+pub fn conn_for(state: &crate::app_state::AppState, translate: bool) -> Result<Conn> {
+    let (cfg, id) = pick(&state.settings.get()?.ai, translate);
+    connect(&cfg, crate::online::credentials::read(&id)?)
 }
 
 /// 当前服务有没有可用的 Key（不要 Key 的服务算有）
 pub fn has_key(cfg: &crate::settings::Ai) -> bool {
+    ready(cfg, &key_id(&cfg.service))
+}
+
+/// 这份设置配 `id` 这一条 Key 能不能用
+pub fn ready(cfg: &crate::settings::Ai, id: &str) -> bool {
     // 自定义服务没填地址：还不能用（界面上据此改走网页搜索）
     if cfg.service == "custom" && cfg.base_url.trim().is_empty() {
         return false;
     }
-    !cfg.preset().needs_key || crate::online::credentials::read(&key_id(&cfg.service)).ok().flatten().is_some()
+    !cfg.preset().needs_key || crate::online::credentials::read(id).ok().flatten().is_some()
 }
 
 /// 从模型的回答里取出 JSON：去掉 <think> 思考段、```json 包裹和前后的客套话
@@ -426,19 +446,25 @@ async fn post(conn: &Conn, body: &Value, timeout: Duration) -> Result<(u16, Stri
     Ok((status, text))
 }
 
+/// 不是每家都认的参数：JSON 模式、翻译模型的采样参数
+const OPTIONAL: [&str; 3] = ["response_format", "top_k", "repetition_penalty"];
+
 /// 发请求并取回 JSON 响应。有的服务或模型不支持 JSON 模式（response_format）：
-/// 400 时去掉这一项再试一次（提示里本来就写了要输出 JSON）
+/// 被拒绝时去掉这一项再试一次（提示里本来就写了要输出 JSON）
 async fn send(conn: &Conn, body: &Value, timeout: Duration) -> Result<Value> {
     let body = tuned(conn, body);
     // 免费、本机模型慢得多：多等一半，最多两分钟（免费路由偶尔挑到卡住的模型，等再久也没用，不如重试换一个）
     let timeout = if conn.service == "deepseek" { timeout } else { (timeout * 3 / 2).min(Duration::from_secs(120)).max(timeout) };
     let (mut status, mut text) = post(conn, &body, timeout).await?;
-    if status == 400 && body.get("response_format").is_some() {
+    if matches!(status, 400 | 422) {
         let mut plain = body.clone();
         if let Some(o) = plain.as_object_mut() {
-            o.remove("response_format");
+            let had = o.len();
+            o.retain(|k, _| !OPTIONAL.contains(&k.as_str()));
+            if o.len() < had {
+                (status, text) = post(conn, &plain, timeout).await?;
+            }
         }
-        (status, text) = post(conn, &plain, timeout).await?;
     }
     if !(200..300).contains(&status) {
         return Err(http_error(&conn.name, status, &text));
@@ -447,16 +473,28 @@ async fn send(conn: &Conn, body: &Value, timeout: Duration) -> Result<Value> {
 }
 
 /// 发请求、记账、取出模型的文字。非 DeepSeek 服务被截断时自动再要一次（免费路由每次换模型，常常就好了）
-async fn ask(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value, timeout: Duration) -> Result<String> {
+async fn ask(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value, timeout: Duration) -> Result<(String, f64)> {
     let mut tries = if conn.service == "deepseek" { 1 } else { 2 };
     loop {
         tries -= 1;
         let v = send(conn, body, timeout).await?;
-        match db.with_conn(|c| settle(c, conn, label, &v, crate::db::now_ms())) {
+        match db.with_conn(|c| settle_text(c, conn, label, &v, crate::db::now_ms())) {
             Err(e) if tries > 0 && is_truncated(&e) => continue,
-            r => return r.map(|(text, _)| text),
+            r => return r,
         }
     }
+}
+
+/// 不要 JSON 的调用（专门的翻译模型）：返回模型写的原文（去掉思考段）和这次花费
+pub async fn complete_text(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value, timeout: Duration) -> Result<(String, f64)> {
+    let (text, cost) = ask(db, conn, label, body, timeout).await?;
+    let text = text.rfind("</think>").map_or(text.as_str(), |i| &text[i + "</think>".len()..]);
+    Ok((text.trim().to_string(), cost))
+}
+
+/// 地址是不是本机：第一次要先把模型读进内存，等得久
+pub fn is_local(conn: &Conn) -> bool {
+    ["//localhost", "//127.0.0.1", "//[::1]"].iter().any(|h| conn.endpoint.contains(h))
 }
 
 /// 连通性测试：用当前模型发一句最短的请求（输出最多 16 个 token），确认网络、API Key、模型名都没问题。返回用量
@@ -473,12 +511,12 @@ pub async fn ping(conn: &Conn) -> Result<Usage> {
 
 /// 发送请求（body 来自 request_body）并解析。用量当场记账（失败的调用也记，见 settle）
 pub async fn generate(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value) -> Result<Vec<Example>> {
-    parse_examples(&ask(db, conn, label, body, TIMEOUT).await?)
+    parse_examples(json_part(&ask(db, conn, label, body, TIMEOUT).await?.0))
 }
 
 /// 模型已经回话（钱已经花了）：先把这次用量记进 ai_usage，再检查有没有截断、是不是空内容。
 /// 这样截断、空内容、后面解析失败的调用也都算进用量统计。返回模型输出的文本和这次花费（美元）
-pub fn settle(db: &Connection, ai: &Conn, label: &str, v: &Value, now: i64) -> Result<(String, f64)> {
+fn settle_text(db: &Connection, ai: &Conn, label: &str, v: &Value, now: i64) -> Result<(String, f64)> {
     let cost = record_for(db, &ai.name, &ai.model, label, usage_of(v), now)?;
     if v.pointer("/choices/0/finish_reason").and_then(Value::as_str) == Some("length") {
         return Err(truncated_error());
@@ -489,7 +527,7 @@ pub fn settle(db: &Connection, ai: &Conn, label: &str, v: &Value, now: i64) -> R
         .filter(|t| !t.trim().is_empty())
         // JSON Output 模式偶尔返回空内容（官方文档注明），提示重试
         .ok_or_else(|| Error::Online(crate::i18n::t("模型返回了空内容，请重试", "The model returned an empty reply. Please try again").into()))?;
-    Ok((json_part(out).to_string(), cost))
+    Ok((out.to_string(), cost))
 }
 
 fn truncated_error() -> Error {
@@ -524,16 +562,8 @@ pub async fn complete_json(
         "response_format": { "type": "json_object" },
         "stream": false
     });
-    // 花费只有 DeepSeek 估得出，从用量表里取不方便：这里按次估一个给界面显示
-    let before = db.with_conn(|c| last_cost(c))?;
-    let text = ask(db, conn, label, &body, timeout).await?;
-    let after = db.with_conn(|c| last_cost(c))?;
-    Ok((text, if after.0 != before.0 { after.1 } else { 0.0 }))
-}
-
-/// 用量表最后一行的（id, 花费）
-fn last_cost(c: &Connection) -> Result<(i64, f64)> {
-    Ok(c.query_row("SELECT COALESCE(MAX(id), 0), COALESCE((SELECT cost_usd FROM ai_usage ORDER BY id DESC LIMIT 1), 0) FROM ai_usage", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
+    let (text, cost) = ask(db, conn, label, &body, timeout).await?;
+    Ok((json_part(&text).to_string(), cost))
 }
 
 // —— 用量记账（迁移 0006 的 ai_usage 表）——
@@ -680,6 +710,81 @@ mod tests {
         assert!(!has_key(&cfg(r#"{"service":"custom","baseUrl":""}"#)));
         assert!(has_key(&cfg(r#"{"service":"custom","baseUrl":"http://localhost:8000/v1"}"#)));
         assert!(has_key(&cfg(r#"{"service":"ollama"}"#)));
+    }
+
+    /// 假的服务：依次回这些（状态码, 正文），返回地址和收到的请求正文
+    fn fake_service(replies: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<Value>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = format!("http://{}/v1", l.local_addr().unwrap());
+        let t = std::thread::spawn(move || {
+            let mut got = Vec::new();
+            for (status, body) in replies {
+                let (mut s, _) = l.accept().unwrap();
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let n = s.read(&mut chunk).unwrap();
+                    buf.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&buf);
+                    let Some(h) = text.find("\r\n\r\n") else { continue };
+                    let len: usize = text[..h].lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse().unwrap())).unwrap_or(0);
+                    if buf.len() >= h + 4 + len {
+                        got.push(serde_json::from_slice(&buf[h + 4..]).unwrap());
+                        break;
+                    }
+                }
+                write!(s, "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            }
+            got
+        });
+        (at, t)
+    }
+
+    fn said(text: &str) -> (u16, String) {
+        (200, json!({"choices": [{"finish_reason": "stop", "message": {"content": text}}], "usage": {"prompt_tokens": 9, "completion_tokens": 9}}).to_string())
+    }
+
+    #[test]
+    fn a_translation_model_gets_its_own_prompt_and_loses_parameters_the_service_refuses() -> Result<()> {
+        let db = crate::db::Db::open_in_memory()?;
+        let (url, server) = fake_service(vec![(400, r#"{"error":{"message":"unknown field top_k"}}"#.into()), said("他{没}来。\n")]);
+        let conn = connect(&cfg(&format!(r#"{{"service":"custom","baseUrl":"{url}","serviceModel":"Hy-MT3-7B"}}"#)), None)?;
+        assert!(is_local(&conn));
+        let body = crate::translate_ai::mt_body(&conn.model, "He didn't come.", Some("We waited."), None);
+        let (text, _) = tauri::async_runtime::block_on(complete_text(&db, &conn, "x", &body, Duration::from_secs(5)))?;
+        assert_eq!(text, "他{没}来。");
+        let got = server.join().unwrap();
+        assert_eq!(got[0], body, "第一次原样发");
+        assert!(got[1].get("top_k").is_none() && got[1].get("repetition_penalty").is_none());
+        assert_eq!((&got[1]["messages"], &got[1]["temperature"]), (&body["messages"], &body["temperature"]));
+        Ok(())
+    }
+
+    #[test]
+    fn json_calls_still_drop_only_the_json_mode() -> Result<()> {
+        let db = crate::db::Db::open_in_memory()?;
+        let (url, server) = fake_service(vec![(400, "{}".into()), said("好的：{\"zh\":\"好\"}")]);
+        let conn = connect(&cfg(&format!(r#"{{"service":"custom","baseUrl":"{url}","serviceModel":"m"}}"#)), None)?;
+        let (text, _) = tauri::async_runtime::block_on(complete_json(&db, &conn, "x", "S", "U", "F", 500, Duration::from_secs(5)))?;
+        assert_eq!(text, "{\"zh\":\"好\"}");
+        let got = server.join().unwrap();
+        assert_eq!(got[0], json!({"model": "m", "max_tokens": 500, "messages": [{"role": "system", "content": "S\n\nF"}, {"role": "user", "content": "U"}], "response_format": {"type": "json_object"}, "stream": false}));
+        let mut plain = got[0].clone();
+        plain.as_object_mut().unwrap().remove("response_format");
+        assert_eq!(got[1], plain);
+        Ok(())
+    }
+
+    #[test]
+    fn translation_keys_are_shared_per_service_except_custom() {
+        let id = |json: &str, t: bool| pick(&cfg(json), t).1;
+        assert_eq!(id(r#"{"service":"openrouter"}"#, true), "ai-openrouter");
+        assert_eq!(id(r#"{"service":"custom"}"#, true), "ai-custom");
+        assert_eq!(id(r#"{"service":"openrouter","translateService":"siliconflow"}"#, true), "ai-siliconflow");
+        assert_eq!(id(r#"{"service":"openrouter","translateService":"siliconflow"}"#, false), "ai-openrouter");
+        assert_eq!(id(r#"{"service":"custom","translateService":"custom"}"#, true), "ai-custom-translate");
+        assert_eq!(id(r#"{"service":"custom","translateService":"custom"}"#, false), "ai-custom");
     }
 
     #[test]
@@ -915,16 +1020,16 @@ mod tests {
         db.with_conn(|c| {
             // 输出被截断：钱已经花了，要记账，同时报「截断」让调用方拆小重试
             let cut = json!({"choices": [{"finish_reason": "length", "message": {"content": "{"}}], "usage": usage});
-            let e = settle(c, &ds(), "长句", &cut, 1).unwrap_err();
+            let e = settle_text(c, &ds(), "长句", &cut, 1).unwrap_err();
             assert!(is_truncated(&e));
             assert_eq!(rows(c)?, 1);
             // 返回空内容：同样记账
             let empty = json!({"choices": [{"finish_reason": "stop", "message": {"content": " "}}], "usage": usage});
-            assert!(settle(c, &ds(), "空", &empty, 2).is_err());
+            assert!(settle_text(c, &ds(), "空", &empty, 2).is_err());
             assert_eq!(rows(c)?, 2);
             // 正常：返回内容和花费
             let ok = json!({"choices": [{"finish_reason": "stop", "message": {"content": "{\"a\":1}"}}], "usage": usage});
-            let (text, cost) = settle(c, &ds(), "好", &ok, 3)?;
+            let (text, cost) = settle_text(c, &ds(), "好", &ok, 3)?;
             assert_eq!(text, "{\"a\":1}");
             assert!(cost > 0.0);
             assert_eq!(rows(c)?, 3);

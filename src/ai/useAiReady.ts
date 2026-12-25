@@ -14,7 +14,7 @@ export function useAiReady(): boolean | null {
     void useSettings
       .getState()
       .saved()
-      .then(aiKeyStatus)
+      .then(() => aiKeyStatus())
       .then(
         (k) => alive && setReady(k),
         () => alive && setReady(false),

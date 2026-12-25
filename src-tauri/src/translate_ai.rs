@@ -1,4 +1,4 @@
-//! 整句翻译（DeepSeek）：外文句子 → 简体中文，前后句只作参考。按 句子 + 模型 缓存，同一句不再花钱。
+//! 整句翻译：外文句子 → 简体中文，前后句只作参考。按 句子 + 模型 缓存，同一句不再花钱。
 
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,33 @@ pub fn prompt(sentence: &str, before: Option<&str>, after: Option<&str>) -> Stri
         out.push_str(&format!("\n上下文（仅供参考，不要翻译）：\n{}\n", ctx.join("\n")));
     }
     out
+}
+
+/// 专门的翻译模型（腾讯 Hy-MT 系列）：不会按格式输出，要用它自己的提示词
+pub fn is_mt(model: &str) -> bool {
+    let m = model.to_ascii_lowercase().replace('_', "-");
+    m.contains("hy-mt") || m.contains("hunyuan-mt")
+}
+
+/// 按它的模型说明写的请求：没有 system，前后句放在「背景信息」里，采样参数用推荐值
+pub fn mt_body(model: &str, sentence: &str, before: Option<&str>, after: Option<&str>) -> serde_json::Value {
+    let ctx: Vec<&str> = [before, after].into_iter().flatten().map(str::trim).filter(|s| !s.is_empty()).collect();
+    let sentence = sentence.trim();
+    let content = if ctx.is_empty() {
+        format!("将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：\n\n{sentence}")
+    } else {
+        format!("【背景信息】\n{}\n\n请结合背景信息将以下文本翻译为中文。\n\n【待翻译文本】\n{sentence}", ctx.join("\n"))
+    };
+    serde_json::json!({
+        "model": model,
+        "max_tokens": 900,
+        "messages": [{ "role": "user", "content": content }],
+        "temperature": 0.7,
+        "top_p": 0.6,
+        "top_k": 20,
+        "repetition_penalty": 1.05,
+        "stream": false
+    })
 }
 
 /// 解析模型输出：容忍 ```json 包裹；译文为空算失败
@@ -73,6 +100,20 @@ mod tests {
         assert_eq!(parse(r#"{"zh": " 他来了。 "}"#)?.zh, "他来了。");
         assert_eq!(parse("```json\n{\"zh\": \"好\"}\n```")?.zh, "好");
         Ok(())
+    }
+
+    #[test]
+    fn translation_models_are_recognised_and_prompted_their_way() {
+        for m in ["hf.co/tencent/Hy-MT3-7B-GGUF:Q4_K_M", "tencent/HY-MT1.5-7B", "tencent/Hunyuan-MT-7B", "hy_mt3"] {
+            assert!(is_mt(m), "{m}");
+        }
+        assert!(!is_mt("deepseek-flash") && !is_mt("tencent/Hunyuan-A13B"));
+        let b = mt_body("m", " It rained. ", None, Some(" "));
+        assert_eq!(b["messages"], serde_json::json!([{ "role": "user", "content": "将以下文本翻译为中文，注意只需要输出翻译后的结果，不要额外解释：\n\nIt rained." }]));
+        let b = mt_body("m", "It rained.", Some("We stayed in."), Some("Then it stopped."));
+        assert_eq!(b["messages"][0]["content"], "【背景信息】\nWe stayed in.\nThen it stopped.\n\n请结合背景信息将以下文本翻译为中文。\n\n【待翻译文本】\nIt rained.");
+        assert_eq!((&b["top_k"], &b["top_p"]), (&serde_json::json!(20), &serde_json::json!(0.6)));
+        assert!(b.get("response_format").is_none());
     }
 
     #[test]

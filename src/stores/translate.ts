@@ -43,7 +43,7 @@ export function createTranslate() {
         if (get().input === input) set({ status: "done", result });
       } catch (e) {
         // 缓存命中时用不到 Key，所以出错后再查是不是没填
-        const hasKey = await aiKeyStatus().catch(() => true);
+        const hasKey = await aiKeyStatus(true).catch(() => true);
         if (get().input === input) set(hasKey ? { status: "error", error: String(e) } : { status: "nokey" });
       }
     },

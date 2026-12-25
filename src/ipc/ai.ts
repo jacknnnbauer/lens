@@ -40,15 +40,15 @@ export const cocaStatus = () => invoke<CocaStatus>("coca_status");
 export const cocaImport = (path: string) => invoke<CocaStatus>("coca_import", { path });
 export const cocaLookup = (word: string) => invoke<CocaEntry[]>("coca_lookup", { word });
 
-/** 当前 AI 服务能不能用：已保存 Key，或这家服务不要 Key */
-export const aiKeyStatus = () => invoke<boolean>("ai_key_status");
+/** 当前 AI 服务能不能用：已保存 Key，或这家服务不要 Key。translate：问的是整句翻译用的那家（下同） */
+export const aiKeyStatus = (translate = false) => invoke<boolean>("ai_key_status", { translate });
 /** 当前 AI 服务是否已保存 Key */
-export const aiKeySaved = () => invoke<boolean>("ai_key_saved");
+export const aiKeySaved = (translate = false) => invoke<boolean>("ai_key_saved", { translate });
 /** 测试连接：用当前模型发一句最短的请求（花费不到一分钱） */
-export const aiTest = () => invoke<{ provider: string; model: string; ms: number }>("ai_test");
+export const aiTest = (translate = false) => invoke<{ provider: string; model: string; ms: number }>("ai_test", { translate });
 
 /** 保存当前 AI 服务的 Key；传 null 删除 */
-export const aiSetKey = (key: string | null) => invoke<boolean>("ai_set_key", { key });
+export const aiSetKey = (key: string | null, translate = false) => invoke<boolean>("ai_set_key", { key, translate });
 
 /** cachedOnly：只取缓存，不调用接口（查词时自动显示用，不花钱） */
 export function aiExamples(word: string, opts: { brief?: string | null; force?: boolean; cachedOnly?: boolean } = {}): Promise<Examples | null> {

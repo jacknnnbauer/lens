@@ -8,6 +8,7 @@ import { useAiReady } from "../ai/useAiReady";
 import { tr } from "../i18n";
 import { wordFamily, wordFamilyAi, wordFamilyAiCached, wordGlosses, type WordFamily as Family, type WordGloss } from "../ipc/lookup";
 import { useSettings } from "../stores/settings";
+import { DiffWord } from "../headword/DiffWord";
 import { FamilyCard } from "./FamilyCard";
 import styles from "./WordFamily.module.css";
 
@@ -46,6 +47,8 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
   const [open, setOpen] = useState(true);
   const [burst, setBurst] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
+  /** 鼠标在哪个易混词上：它和中间的词只亮不同的字母 */
+  const [rival, setRival] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(720);
   const view = useSettings((s) => s.settings?.layout.wordFamilyView ?? "graph");
@@ -85,6 +88,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
   useEffect(() => {
     let alive = true;
     setData(null);
+    setRival(null);
     setError(null);
     setBurst(false);
     setBusy(false);
@@ -260,8 +264,14 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                       className={styles.node}
                       data-kind={n.kind}
                       style={{ transform: burst ? `translate(${n.x}px, ${n.y}px)` : `translate(${cx}px, ${cy}px) scale(0.3)`, opacity: burst ? 1 : 0, transitionDelay: `${n.i * 22}ms` }}
-                      onMouseEnter={() => setHover(n.word)}
-                      onMouseLeave={() => setHover(null)}
+                      onMouseEnter={() => {
+                        setHover(n.word);
+                        setRival(n.kind === "confusable" ? n.word : null);
+                      }}
+                      onMouseLeave={() => {
+                        setHover(null);
+                        setRival(null);
+                      }}
                     >
                       <a
                         href={`#${n.word}`}
@@ -278,7 +288,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                           </text>
                         )}
                         <text x={tw / 2} textAnchor="middle" dominantBaseline="central">
-                          {n.word}
+                          <DiffWord svg word={n.word} other={n.kind === "confusable" && rival === n.word ? data.word : null} />
                         </text>
                       </a>
                     </g>
@@ -287,7 +297,7 @@ export function WordFamily({ word, onLookup }: { word: string; onLookup: (w: str
                 <g className={styles.center} transform={`translate(${cx}, ${cy})`}>
                   <rect x={-textWidth(data.word, 18) / 2 - 6} y={-19} width={textWidth(data.word, 18) + 12} height={38} rx={19} />
                   <text textAnchor="middle" dominantBaseline="central">
-                    {data.word}
+                    <DiffWord svg word={data.word} other={rival} />
                   </text>
                 </g>
               </svg>
@@ -340,21 +350,26 @@ function FamilyTable({
   onLookup: (w: string) => void;
 }) {
   const head = glosses.get(data.word);
-  const link = (w: string) => (
+  const [rival, setRival] = useState<string | null>(null);
+  const link = (w: string, confusable: boolean) => (
     <a
       href={`#${w}`}
+      onMouseEnter={confusable ? () => setRival(w) : undefined}
+      onMouseLeave={confusable ? () => setRival(null) : undefined}
       onClick={(e) => {
         e.preventDefault();
         onLookup(w);
       }}
     >
-      {w}
+      <DiffWord word={w} other={confusable && rival === w ? data.word : null} />
     </a>
   );
   return (
     <div className={styles.tableView}>
       <p className={styles.tableHead}>
-        <strong>{data.word}</strong>
+        <strong>
+          <DiffWord word={data.word} other={rival} />
+        </strong>
         {head?.pos && <span className={styles.pos}>{head.pos}</span>}
         {head?.gloss && <span>{head.gloss}</span>}
       </p>
@@ -380,7 +395,7 @@ function FamilyTable({
                   const info = glosses.get(w);
                   return (
                     <tr key={w}>
-                      <td>{link(w)}</td>
+                      <td>{link(w, g.kind === "confusable")}</td>
                       <td className={styles.pos}>{info?.pos ?? "—"}</td>
                       <td>
                         {info ? (info.gloss ?? <span className={styles.none} title={tr("（本地词典里没有中文释义）")}>—</span>) : "…"}

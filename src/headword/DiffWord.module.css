@@ -1,0 +1,23 @@
+/* 两个词一样的字母淡下去，只剩不一样的亮着；HTML 和 SVG 里都用，所以调透明度，不动颜色 */
+.same {
+  opacity: 0.32;
+  animation: fade 0.2s;
+}
+
+.differs {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+@keyframes fade {
+  from {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .same {
+    animation: none;
+  }
+}

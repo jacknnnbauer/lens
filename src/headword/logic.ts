@@ -90,6 +90,11 @@ export function stressPlan(syllables: string[], stress: number | null, seconds: 
   });
 }
 
+/** 生词本里词的笔画粗细：熟悉度 0 到 5，从细到粗 */
+export function familiarWeight(familiarity: number): number {
+  return 300 + 80 * Math.min(5, Math.max(0, familiarity));
+}
+
 export type Mark = [letter: string, differs: boolean];
 
 /** 两个词各自的字母，标出对方没有的（最长公共子序列，不分大小写） */

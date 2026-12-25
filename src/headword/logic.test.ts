@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitSize, isLatin, lensAt, letterDiff, partStarts, placeLabels, splitGap, stressPlan } from "./logic";
+import { familiarWeight, fitSize, isLatin, lensAt, letterDiff, partStarts, placeLabels, splitGap, stressPlan } from "./logic";
 
 describe("放大镜", () => {
   it("正对着的字母最大，62 像素外不动，两边对称", () => {
@@ -78,6 +78,14 @@ describe("重音", () => {
     expect(stressPlan([], null, 1)).toEqual([]);
   });
   it("网络录音拿不到时长（Infinity）按平常速度走", () => expect(stressPlan(["cat"], 0, Infinity)[0].ms).toBe(300));
+});
+
+describe("越熟越实", () => {
+  it("熟悉度 0 到 5 对应 300 到 700，超出的收住", () => {
+    expect([0, 1, 3, 5].map(familiarWeight)).toEqual([300, 380, 540, 700]);
+    expect(familiarWeight(9)).toBe(700);
+    expect(familiarWeight(-1)).toBe(300);
+  });
 });
 
 describe("易混词只亮不同的字母", () => {

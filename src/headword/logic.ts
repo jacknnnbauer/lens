@@ -90,9 +90,9 @@ export function stressPlan(syllables: string[], stress: number | null, seconds: 
   });
 }
 
-/** 生词本里词的笔画粗细：熟悉度 0 到 5，从细到粗 */
+/** 生词本里词的笔画粗细：熟悉度 0 到 5，越熟越粗；新词也是粗体，和旁边的释义、例句分得开 */
 export function familiarWeight(familiarity: number): number {
-  return 300 + 80 * Math.min(5, Math.max(0, familiarity));
+  return 600 + 40 * Math.min(5, Math.max(0, familiarity));
 }
 
 export type Mark = [letter: string, differs: boolean];

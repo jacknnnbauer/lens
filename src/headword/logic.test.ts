@@ -81,10 +81,10 @@ describe("重音", () => {
 });
 
 describe("越熟越实", () => {
-  it("熟悉度 0 到 5 对应 300 到 700，超出的收住", () => {
-    expect([0, 1, 3, 5].map(familiarWeight)).toEqual([300, 380, 540, 700]);
-    expect(familiarWeight(9)).toBe(700);
-    expect(familiarWeight(-1)).toBe(300);
+  it("新词就是粗体，熟悉度 0 到 5 对应 600 到 800，超出的收住", () => {
+    expect([0, 1, 3, 5].map(familiarWeight)).toEqual([600, 640, 720, 800]);
+    expect(familiarWeight(9)).toBe(800);
+    expect(familiarWeight(-1)).toBe(600);
   });
 });
 

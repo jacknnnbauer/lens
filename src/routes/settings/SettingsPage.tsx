@@ -35,6 +35,7 @@ import { Card, Fold, reveal, Row, Section, Select, Slider, Toggle } from "./rows
 import { useSettingsTarget } from "../../stores/settingsTarget";
 import { LibraryPanel } from "../../components/LibraryDialog";
 import { ReadingSettings } from "../reader/ReaderAa";
+import { ReadingAutoSave } from "./ReadingAutoSave";
 import { collectSettings, searchSettings, type SettingEntry } from "./settingsSearch";
 
 const PRESETS: Array<{ id: LayoutPreset; name: string; hint: string; regions: Partial<Layout> }> = [
@@ -677,6 +678,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
         >
           <Toggle label="划词时加入生词本" checked={cap.autoSave} onChange={(v) => update({ capture: { autoSave: v } })} />
           <Toggle label="主窗口查词时加入生词本" checked={settings.wordbook?.autoSaveLookup ?? false} onChange={(v) => update({ wordbook: { autoSaveLookup: v } })} />
+          <ReadingAutoSave />
           <Toggle
             label="查不到的词也能收藏"
             hint="词典里没有的词组（如 first year）也能收进生词本，连同语境句；释义留空，到生词本里自己写"

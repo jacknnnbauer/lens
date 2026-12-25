@@ -1340,6 +1340,7 @@ export const en: Record<string, string> = {
   "查词结果上方一排词典名称，点一下跳到那本词典": "A row of dictionary names above the results; click one to jump to it",
   "划词时加入生词本": "Add captured words to the wordbook",
   "主窗口查词时加入生词本": "Add main-window lookups to the wordbook",
+  "阅读时点词加入生词本": "Add words clicked while reading to the wordbook",
   "手动（点 ☆ 或快捷键）": "Manually (☆ or shortcut)",
   "自动（按 Enter 查到就收藏）": "Automatically (whenever a lookup with Enter finds the word)",
   "自动：查到释义后收进生词本（划词时连同当时的语境句）；已在生词本里的词只追加语境。主窗口里只有确定的查询才算（按 Enter、点候选、点链接、窗口内划词），打字过程中的联想不算。": "Automatic: found words go into the wordbook (captured ones with their context sentence); saved words just get the new context. In the main window only definite lookups count (Enter, picking a suggestion, clicking a link, in-app lookup), not suggestions while typing.",

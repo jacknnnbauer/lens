@@ -8,7 +8,7 @@ import { useSettings } from "../../stores/settings";
 import { READING_FONTS } from "../../theme/fonts";
 import { readerFontStack } from "../../theme/useApplyTheme";
 import { chooseLevel, effectiveLevel } from "./levelPrefs";
-import { AUTO_SAVE_PREF, MARKS_PREF, readFlag, writePref } from "./prefs";
+import { MARKS_PREF, readFlag, writePref } from "./prefs";
 import styles from "./ReaderAa.module.css";
 
 const LEVELS = [2000, 3000, 5000, 8000, 12000, 20000];
@@ -18,8 +18,9 @@ interface Props {
   original: boolean;
   marks: boolean;
   onMarks: (v: boolean) => void;
-  autoSave: boolean;
-  onAutoSave: (v: boolean) => void;
+  /** 不传就没有「查词自动收藏」这一项（设置页里它和另外两个收藏开关放在一起） */
+  autoSave?: boolean;
+  onAutoSave?: (v: boolean) => void;
 }
 
 function Choice<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
@@ -56,10 +57,9 @@ export function ReaderAa({ onClose, ...fields }: Props & { onClose: () => void }
   );
 }
 
-/** 设置 › 阅读：同样的几项。标生词、自动收藏记在本机，读书的页面打开时读 */
+/** 设置 › 阅读：同样的几项。标生词记在本机，读书的页面打开时读 */
 export function ReadingSettings() {
   const [marks, setMarks] = useState(() => readFlag(MARKS_PREF));
-  const [autoSave, setAutoSave] = useState(() => readFlag(AUTO_SAVE_PREF));
   return (
     <div className={styles.inPage}>
       <Fields
@@ -68,11 +68,6 @@ export function ReadingSettings() {
         onMarks={(v) => {
           setMarks(v);
           writePref(MARKS_PREF, v);
-        }}
-        autoSave={autoSave}
-        onAutoSave={(v) => {
-          setAutoSave(v);
-          writePref(AUTO_SAVE_PREF, v);
         }}
       />
     </div>
@@ -155,10 +150,12 @@ function Fields({ original, marks, onMarks, autoSave, onAutoSave }: Props) {
           {tr("标出生词")}
         </label>
       )}
-      <label className={styles.check} title={tr("点词查到后，连同所在句子收进生词本；你词汇量以内的词只查不收")}>
-        <input type="checkbox" role="switch" checked={autoSave} onChange={(e) => onAutoSave(e.target.checked)} />
-        {tr("查词自动收藏")}
-      </label>
+      {onAutoSave && (
+        <label className={styles.check} title={tr("点词查到后，连同所在句子收进生词本；你词汇量以内的词只查不收")}>
+          <input type="checkbox" role="switch" checked={autoSave ?? true} onChange={(e) => onAutoSave(e.target.checked)} />
+          {tr("查词自动收藏")}
+        </label>
+      )}
     </>
   );
 }

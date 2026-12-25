@@ -381,6 +381,11 @@
   background: rgb(251 245 232 / 93%);
 }
 
+/* 滚动条那一条不在 main 里，跟着垫上，免得右边露出一条没压淡的画 */
+[data-theme="bloom"] #lens-scroll:has(main:not([data-page="lookup"]))::-webkit-scrollbar-track {
+  background: rgb(251 245 232 / 93%);
+}
+
 /* 浮在画上的窗口按钮：一圈纸色光晕，不加底框 */
 [data-theme="bloom"] [data-ui="titleband"] button svg {
   filter: drop-shadow(0 0 2px rgb(252 246 232)) drop-shadow(0 0 6px rgb(252 246 232 / 90%));

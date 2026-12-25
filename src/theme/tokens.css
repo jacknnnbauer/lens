@@ -75,6 +75,12 @@
   --cover-sheen: rgb(255 255 255 / 0.06);
 }
 
+/* 底纹默认没有，由各主题自己加。主题缩略图嵌在页面里，不清掉就会继承当前主题的底纹 */
+[data-theme] {
+  --bg-texture: none;
+  --bg-size: 22px 22px;
+}
+
 /* 纸本（默认） */
 :root,
 [data-theme="paper"] {

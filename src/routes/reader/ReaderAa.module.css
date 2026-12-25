@@ -18,6 +18,14 @@
   color: var(--text);
 }
 
+/* 设置页里 */
+.inPage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 420px;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;

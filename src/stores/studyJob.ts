@@ -76,7 +76,7 @@ const DIGEST_PARALLEL = 4;
 async function makeDigest(bookId: number, report: (note: string, p: number | null) => void, stop: () => void): Promise<Digest> {
   report(tr("精读本：准备中…"), null);
   const plan = await bookDigestPlan(bookId);
-  if (!plan.hasKey && plan.done.length < plan.steps) throw new Error(tr("精读本要用 AI：先在设置 › AI 例句里填写 {provider} API Key", { provider: plan.provider }));
+  if (!plan.hasKey && plan.done.length < plan.steps) throw new Error(tr("精读本要用 AI：先在设置 › AI 服务里填写 {provider} API Key", { provider: plan.provider }));
   const done = new Set(plan.done);
   const total = plan.steps;
   const tick = (note: string) => report(note, done.size / total);

@@ -1,4 +1,5 @@
-// 词典库（简版）：已导入词典列表、导入（文件对话框）、导入进度、删除；在线词典的添加与设置。
+// 词典库：已导入词典列表、导入（文件对话框）、导入进度、删除；在线词典的添加与设置。
+// 内容在 LibraryPanel，设置页的「词典库」一节和 Ctrl+L 的对话框共用。
 
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -17,14 +18,8 @@ import { toast } from "../stores/toast";
 
 const KIND_LABEL: Record<string, string> = { mdx: "MDict", stardict: "StarDict", json: "JSON", online: "在线" };
 
-interface Props {
-  open: boolean;
-  onClose: () => void;
-}
-
-export function LibraryDialog({ open, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const downOnBackdrop = useRef(false);
+/** onClose：放在对话框里；不传就是设置页的一节。active：对话框关着时不接拖进来的文件 */
+export function LibraryPanel({ titleId, onClose, active = true }: { titleId: string; onClose?: () => void; active?: boolean }) {
   const { dicts, imports, error, importPaths, remove, relink, reindex, move, setOrder, rename, refresh } = useDicts();
   // 正在改名的词典（双击名称进入）
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -52,21 +47,21 @@ export function LibraryDialog({ open, onClose }: Props) {
   const [adding, setAdding] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
 
+  // 拖进来的文件或文件夹当词典导入（文件夹里的 .mdx / .ifo 由后台找出来）；在设置页里要放到这一节上才算
+  const zone = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const d = dialog.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
-
-  // 打开时把拖进窗口的文件或文件夹当词典导入（文件夹里的 .mdx / .ifo 由后台找出来）
-  useEffect(() => {
-    if (!open) return;
+    if (!active) return;
     const off = getCurrentWebview().onDragDropEvent((e) => {
-      if (e.payload.type === "drop") void importPaths(e.payload.paths);
+      if (e.payload.type !== "drop") return;
+      if (!onClose) {
+        const { x, y } = e.payload.position;
+        const at = document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio);
+        if (!at || !zone.current?.contains(at)) return;
+      }
+      void importPaths(e.payload.paths);
     });
     return () => void off.then((f) => f());
-  }, [open, importPaths]);
+  }, [active, importPaths, onClose]);
 
   const pickFolder = async () => {
     const picked = await openFileDialog({ directory: true, multiple: true, title: tr("选择词典所在的文件夹") });
@@ -85,26 +80,9 @@ export function LibraryDialog({ open, onClose }: Props) {
   const failed = Object.values(imports).filter((p) => p.phase === "error");
 
   return (
-    <dialog
-      ref={dialog}
-      className={styles.dialog}
-      onClose={onClose}
-      aria-labelledby="library-title"
-      // 点框外（遮罩）关闭：按下与松开都落在 <dialog> 本身才算，框内拖选文字拖到框外不会误关
-      onPointerDown={(e) => {
-        downOnBackdrop.current = e.target === e.currentTarget;
-      }}
-      onClick={(e) => {
-        if (downOnBackdrop.current && e.target === e.currentTarget) {
-          const r = e.currentTarget.getBoundingClientRect();
-          const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-          if (!inside) onClose();
-        }
-        downOnBackdrop.current = false;
-      }}
-    >
+    <div ref={zone} className={onClose ? undefined : styles.inPage}>
       <header className={styles.head}>
-        <h2 id="library-title" className={styles.title}>
+        <h2 id={titleId} className={onClose && styles.title}>
           {tr("词典库")}
         </h2>
         {!dicts.some((d) => d.path?.endsWith("lens-ecdict.ifo")) && (
@@ -116,9 +94,11 @@ export function LibraryDialog({ open, onClose }: Props) {
           {tr("添加在线词典")}
         </button>
         <ImportMenu onFiles={() => void pick()} onFolder={() => void pickFolder()} />
-        <button type="button" className={styles.iconBtn} aria-label={tr("关闭")} onClick={onClose}>
-          <CloseIcon />
-        </button>
+        {onClose && (
+          <button type="button" className={styles.iconBtn} aria-label={tr("关闭")} onClick={onClose}>
+            <CloseIcon />
+          </button>
+        )}
       </header>
 
       {adding && <AddOnlinePanel onDone={() => setAdding(false)} />}
@@ -277,6 +257,46 @@ export function LibraryDialog({ open, onClose }: Props) {
         </ul>
       )}
       <p className={styles.note}>{tr("查词结果与导出按这里的顺序排列，拖动左侧把手或用 Alt+↑ / Alt+↓ 调整。双击词典名称可以改名。词典文件或整个文件夹可以直接拖进这个窗口导入。移除只删除 Lens 的索引，不会删除你的词典文件；移除在线词典会一并删除它的缓存和 Key。")}</p>
+    </div>
+  );
+}
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function LibraryDialog({ open, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const downOnBackdrop = useRef(false);
+
+  useEffect(() => {
+    const d = dialog.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={dialog}
+      className={styles.dialog}
+      onClose={onClose}
+      aria-labelledby="library-title"
+      // 点框外（遮罩）关闭：按下与松开都落在 <dialog> 本身才算，框内拖选文字拖到框外不会误关
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) {
+          const r = e.currentTarget.getBoundingClientRect();
+          const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+          if (!inside) onClose();
+        }
+        downOnBackdrop.current = false;
+      }}
+    >
+      <LibraryPanel titleId="library-title" onClose={onClose} active={open} />
     </dialog>
   );
 }

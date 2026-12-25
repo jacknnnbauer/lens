@@ -8,6 +8,7 @@ import { useSettings } from "../../stores/settings";
 import { READING_FONTS } from "../../theme/fonts";
 import { readerFontStack } from "../../theme/useApplyTheme";
 import { chooseLevel, effectiveLevel } from "./levelPrefs";
+import { AUTO_SAVE_PREF, MARKS_PREF, readFlag, writePref } from "./prefs";
 import styles from "./ReaderAa.module.css";
 
 const LEVELS = [2000, 3000, 5000, 8000, 12000, 20000];
@@ -19,12 +20,11 @@ interface Props {
   onMarks: (v: boolean) => void;
   autoSave: boolean;
   onAutoSave: (v: boolean) => void;
-  onClose: () => void;
 }
 
 function Choice<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: [T, string][]; onPick: (v: T) => void }) {
   return (
-    <div className={styles.row}>
+    <div className={styles.row} data-setting="">
       <span>{label}</span>
       <div role="group" aria-label={label} className={styles.choice}>
         {options.map(([v, text]) => (
@@ -37,10 +37,7 @@ function Choice<T extends string | number>({ label, value, options, onPick }: { 
   );
 }
 
-export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClose }: Props) {
-  const a = useSettings((s) => s.settings?.appearance);
-  const update = useSettings((s) => s.update);
-
+export function ReaderAa({ onClose, ...fields }: Props & { onClose: () => void }) {
   useEffect(() => {
     const close = (e: Event) => {
       if (e instanceof KeyboardEvent ? e.key === "Escape" : !(e.target as Element).closest?.("[data-aa]")) onClose();
@@ -52,11 +49,43 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
       window.removeEventListener("mousedown", close);
     };
   }, [onClose]);
+  return (
+    <div className={styles.panel} role="dialog" aria-label={tr("阅读设置")}>
+      <Fields {...fields} />
+    </div>
+  );
+}
 
+/** 设置 › 阅读：同样的几项。标生词、自动收藏记在本机，读书的页面打开时读 */
+export function ReadingSettings() {
+  const [marks, setMarks] = useState(() => readFlag(MARKS_PREF));
+  const [autoSave, setAutoSave] = useState(() => readFlag(AUTO_SAVE_PREF));
+  return (
+    <div className={styles.inPage}>
+      <Fields
+        original={false}
+        marks={marks}
+        onMarks={(v) => {
+          setMarks(v);
+          writePref(MARKS_PREF, v);
+        }}
+        autoSave={autoSave}
+        onAutoSave={(v) => {
+          setAutoSave(v);
+          writePref(AUTO_SAVE_PREF, v);
+        }}
+      />
+    </div>
+  );
+}
+
+function Fields({ original, marks, onMarks, autoSave, onAutoSave }: Props) {
+  const a = useSettings((s) => s.settings?.appearance);
+  const update = useSettings((s) => s.update);
   if (!a) return null;
   const set = (p: Partial<Appearance>) => update({ appearance: p });
   return (
-    <div className={styles.panel} role="dialog" aria-label={tr("阅读设置")}>
+    <>
       {!original && (
         <Choice
           label={tr("读法")}
@@ -130,7 +159,7 @@ export function ReaderAa({ original, marks, onMarks, autoSave, onAutoSave, onClo
         <input type="checkbox" checked={autoSave} onChange={(e) => onAutoSave(e.target.checked)} />
         {tr("查词自动收藏")}
       </label>
-    </div>
+    </>
   );
 }
 

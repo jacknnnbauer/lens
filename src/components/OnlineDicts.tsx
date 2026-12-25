@@ -16,7 +16,7 @@ const TRIGGERS: Array<[OnlineTrigger | "", string]> = [
   ["manual", "手动点击才查"],
 ];
 
-/** AI 双语例句：生成方式跟 设置 › AI 例句，不看查询时机 */
+/** AI 双语例句：生成方式跟 设置 › AI 服务，不看查询时机 */
 const AI_PROVIDER = "ai-examples";
 
 const EMPTY_OPTIONS: OnlineOptions = { trigger: null, urlTemplate: null, endpoint: null };
@@ -149,7 +149,7 @@ export function OnlineSettings({ dict }: { dict: DictInfo }) {
       <div className={styles.settings}>
         <p className={styles.field}>
           <span>
-            {tr("用哪个模型、几句、什么句型、查词时要不要自动生成，都跟 设置 › AI 例句 走；和右侧栏共用缓存。双击卡片上的词典名重新生成。")}{" "}
+            {tr("用哪个模型、几句、什么句型、查词时要不要自动生成，都跟 设置 › AI 服务 走；和右侧栏共用缓存。双击卡片上的词典名重新生成。")}{" "}
             <button type="button" className={styles.ghost} onClick={openAiSettings}>
               {tr("去设置")}
             </button>

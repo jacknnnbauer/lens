@@ -17,3 +17,11 @@ export function writePref(key: string, v: unknown) {
     // 记不住只是下次回到默认值
   }
 }
+
+/** 标出生词、点词自动收藏（Aa 面板和设置 › 阅读共用），默认都开 */
+export const MARKS_PREF = "lens.reader.marks";
+export const AUTO_SAVE_PREF = "lens.reader.autoSave";
+
+export function readFlag(key: string): boolean {
+  return readPref(key, true, (v) => typeof v === "boolean");
+}

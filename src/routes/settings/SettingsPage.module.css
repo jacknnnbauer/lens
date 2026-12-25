@@ -110,8 +110,23 @@
   animation: none;
 }
 
+.navGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.navGroup + .navGroup {
+  margin-top: 10px;
+}
+
+.navTitle {
+  padding: 2px 10px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
 .navItem {
-  padding: 8px 10px;
+  padding: 5px 10px;
   border-radius: 8px;
   color: var(--sub);
   text-decoration: none;
@@ -144,7 +159,18 @@
   scroll-margin-top: 8px;
 }
 
-.section:first-child {
+.groupTitle {
+  margin: 40px 0 20px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--faint);
+}
+
+.groupTitle:first-child {
+  margin-top: 0;
+}
+
+.groupTitle + .section {
   padding-top: 0;
   border-top: 0;
 }

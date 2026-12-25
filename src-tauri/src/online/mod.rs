@@ -161,7 +161,7 @@ pub const CATALOG: &[ProviderInfo] = &[
         mode: OnlineMode::Api,
         key_kind: KeyKind::None,
         category: "AI",
-        description: "按 COCA 真实搭配实时生成中英双语例句，像一部词典一样排在中间栏；和右侧栏共用缓存，模型与生成方式跟 设置 › AI 例句",
+        description: "按 COCA 真实搭配实时生成中英双语例句，像一部词典一样排在中间栏；和右侧栏共用缓存，模型与生成方式跟 设置 › AI 服务",
         key_url: None,
     },
     ProviderInfo {

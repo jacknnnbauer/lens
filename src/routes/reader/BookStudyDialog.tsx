@@ -651,7 +651,7 @@ function DigestStatus({ plan }: { plan: DigestPlan | { error: string } | null })
   if (!plan.hasKey && plan.done.length < plan.steps)
     return (
       <p className={styles.note} role="alert">
-        {tr("要先在设置 › AI 例句里填写 {provider} API Key。", { provider: plan.provider })}
+        {tr("要先在设置 › AI 服务里填写 {provider} API Key。", { provider: plan.provider })}
       </p>
     );
   const left = plan.steps - plan.done.length;

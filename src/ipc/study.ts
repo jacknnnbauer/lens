@@ -114,7 +114,7 @@ export function bookGuide(id: number): Promise<BookGuide | null> {
   return invoke<BookGuide | null>("book_guide", { id });
 }
 
-/** AI 写的读前导读（设置 › AI 例句里的模型，按用量计费）。`cachedOnly`：只取存过的，不花钱；`force`：重新生成 */
+/** AI 写的读前导读（设置 › AI 服务里的模型，按用量计费）。`cachedOnly`：只取存过的，不花钱；`force`：重新生成 */
 export function bookGuideAi(id: number, cachedOnly: boolean, force = false): Promise<BookGuide | null> {
   return invoke<BookGuide | null>("book_guide_ai", { id, cachedOnly, force });
 }

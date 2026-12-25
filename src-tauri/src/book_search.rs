@@ -315,7 +315,7 @@ mod tests {
         assert_eq!((hits.len(), total), (MAX_FOUND, 701));
     }
 
-    /// 真书跑一遍，看耗时：`LENS_EPUB=<文件> cargo test --release pattern_speed -- --ignored --nocapture`
+    /// 真书跑一遍，看耗时：`LENS_BOOKS=<文件夹> cargo test --release pattern_speed -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn pattern_speed() {

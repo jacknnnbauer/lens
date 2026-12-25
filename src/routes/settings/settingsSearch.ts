@@ -68,7 +68,7 @@ export function collectSettings(root: HTMLElement): SettingEntry[] {
   const out: SettingEntry[] = [];
   for (const section of Array.from(root.querySelectorAll<HTMLElement>("section[id^='set-']"))) {
     const name = section.querySelector("h2")?.textContent?.trim() ?? "";
-    for (const el of Array.from(section.querySelectorAll<HTMLElement>("label, h3, legend"))) {
+    for (const el of Array.from(section.querySelectorAll<HTMLElement>("label, h3, legend, [data-setting]"))) {
       const first = el.tagName === "LABEL" ? (el.querySelector(":scope > span") ?? el) : el;
       const title = ownText(first).replace(/\s+/g, " ").trim();
       if (!title || width(title) > MAX_TITLE) continue;

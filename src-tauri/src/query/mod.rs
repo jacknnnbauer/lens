@@ -233,7 +233,7 @@ fn spawn_online(tasks: &mut JoinSet<Task>, app: &AppHandle, request_id: &str, wo
     });
 }
 
-/// AI 双语例句：按 设置 › AI 例句 决定要不要生成；只看缓存又没有缓存时推送「手动」占位，卡片上点了再生成
+/// AI 双语例句：按 设置 › AI 服务 决定要不要生成；只看缓存又没有缓存时推送「手动」占位，卡片上点了再生成
 fn spawn_ai(tasks: &mut JoinSet<Task>, app: &AppHandle, request_id: &str, word: &str, dict: OnlineDict) {
     let (app, request_id, word) = (app.clone(), request_id.to_string(), word.to_string());
     tasks.spawn(async move {

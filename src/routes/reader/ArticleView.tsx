@@ -47,7 +47,7 @@ import { ReaderAa } from "./ReaderAa";
 import { floats, setSide } from "./sides";
 import { QUOTE_CHARS } from "./shelve";
 import { bookmarksHere, useBookmarks } from "./readerBookmarks";
-import { readPref, writePref } from "./prefs";
+import { AUTO_SAVE_PREF, MARKS_PREF, readFlag, readPref, writePref } from "./prefs";
 import { WysiwygEditor, type WysiwygApi } from "./WysiwygEditor";
 import { renderBookChapter, renderMarkdown, resolveBookPath, WORD_CLASS, wrapWords, type WordIndex } from "./markdown";
 import styles from "./ReaderPage.module.css";
@@ -185,8 +185,8 @@ export function ArticleView({ id, onBack }: Props) {
     const moved = migrateLevel(vocab, readPref<unknown>("lens.scan.level", null, () => true));
     if (moved) updateSettings({ vocab: moved });
   }, [vocab, updateSettings]);
-  const [marks, setMarks] = useState<boolean>(() => readPref("lens.reader.marks", true, (v) => typeof v === "boolean"));
-  const [autoSave, setAutoSave] = useState<boolean>(() => readPref("lens.reader.autoSave", true, (v) => typeof v === "boolean"));
+  const [marks, setMarks] = useState(() => readFlag(MARKS_PREF));
+  const [autoSave, setAutoSave] = useState(() => readFlag(AUTO_SAVE_PREF));
   const [tab, setTab] = useState<PanelTab>("words");
   const [scan, setScan] = useState<ScanResult | null>(null);
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -1179,9 +1179,9 @@ export function ArticleView({ id, onBack }: Props) {
             <ReaderAa
               original={pdfView === "pages"}
               marks={marks}
-              onMarks={(v) => toggle("lens.reader.marks", v, setMarks)}
+              onMarks={(v) => toggle(MARKS_PREF, v, setMarks)}
               autoSave={autoSave}
-              onAutoSave={(v) => toggle("lens.reader.autoSave", v, setAutoSave)}
+              onAutoSave={(v) => toggle(AUTO_SAVE_PREF, v, setAutoSave)}
               onClose={closeAa}
             />
           }

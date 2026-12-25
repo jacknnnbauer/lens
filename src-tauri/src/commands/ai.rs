@@ -1,4 +1,4 @@
-//! COCA 词频表与 AI 双语例句的命令（右侧栏、设置 › AI 例句）。
+//! COCA 词频表与 AI 双语例句的命令（右侧栏、设置 › AI 服务）。
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -103,7 +103,7 @@ pub struct AiTest {
     pub ms: u64,
 }
 
-/// 设置 › AI 例句的「测试连接」：用当前模型发一句最短的请求
+/// 设置 › AI 服务的「测试连接」：用当前模型发一句最短的请求
 #[tauri::command]
 pub async fn ai_test(state: State<'_, AppState>, translate: Option<bool>) -> Result<AiTest> {
     let conn = crate::ai::conn_for(&state, translate.unwrap_or(false))?;
@@ -165,7 +165,7 @@ pub async fn vocab_examples(state: State<'_, AppState>, word: String, domain: Op
     }
 }
 
-/// AI 用量汇总（设置 › AI 例句）。month_start：本月 1 日 0 点（本地时间，毫秒）。
+/// AI 用量汇总（设置 › AI 服务）。month_start：本月 1 日 0 点（本地时间，毫秒）。
 #[tauri::command]
 pub async fn ai_usage(state: State<'_, AppState>, month_start: i64) -> Result<ai::UsageSummary> {
     state.db.with_conn(|c| ai::summary(c, month_start))

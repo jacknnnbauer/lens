@@ -1,0 +1,106 @@
+.row {
+  position: relative;
+  padding: 2px 4px 0;
+  min-width: 0;
+}
+
+.word {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-headword);
+  font-size: 50px;
+  font-weight: 500;
+  line-height: 1.24;
+  font-variant-ligatures: none;
+  overflow-wrap: anywhere;
+}
+
+.word[data-latin] {
+  cursor: pointer;
+}
+
+.group {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+/* 每个字母占的宽度按整词排版时量好（含字距），所以分开写和连着写一样 */
+.letter {
+  display: inline-block;
+  transform-origin: 50% 80%;
+  transition:
+    transform 0.14s,
+    margin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 量宽度用，看不见 */
+.probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: pre;
+}
+
+.clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.under {
+  position: relative;
+  height: 24px;
+}
+
+.ipa {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--faint);
+  font-family: var(--font-ipa);
+  font-size: 17px;
+  line-height: 24px;
+  transition: opacity 0.2s;
+}
+
+.parts {
+  position: absolute;
+  inset: 0;
+  color: var(--sub);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 24px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.parts > span {
+  position: absolute;
+  left: 0;
+  white-space: nowrap;
+}
+
+.row[data-split] .ipa {
+  opacity: 0;
+}
+
+.row[data-split] .parts {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter,
+  .ipa,
+  .parts {
+    transition: none;
+  }
+}

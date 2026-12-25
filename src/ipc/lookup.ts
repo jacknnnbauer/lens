@@ -29,6 +29,23 @@ export function onLookupDone(cb: (e: LookupDoneEvent) => void): Promise<Unlisten
   return getCurrentWebviewWindow().listen<LookupDoneEvent>("lookup:done", (e) => cb(e.payload));
 }
 
+export interface HeadwordPart {
+  text: string;
+  gloss: string;
+}
+
+/** 词头那一行要的：内置数据里没有的为空 */
+export interface HeadwordInfo {
+  ipa: string;
+  syllables: string[];
+  stress: number | null;
+  parts: HeadwordPart[];
+}
+
+export function headwordInfo(word: string): Promise<HeadwordInfo | null> {
+  return invoke<HeadwordInfo | null>("headword_info", { word });
+}
+
 // —— 义项图谱（实验） ——
 
 export interface AtlasSense {

@@ -34,7 +34,8 @@ describe("headword font", () => {
 
   it("follows_the_theme_unless_a_bundled_family_is_chosen", () => {
     expect(headwordStack("theme")).toBeNull();
-    expect(headwordStack("none")).toBeNull();
+    // 不显示词头：小窗、阅读卡片顶上的词也照原来的字体
+    expect(headwordStack("none")).toBe("var(--font-gloss)");
     expect(headwordStack("No Such Font")).toBeNull();
     expect(headwordStack("Fraunces")).toMatch(/^"Fraunces", .*YaHei/);
   });

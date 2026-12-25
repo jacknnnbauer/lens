@@ -7,8 +7,9 @@ export const HEADWORD_FONTS = ["Newsreader", "Fraunces", "Playfair", "Literata",
 
 const HAN = `"Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC"`;
 
-/** 选了某一款时的 --font-headword；跟随主题、不显示、不认识的名字返回 null（用 tokens.css 里主题的） */
+/** 选了某一款时的 --font-headword；不显示词头时和释义一样；跟随主题、不认识的名字返回 null（用 tokens.css 里主题的） */
 export function headwordStack(font: string | undefined): string | null {
+  if (font === "none") return "var(--font-gloss)";
   return (HEADWORD_FONTS as readonly string[]).includes(font ?? "") ? `"${font}", ${HAN}, serif` : null;
 }
 

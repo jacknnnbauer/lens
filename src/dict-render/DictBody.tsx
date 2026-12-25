@@ -208,7 +208,7 @@ function ShadowBody({ html, onEntry, dictId, onNetError }: Omit<Props, "frame"> 
       const href = a.getAttribute("href") ?? "";
       if (a.hasAttribute("data-sound")) {
         ev.preventDefault();
-        playSound(a.getAttribute("data-sound") ?? "");
+        void playSound(a.getAttribute("data-sound") ?? "");
       } else if (a.hasAttribute("data-entry")) {
         ev.preventDefault();
         const word = a.getAttribute("data-entry") ?? "";

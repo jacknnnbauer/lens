@@ -25,6 +25,8 @@ export type FrameMessage =
   | { lensFrame: true; type: "external"; url: string }
   /** 网络图片、音频、视频没加载出来 */
   | { lensFrame: true; type: "neterror"; sound: boolean }
+  /** 发音开始出声，带录音长度（秒） */
+  | { lensFrame: true; type: "sounded"; seconds: number }
   | { lensFrame: true; type: "scroll"; top: number }
   | { lensFrame: true; type: "lookup"; text: string; phrase: boolean; paragraph: string | null; sel16: [number, number] | null };
 
@@ -227,7 +229,9 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     if (a.hasAttribute("data-sound")) {
       e.preventDefault();
       const url = a.getAttribute("data-sound");
-      new Audio(url ?? "").play().catch(() => remote(url) && post({ type: "neterror", sound: true }));
+      const audio = new Audio(url ?? "");
+      audio.addEventListener("playing", () => post({ type: "sounded", seconds: audio.duration }), { once: true });
+      audio.play().catch(() => remote(url) && post({ type: "neterror", sound: true }));
     } else if (a.hasAttribute("data-entry")) {
       e.preventDefault();
       const word = a.getAttribute("data-entry") ?? "";

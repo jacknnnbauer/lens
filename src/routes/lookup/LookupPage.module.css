@@ -16,6 +16,7 @@
 }
 
 .column[data-wall] > .searchRow,
+.column[data-wall] > [data-ui="headword"],
 .column[data-wall] > .jump {
   width: 100%;
   max-width: 820px;

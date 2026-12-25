@@ -20,7 +20,7 @@
   outline: 0;
   background: transparent;
   color: var(--text);
-  font-family: var(--font-gloss);
+  font-family: var(--font-headword);
   font-size: 18px;
   font-weight: 600;
   cursor: text;

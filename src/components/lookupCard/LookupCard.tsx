@@ -1,12 +1,14 @@
 // 查词卡片的界面：取词小窗、阅读页的词旁卡片共用。只管显示，查什么、存什么由外面决定。
 // 从上到下：搜索行（改词、收藏、钉住）→ 当前语境、各词典卡片、整句翻译 → 语境句（可多带前后句）。
 
-import type { HTMLAttributes, KeyboardEvent, ReactNode, Ref } from "react";
+import { type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, useImperativeHandle, useRef } from "react";
 import { DictBody } from "../../dict-render/DictBody";
 import { tr } from "../../i18n";
 import { useKeyLabel } from "../../keys";
 import type { ContextSentence as Sentence } from "../../ipc/capture";
-import type { Card } from "../../stores/lookup";
+import { useFocusIn } from "../../headword/focusIn";
+import { type Card, useLookup } from "../../stores/lookup";
+import { useSettings } from "../../stores/settings";
 import { ContextSenseCard, type SentenceCtx } from "../ContextSenseCard";
 import { ContextSentence } from "../ContextSentence";
 import { SearchIcon } from "../icons";
@@ -66,6 +68,12 @@ export function LookupCard({ input, save, pin, result, onLookup, sense, translat
   const { query, cards, done, suggestions, activeId } = result;
   const hits = cards.filter((c) => c.status === "hit");
   const pending = cards.some((c) => c.status === "pending");
+  const box = useRef<HTMLInputElement>(null);
+  useImperativeHandle(input.ref, () => box.current as HTMLInputElement, []);
+  const committed = useLookup((s) => s.committed);
+  const lookedUp = useLookup((s) => s.handle?.query.trim());
+  const plain = useSettings((s) => s.settings?.appearance.headwordFont) === "none";
+  useFocusIn(box, input.value, !plain && hits.length > 0 && committed?.query === lookedUp ? (committed?.seq ?? null) : null);
   const saveLabel = tr(save.saved ? "已收藏（{key} 追加语境）" : "收藏（{key}）", { key: saveKey });
 
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -85,7 +93,7 @@ export function LookupCard({ input, save, pin, result, onLookup, sense, translat
         </span>
         <span className="sr-only">{tr("查词")}</span>
         <input
-          ref={input.ref}
+          ref={box}
           className={styles.input}
           value={input.value}
           placeholder={tr("输入单词")}

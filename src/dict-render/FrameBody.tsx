@@ -11,7 +11,7 @@ import { useAppliedTheme } from "../theme/useApplyTheme";
 import { contrastKit, parseColor, type RGB } from "./contrast";
 import { frameRuntime, type FrameMessage, type FrameOpts } from "./frameRuntime";
 import { lensBase } from "./lensUrl";
-import { soundFailed } from "./sound";
+import { sounded, soundFailed } from "./sound";
 
 /** 释义区用到的主题变量，抄进 iframe（CSS 变量穿不过 iframe） */
 const VARS = ["--text", "--accent", "--font-gloss", "--gloss-size", "--panel", "--raised", "--muted", "--border", "--scrollbar", "--scrollbar-hover"];
@@ -159,6 +159,7 @@ export function FrameBody({ html, baseCss, onEntry, dictId, onNetError }: Props)
       if (m.type === "height") setHeight(m.height);
       else if (m.type === "entry") onEntryRef.current(m.word);
       else if (m.type === "external" && /^(https?|mailto):/i.test(m.url)) void openUrl(m.url);
+      else if (m.type === "sounded") sounded(m.seconds);
       else if (m.type === "neterror") {
         if (m.sound) soundFailed();
         else onNetErrorRef.current?.();

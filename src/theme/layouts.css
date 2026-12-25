@@ -339,6 +339,15 @@
   box-shadow: var(--bloom-shadow), 0 0 0 3px rgb(44 90 147 / 22%);
 }
 
+/* 大词头不直接压在花上 */
+[data-theme="bloom"] [data-ui="headword"] {
+  padding: 8px 18px 12px;
+  border: 1px solid var(--bloom-edge);
+  border-radius: 16px;
+  background: var(--bloom-pane-strong);
+  box-shadow: var(--bloom-shadow);
+}
+
 [data-theme="bloom"] [data-ui="tool"],
 [data-theme="bloom"] [data-ui="chip"],
 [data-theme="bloom"] [data-ui="split"],

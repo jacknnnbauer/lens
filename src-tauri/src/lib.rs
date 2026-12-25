@@ -31,6 +31,7 @@ mod fatal;
 mod freq;
 mod fulltext;
 mod gloss;
+mod headword;
 mod i18n;
 mod lemma;
 mod logging;
@@ -502,6 +503,7 @@ pub fn run() {
             commands::lookup::sense_atlas,
             commands::lookup::first_entry,
             commands::lookup::context_sense,
+            commands::lookup::headword_info,
             commands::lookup::word_family,
             commands::lookup::word_family_ai_cached,
             commands::lookup::word_family_ai,

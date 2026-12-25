@@ -96,7 +96,7 @@ pnpm portable           # 用上一步的 exe 打便携版 zip
 ```
 
 - 代码结构：[ARCHITECTURE.md](ARCHITECTURE.md)。
-- 内置数据由脚本生成：`scripts/build_wordnet.py`（WordNet 3.1）、`scripts/build_freq.py`（wordfreq 词频表）。
+- 内置数据由脚本生成：`scripts/build_wordnet.py`（WordNet 3.1）、`scripts/build_freq.py`（wordfreq 词频表）、`scripts/build_headword.py`（词头的音标、重音和构词，由内置词典和 WordNet 得出）。
 - 测试只用 `fixtures/` 里自制的小词典，仓库不收录任何商业词典。
 
 ## 第三方数据与代码

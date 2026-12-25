@@ -164,6 +164,12 @@ pub async fn context_sense(state: State<'_, AppState>, mut input: crate::context
         .map_err(|e| crate::error::Error::Other(e.to_string()))
 }
 
+/// 词头那一行要的音标、音节、构词；内置数据里没有这个词为 None
+#[tauri::command]
+pub async fn headword_info(word: String) -> Option<crate::headword::Headword> {
+    crate::headword::get(&word)
+}
+
 /// 词汇网络（离线）：派生词、同根词、易混词、近义词。只查当前配置组里的本地词典词头。
 #[tauri::command]
 pub async fn word_family(state: State<'_, AppState>, query: String) -> Result<crate::word_family::WordFamily> {

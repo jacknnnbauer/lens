@@ -5,6 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>划词取词 · 词镜 Lens</title>
 <meta name="description" content="词镜 Lens 的划词取词：任何程序里选中单词按快捷键，弹出查词小窗，自动抓取所在句子和来源。">
+<script>
+/* 图片偶尔没加载出来（网络一时不通）时自动重试，不留破图。放在最前面，才接得住第一张图的失败。 */
+(function () {
+  var wait = [800, 2500, 6000, 15000];
+  function retry(img) {
+    var n = +(img.dataset.retry || 0);
+    if (n >= wait.length || img.dataset.waiting) return;
+    var base = img.dataset.src0 || (img.dataset.src0 = (img.currentSrc || img.src).split("?")[0]);
+    img.dataset.waiting = "1";
+    setTimeout(function () {
+      delete img.dataset.waiting;
+      img.dataset.retry = n + 1;
+      img.removeAttribute("srcset");
+      img.src = base + "?r=" + (n + 1);
+    }, wait[n]);
+  }
+  addEventListener("error", function (e) { if (e.target && e.target.tagName === "IMG") retry(e.target); }, true);
+  addEventListener("online", function () {
+    document.querySelectorAll("img[data-retry]").forEach(function (i) {
+      if (i.complete && !i.naturalWidth) { i.dataset.retry = 0; retry(i); }
+    });
+  });
+})();
+</script>
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -30,7 +54,7 @@
     <h1>不离开正在读的东西，<br>就把词查了、把句子存了</h1>
     <p>在浏览器、PDF、Word、邮件、聊天软件里选中一个词，按一下快捷键。查词小窗贴着你的阅读位置弹出；这个词所在的那句话、来自哪个程序和网页，一起记下来。</p>
     <nav class="jump" aria-label="本页内容">
-      <a href="#trigger">两种触发方式</a><a href="#sentence">自动抓原句</a><a href="#popup">查词小窗</a><a href="#inapp">窗口内查词</a><a href="#auto">自动收藏</a>
+      <a href="#trigger">两种触发方式</a><a href="#ocr">截图取词</a><a href="#sentence">自动抓原句</a><a href="#popup">查词小窗</a><a href="#inapp">窗口内查词</a><a href="#auto">自动收藏</a>
     </nav>
   </div>
 
@@ -38,12 +62,12 @@
     <div class="wrap">
       <div class="desk">
         <div class="browser" aria-hidden="true">
-          <div class="bar"><i></i><i></i><i></i><span>gutenberg.org/ebooks/2701</span></div>
-          <div class="text">Whenever I find myself growing grim about the mouth; whenever it is a damp, <mark>drizzly</mark> November in my soul; … then, I account it high time to get to sea as soon as I can.</div>
+          <div class="bar"><i></i><i></i><i></i><span>示例网页</span></div>
+          <div class="text">The government has promised to <mark>address</mark> the problem of rising prices. Ministers are expected to set out their plan next week.</div>
         </div>
-        <figure class="popup"><img src="assets/popup.webp" width="779" height="873" loading="lazy" alt="Lens 查词小窗：drizzly，当前语境「下毛毛雨的」，下方是自动抓到的原句"></figure>
+        <figure class="popup"><img src="assets/popup.webp" srcset="assets/popup-700.webp 700w, assets/popup.webp 1380w" sizes="350px" width="1380" height="1860" loading="lazy" alt="Lens 查词小窗：address，当前语境「设法解决；处理；对付」，下方是自动抓到的原句"></figure>
       </div>
-      <p class="cap">示意：在浏览器里选中 drizzly，按快捷键，旁边弹出的就是 Lens 的查词小窗（真实截图）。</p>
+      <p class="cap">示意：在浏览器里选中 address，按快捷键，旁边弹出的就是 Lens 的查词小窗（真实截图）。</p>
       <h2 style="margin-top:40px">两种触发方式</h2>
       <table class="table">
         <tbody>
@@ -51,6 +75,26 @@
           <tr><th>连按两次 Ctrl+C</th><td>选中文字后快速连按两次 <kbd>Ctrl</kbd>+<kbd>C</kbd>。不用记新快捷键，复制的手势顺手就查了；不需要时可以关掉。</td></tr>
         </tbody>
       </table>
+    </div>
+  </section>
+
+  <section class="block" id="ocr">
+    <div class="wrap">
+      <h2>截图取词：选不中的字也能查</h2>
+      <p class="intro">扫描版 PDF、图片、视频字幕、不让复制的网页，按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> 冻结屏幕就能查。</p>
+      <div class="desk ocr">
+          <div class="browser" aria-hidden="true">
+            <div class="bar"><i></i><i></i><i></i><span>scan-1851.pdf · 扫描件，文字选不中</span></div>
+            <div class="text">Whenever I find myself growing grim about the mouth; whenever it is a damp, <b class="hit">drizzly</b> November in my soul; … then, I account it high time to get to sea as soon as I can.</div>
+          </div>
+        </div>
+      <p class="cap">示意图。</p>
+      <ul class="points cols" style="margin-top:28px">
+        <li><b>点一个词，或拖框选一块</b>：悬停看词性和中文，点词弹出查词小窗。</li>
+        <li><b>离线识别</b>：用 Windows 自带的文字识别，不用下载模型，图片不上传。</li>
+        <li><b>原句一起记下</b>：框里的几行字作为语境句，照样用来判断词义、存进生词本。</li>
+        <li><b>快捷键可改可关</b>，<kbd>Esc</kbd> 或右键退出。</li>
+      </ul>
     </div>
   </section>
 
@@ -63,6 +107,8 @@
         <li><b>记来源</b>：程序名、窗口标题；浏览器还会读出当前网址，以后点来源能回到原网页。</li>
         <li><b>句子太短？</b>小窗里「+ 前句 / 后句 +」（<kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd>）多带一句，扩展后的句子写回保存的语境。</li>
         <li><b>读不到也能查</b>：有的程序不支持 UI Automation，就退回用剪贴板里的文字查词；超过等待时间先弹窗，不让你干等。</li>
+        <li><b>复制整句再点词</b>：在拿不到原句的阅读器里，选中整句连按两下 <kbd>Ctrl</kbd>+<kbd>C</kbd>，小窗里铺出这句话，点哪个词查哪个词。</li>
+        <li><b>长句自动截短</b>：超过 200 字的句子，只留下生词所在的那个从句。</li>
       </ul>
     </div>
   </section>
@@ -79,7 +125,7 @@
           <li><kbd>Enter</kbd> 展开到主窗口、<kbd>Ctrl</kbd>+<kbd>S</kbd> 收藏、<kbd>Tab</kbd> 切词典、<kbd>Esc</kbd> 关闭。</li>
         </ul>
       </div>
-      <figure class="shot" style="max-width:420px;justify-self:center"><img src="assets/popup.webp" width="779" height="873" loading="lazy" alt="查词小窗"></figure>
+      <figure class="shot" style="max-width:420px;justify-self:center"><img src="assets/popup.webp" srcset="assets/popup-700.webp 700w, assets/popup.webp 1380w" sizes="350px" width="1380" height="1860" loading="lazy" alt="查词小窗"></figure>
     </div>
   </section>
 

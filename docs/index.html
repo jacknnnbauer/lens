@@ -4,10 +4,34 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>词镜 Lens</title>
-<meta name="description" content="词镜 Lens：Windows 上的本地查词软件。任何程序里划词，十几部词典一起查；查过的词带着原句进生词本；读英文原著、做全书预习包、导出 Anki。免费开源。">
+<meta name="description" content="词镜 Lens：Windows 上的本地查词软件。任何程序里划词，十几部词典一起查；查过的词带着原句进生词本；读英文原著、划线摘录、导出 Anki。免费开源。">
 <meta property="og:title" content="词镜 Lens">
 <meta property="og:description" content="查过的词，带着原句留下来。Windows 本地查词软件，免费开源。">
 <meta property="og:image" content="https://jacknnnbauer.github.io/lens/assets/card-wall-1600.webp">
+<script>
+/* 图片偶尔没加载出来（网络一时不通）时自动重试，不留破图。放在最前面，才接得住第一张图的失败。 */
+(function () {
+  var wait = [800, 2500, 6000, 15000];
+  function retry(img) {
+    var n = +(img.dataset.retry || 0);
+    if (n >= wait.length || img.dataset.waiting) return;
+    var base = img.dataset.src0 || (img.dataset.src0 = (img.currentSrc || img.src).split("?")[0]);
+    img.dataset.waiting = "1";
+    setTimeout(function () {
+      delete img.dataset.waiting;
+      img.dataset.retry = n + 1;
+      img.removeAttribute("srcset");
+      img.src = base + "?r=" + (n + 1);
+    }, wait[n]);
+  }
+  addEventListener("error", function (e) { if (e.target && e.target.tagName === "IMG") retry(e.target); }, true);
+  addEventListener("online", function () {
+    document.querySelectorAll("img[data-retry]").forEach(function (i) {
+      if (i.complete && !i.naturalWidth) { i.dataset.retry = 0; retry(i); }
+    });
+  });
+})();
+</script>
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 <style>
@@ -83,7 +107,7 @@
         <a class="btn primary" href="#download">免费下载</a>
         <a class="btn" href="#features">看看能做什么</a>
       </div>
-      <p class="meta"><span data-ver>0.49.0</span> · Windows 10 / 11 · 免费开源（MIT）</p>
+      <p class="meta"><span data-ver>0.65.0</span> · Windows 10 / 11 · 免费开源（MIT）</p>
     </div>
 
     <div class="demo" id="demo">
@@ -98,6 +122,14 @@
     </div>
   </div>
 
+  <!-- 影片：点了才下载 -->
+  <section class="film-sec" id="film">
+    <div class="wrap">
+      <figure class="shot wide film"><video controls playsinline preload="none" width="1920" height="1080" poster="assets/film-poster.webp" src="assets/lens-lookup.mp4" aria-label="词镜 Lens 查词短片，54 秒，配乐，无解说"></video></figure>
+      <p class="cap">查一个词 lens，看看它怎么被看透。54 秒，有配乐，点一下播放（17 MB）。</p>
+    </div>
+  </section>
+
   <div id="features">
 
     <!-- 亮点 1：划词 -->
@@ -111,11 +143,30 @@
         </div>
         <div class="desk">
           <div class="browser" aria-hidden="true">
-            <div class="bar"><i></i><i></i><i></i><span>gutenberg.org/ebooks/2701</span></div>
-            <div class="text">Whenever I find myself growing grim about the mouth; whenever it is a damp, <mark>drizzly</mark> November in my soul; … then, I account it high time to get to sea as soon as I can.</div>
+            <div class="bar"><i></i><i></i><i></i><span>示例网页</span></div>
+            <div class="text">The government has promised to <mark>address</mark> the problem of rising prices. Ministers are expected to set out their plan next week.</div>
           </div>
-          <figure class="popup"><img src="assets/popup.webp" width="779" height="873" loading="lazy" alt="Lens 查词小窗：drizzly，上方是当前语境「下毛毛雨的」，下方是自动抓到的原句"></figure>
+          <figure class="popup"><img src="assets/popup.webp" srcset="assets/popup-700.webp 700w, assets/popup.webp 1380w" sizes="350px" width="1380" height="1860" loading="lazy" alt="Lens 查词小窗：address，上方是当前语境「设法解决；处理；对付」，下方是自动抓到的原句"></figure>
         </div>
+      </div>
+    </section>
+
+    <!-- 亮点：截图取词 -->
+    <section class="feat">
+      <div class="wrap">
+        <div class="feat-head">
+          <p class="pain">扫描版 PDF、图片、视频字幕，文字选不中</p>
+          <h2>选不中的字，截图也能查</h2>
+          <p class="lede">按 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd> 冻结屏幕，直接点一个词，或者拖框选一块。悬停看词性和中文，点词弹出查词小窗，这几行字作为原句一起记下。认字用 Windows 自带的离线识别，不用下载模型，也不上传图片。</p>
+          <a class="more" href="capture.html#ocr">了解截图取词</a>
+        </div>
+        <div class="desk ocr">
+          <div class="browser" aria-hidden="true">
+            <div class="bar"><i></i><i></i><i></i><span>scan-1851.pdf · 扫描件，文字选不中</span></div>
+            <div class="text">Whenever I find myself growing grim about the mouth; whenever it is a damp, <b class="hit">drizzly</b> November in my soul; … then, I account it high time to get to sea as soon as I can.</div>
+          </div>
+        </div>
+        <p class="cap">示意图。</p>
       </div>
     </section>
 
@@ -128,7 +179,7 @@
           <p class="lede">导入你自己的 MDict、StarDict 词典，查一次全部出结果，原样保留每部词典的排版、配色和发音。卡片墙按内容长短铺满窗口；上方的义项图谱把几部词典的义项对齐，一眼看出哪个意思是共识。</p>
           <a class="more" href="lookup.html#wall">了解多词典查词</a>
         </div>
-        <figure class="shot wide"><img src="assets/card-wall.webp" srcset="assets/card-wall-1600.webp 1600w, assets/card-wall.webp 2561w" sizes="(max-width: 1488px) 100vw, 1440px" width="2561" height="1392" loading="lazy" alt="Lens 卡片墙：查 lens，上方义项图谱列出 15 个义项及各词典收录情况，下面牛津高阶、韦氏、vocabulary.com、COCA2W、英汉大词典等卡片铺满窗口"></figure>
+        <figure class="shot wide"><img src="assets/card-wall.webp" srcset="assets/card-wall-1600.webp 1600w, assets/card-wall.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="Lens 卡片墙：查 lens，上方义项图谱列出 15 个义项及各词典收录情况，下面牛津高阶、韦氏、英汉大词典等卡片铺满窗口"></figure>
       </div>
     </section>
 
@@ -138,10 +189,10 @@
         <div class="feat-head">
           <p class="pain">词典里十几个义项，不知道句子里用的是哪一个</p>
           <h2>把句子一起查，直接告诉你是哪个意思</h2>
-          <p class="lede">划词时带着原句，或者把整句粘进搜索框、在句子上点词。「当前语境」根据句子结构、搭配和几部词典的义项判断词义，列出依据和把握程度。完全在本机计算，不调用 AI，不花钱。</p>
+          <p class="lede">划词时带着原句，或者把整句粘进搜索框、在句子上点词。「当前语境」根据句子结构、搭配和几部词典的义项判断词义，列出依据和把握程度。默认在本机计算，不花钱；配了 AI 服务的话，本机判断不出时再交给 AI 看整句。</p>
           <a class="more" href="lookup.html#context">了解当前语境</a>
         </div>
-        <figure class="shot wide"><img src="assets/context.webp" srcset="assets/context-1600.webp 1600w, assets/context.webp 2561w" sizes="(max-width: 1488px) 100vw, 1440px" width="2561" height="1112" loading="lazy" alt="当前语境：The government has promised to address the problem of rising prices. 判断 address 是「设法解决；处理」，有把握，依据是 to 后接动词、句中 problem 出现在释义里"></figure>
+        <figure class="shot wide"><img src="assets/context.webp" srcset="assets/context-1600.webp 1600w, assets/context.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="当前语境：The government has promised to address the problem of rising prices. 判断 address 是「设法解决；处理」，有把握，依据是 to 后接动词、句中 problem 出现在释义里"></figure>
       </div>
     </section>
 
@@ -151,12 +202,12 @@
         <div class="feat-head">
           <p class="pain">查的是英文词典，看完释义，整句话还是没读懂</p>
           <h2>查一个词，顺便看懂整句</h2>
-          <p class="lede">划词时只划一个单词，小窗里除了释义，还会把它所在的那句话翻成中文；把整句粘进查词框，最上面直接给出译文，下面还能点开「拆解」看主干和从句。阅读时选中句子点「翻译」也行。翻译带着前后各一句，指代和语境更准。用 DeepSeek，每句不到 0.1 分钱，翻过的存在本机，再看不花钱；也可以设成点了再翻。</p>
+          <p class="lede">划词时只划一个单词，小窗里除了释义，还会把它所在的那句话翻成中文；把整句粘进查词框，最上面直接给出译文，下面还能点开「拆解」看主干和从句。阅读时选中句子点「翻译」也行。翻译带着前后各一句，指代和语境更准。AI 服务自己选：用 DeepSeek 每句不到 0.1 分钱，也可以换成免费模型或本机模型。翻过的存在本机，再看不花钱。</p>
           <a class="more" href="lookup.html#translate">了解整句翻译</a>
         </div>
         <div class="split wide-tall">
-          <figure class="shot"><img src="assets/translate.webp" width="1587" height="1364" loading="lazy" alt="查词页输入整句：最上面是中文译文，下面是拆解，原句标出主干和各个成分"></figure>
-          <figure class="shot"><img src="assets/translate-popup.webp" width="840" height="1280" loading="lazy" alt="划词小窗：查 shoving 时，词典释义下面同时给出它所在句子的中文译文"></figure>
+          <figure class="shot"><img src="assets/translate.webp" srcset="assets/translate-1400.webp 1400w, assets/translate.webp 2460w" sizes="(max-width: 900px) 100vw, 640px" width="2460" height="2460" loading="lazy" alt="查词页输入整句：最上面是中文译文，下面是拆解，原句标出主干和各个成分"></figure>
+          <figure class="shot"><img src="assets/translate-popup.webp" srcset="assets/translate-popup-900.webp 900w, assets/translate-popup.webp 1380w" sizes="(max-width: 900px) 100vw, 640px" width="1380" height="2100" loading="lazy" alt="划词小窗：查 vulnerable 时，词典释义下面同时给出它所在句子的中文译文"></figure>
         </div>
       </div>
     </section>
@@ -166,13 +217,13 @@
       <div class="wrap">
         <div class="feat-head">
           <p class="pain">心里有句中文，不知道英文怎么说才地道</p>
-          <h2>输入中文，给你五种说法</h2>
-          <p class="lede">在查词框里输入中文，比如「气死我了」，或者「催分包商这周五前把材料运到，语气别太硬」。DeepSeek 按简单、地道、母语级、幽默、含蓄五种风格各给一种说法，可以指定说话对象。短的说法还能展开「更多说法」：按强度分组的一整套表达、每条的中文语感、一段小对话。输入英文句子，就给出五种改写。</p>
+          <h2>输入中文，给你地道的英文</h2>
+          <p class="lede">输入一个中文词，比如「敷衍」，AI 按用法分开告诉你：敷衍了事、敷衍某人、敷衍的回复，各用哪个英文，配上例句。输入一整句，比如「催一下对方，这周五前把材料发过来，语气别太硬」，就按简单、地道、母语级、幽默、含蓄各给一种说法，还能指定说话对象。输入英文句子，则给出五种改写。</p>
           <a class="more" href="lookup.html#expression">了解英文怎么说</a>
         </div>
-        <div class="split">
-          <figure class="shot"><img src="assets/expression.webp" width="1396" height="1150" loading="lazy" alt="英文怎么说：「气死我了」按简单、地道、母语级、幽默、含蓄给出五种英文说法，每种附一句说明"></figure>
-          <figure class="shot"><img src="assets/expression-more.webp" width="1410" height="1160" loading="lazy" alt="更多说法：按「气炸了」「无奈又恼火」分组的英文说法，带中文语感、常用星标、正式和粗口标签，下面是一段小对话"></figure>
+        <div class="split even">
+          <figure class="shot"><img src="assets/expression.webp" srcset="assets/expression-900.webp 900w, assets/expression.webp 2100w" sizes="(max-width: 900px) 100vw, 640px" width="2100" height="2280" loading="lazy" alt="英文怎么说：「敷衍」分成敷衍了事、敷衍某人、敷衍的回复三种用法，各给英文和中英例句"></figure>
+          <figure class="shot"><img src="assets/expression-more.webp" srcset="assets/expression-more-900.webp 900w, assets/expression-more.webp 2100w" sizes="(max-width: 900px) 100vw, 640px" width="2100" height="2280" loading="lazy" alt="英文怎么说：一句催材料的中文，按简单、地道、母语级、幽默、含蓄给出五种英文说法，每种附一句说明"></figure>
         </div>
         <p class="cap">界面示例。生成过的内容存在本机，再看不花钱。</p>
       </div>
@@ -183,10 +234,13 @@
       <div class="wrap">
         <div class="feat-head">
           <p class="pain">不知道自己词汇量多少，也不知道哪些词该学</p>
-          <h2>三分钟测出词汇量，按你的水平标生词</h2>
-          <p class="lede">装好就带一部英汉词典，打开就能查。第一次启动可以做一个三分钟的词汇量测试：先凭感觉点「认识 / 不认识」，再抽查几个词的意思，免得「眼熟其实不会」。结果自动设为阅读的生词门槛，生词本里还能看到词汇量的成长曲线。测试结果只存在本机。</p>
+          <h2>测出你的词汇量，按你的水平标生词</h2>
+          <p class="lede">装好就带一部英汉词典，打开就能查。第一次启动可以测一下词汇量，宽松版凭感觉点「认识 / 不认识」，偶尔抽查意思；严格版每个词限时 3 秒，答「认识」的词都要选对释义，靠构词法猜不出来。前者约 3 分钟，后者约 6 分钟。结果自动设为阅读的生词门槛，生词本里还能看到词汇量的成长曲线。测试结果只存在本机。</p>
         </div>
-        <figure class="shot wide"><img src="assets/vocab-test.webp" srcset="assets/vocab-test-1600.webp 1600w, assets/vocab-test.webp 1872w" sizes="(max-width: 1488px) 100vw, 1440px" width="1872" height="796" loading="lazy" alt="新手引导：欢迎页、认识不认识、四选一抽查释义、词汇量结果、试读一段、读文章时按词汇量标出生词"></figure>
+        <div class="split even">
+          <figure class="shot"><img src="assets/vocab-judge.webp" srcset="assets/vocab-judge-900.webp 900w, assets/vocab-judge.webp 1920w" sizes="(max-width: 900px) 100vw, 640px" width="1920" height="1680" loading="lazy" alt="词汇量测试：屏幕上是 especially，3 秒内判断认识还是不认识"></figure>
+          <figure class="shot"><img src="assets/vocab-choose.webp" srcset="assets/vocab-choose-900.webp 900w, assets/vocab-choose.webp 1920w" sizes="(max-width: 900px) 100vw, 640px" width="1920" height="1680" loading="lazy" alt="词汇量测试：答了认识之后，从四个中文释义里选出 especially 的意思"></figure>
+        </div>
       </div>
     </section>
 
@@ -196,12 +250,13 @@
         <div class="feat-head">
           <p class="pain">想读英文原著，又怕生词太多读不下去</p>
           <h2>打开一本书，生词先替你标好</h2>
-          <p class="lede">把 epub、mobi / azw3 电子书、文字版 PDF 或文章放进 Lens。按你的词汇量把生词标在正文上，右栏列出全章生词和中文释义；点一个词就在右栏查，查过的词自动带着原句收进生词本。还有书签，读到哪里自动记住。</p>
+          <p class="lede">把 epub、mobi / azw3 电子书、文字版 PDF、txt 或文章放进 Lens，按你的词汇量把生词标在正文上。点一个词，旁边就弹出卡片，先告诉你它在这句里的意思；查过的词自动带着原句收进生词本。可以翻页，也可以滚动，读到哪里自动记住。</p>
           <a class="more" href="reading.html">了解阅读</a>
         </div>
-        <figure class="shot wide"><img src="assets/reader-words.webp" srcset="assets/reader-words-1600.webp 1600w, assets/reader-words.webp 2561w" sizes="(max-width: 1488px) 100vw, 1440px" width="2561" height="1392" loading="lazy" alt="Lens 阅读《白鲸》第一章：正文里的生词带下划线，右栏「生词 191」列出每个词的词性、中文释义和词频排名"></figure>
+        <figure class="shot wide"><img src="assets/word-card.webp" srcset="assets/word-card-1600.webp 1600w, assets/word-card.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="翻页模式读《简·爱》：点了 sombre，词旁弹出卡片，给出它在这句里的意思、判断依据和词典释义"></figure>
       </div>
     </section>
+
 
     <!-- 亮点：阅读批注 -->
     <section class="feat">
@@ -209,10 +264,10 @@
         <div class="feat-head">
           <p class="pain">读到好句子想划下来，读完却找不到了</p>
           <h2>划下来的句子，读完就是一份读书笔记</h2>
-          <p class="lede">选中一段文字，点一个颜色就划好，四种颜色；可以写笔记，改颜色、删除都能撤销。右栏按章节列出全书批注，点一条跳回原文。读完一键导出排好版的读书笔记 PDF，带书名、章节、原文、笔记和时间。</p>
+          <p class="lede">选中一段文字，点一个颜色就划好，四种颜色，双击颜色还能给它起名字，比如「好句子」「没看懂」。可以写笔记，也可以把这句话做成一张图片。PDF 的原版页面同样能划。左栏按章节列出全书批注，点一条跳回原文。读完一键导出排好版的读书笔记 PDF，带书名、章节、原文、笔记和时间。</p>
           <a class="more" href="reading.html#annotate">了解阅读批注</a>
         </div>
-        <figure class="shot wide"><img src="assets/annotate.webp" srcset="assets/annotate-1600.webp 1600w, assets/annotate.webp 2120w" sizes="(max-width: 1488px) 100vw, 1440px" width="2120" height="1440" loading="lazy" alt="阅读批注：正文里一句话标成黄色，下面弹出四色选择和笔记框"></figure>
+        <figure class="shot wide"><img src="assets/annotate.webp" srcset="assets/annotate-1600.webp 1600w, assets/annotate.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="阅读批注：正文里一句话标成黄色，下面弹出四色选择和笔记框，左栏按章节列出全书批注"></figure>
       </div>
     </section>
 
@@ -222,10 +277,10 @@
         <div class="feat-head">
           <p class="pain">单词都认识，一整句却读不懂</p>
           <h2>长难句，拆开给你看</h2>
-          <p class="lede">选中一句话点「拆解」，右栏列出主干、每个从句和短语是什么成分、修饰谁、各自的中文，再给整句译文和难点讲解。原句上直接标出结构，和下面的说明一一对应。在查词页输入一整句，也能点开「拆解」。用 DeepSeek，拆过的句子存在本机，再看不花钱。</p>
+          <p class="lede">选中一句话点「拆解」，右栏列出主干、每个从句和短语是什么成分、修饰谁、各自的中文，再给整句译文和难点讲解。原句上直接标出结构，和下面的说明一一对应。在查词页输入一整句，也能点开「拆解」。拆过的句子存在本机，再看不花钱。</p>
           <a class="more" href="reading.html#breakdown">了解长难句拆解</a>
         </div>
-        <figure class="shot wide"><img src="assets/breakdown.webp" srcset="assets/breakdown-1600.webp 1600w, assets/breakdown.webp 2120w" sizes="(max-width: 1488px) 100vw, 1440px" width="2120" height="1440" loading="lazy" alt="长难句拆解：右栏标出主干 we figured out a bathroom schedule，三个修饰成分各有颜色、类型和中文，下面是整句译文"></figure>
+        <figure class="shot wide"><img src="assets/breakdown.webp" srcset="assets/breakdown-1600.webp 1600w, assets/breakdown.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="长难句拆解：《简·爱》开头的长句，右栏标出主干 the cold winter wind had brought，每个从句和短语各有颜色、类型和中文"></figure>
       </div>
     </section>
 
@@ -257,10 +312,7 @@
           <p class="lede">语境卡正面是你当时读到的句子，翻面看释义。按 FSRS 间隔重复安排复习；也能一键导出 Anki 牌组，自带识记卡和挖空语境卡，发音取自你的词典。</p>
           <a class="more" href="wordbook.html">了解生词本与复习</a>
         </div>
-        <div class="split">
-          <figure class="shot"><img src="assets/wordbook.webp" srcset="assets/wordbook-900.webp 900w, assets/wordbook.webp 1320w" sizes="(max-width: 900px) 100vw, 600px" width="1320" height="1140" loading="lazy" alt="生词本语境卡：每张卡是读到的原句，生词高亮，下面注明来源"></figure>
-          <figure class="shot"><img src="assets/anki.webp" width="842" height="880" loading="lazy" alt="导出生词本对话框：Anki 牌组包、识记卡和语境卡、从本地词典取发音"></figure>
-        </div>
+        <figure class="shot wide"><img src="assets/wordbook.webp" srcset="assets/wordbook-1600.webp 1600w, assets/wordbook.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="生词本：上面是词汇量成长曲线和今日待复习，下面每张卡是读到的原句，生词高亮，注明出自哪本书"></figure>
       </div>
     </section>
   </div>
@@ -274,11 +326,20 @@
       <div class="grid">
         <div class="tile"><h3>输入中文，找英文词</h3><p>给双解词典建索引后，输入「放弃」，列出 abandon、yield、surrender、relinquish、waive……按贴合度和常用度排序。</p><a class="more" href="lookup.html#reverse">中文反查</a></div>
         <div class="tile"><h3>词形自动还原</h3><p>查 went 找到 go，查 boutiques 显示 boutique；所有词典都查不到时，给出「你是不是要找」。</p><a class="more" href="lookup.html#search">搜索框</a></div>
+        <div class="tile"><h3>一排封面，像真的书架</h3><p>没有封面的书，Lens 自己画一张。一本拖到另一本上就成书单，按在读、读完筛选。</p><a class="more" href="reading.html#library">书架</a></div>
+        <div class="tile"><h3>放下几天，先给前情提要</h3><p>隔 3 天再打开一本书，先告诉你上次读到哪、停在哪一段、最近划了什么。</p><a class="more" href="reading.html#recap">前情提要</a></div>
+        <div class="tile"><h3>在书里找一个词</h3><p>按 <kbd>Ctrl</kbd>+<kbd>F</kbd>，它的各种词形都能找到，按章节列出，点一条跳过去。</p><a class="more" href="reading.html#find">在书里找</a></div>
+        <div class="tile"><h3>脚注就地看，插图点开放大</h3><p>点注释编号，内容在旁边弹出，不用翻到书末；斜体、居中、小型大写这些原书样式都保留。</p><a class="more" href="reading.html#paged">翻页与滚动</a></div>
+        <div class="tile"><h3>所有书的划线，集中在一页</h3><p>「摘录」按书和章节收好全部划线和批注，每天随机挑几条给你回顾。</p><a class="more" href="wordbook.html#excerpts">摘录</a></div>
+        <div class="tile"><h3>词汇网络</h3><p>一个词带出派生、同根、易混、近义词，每个都带词性和中文，易混词附一句辨析。</p><a class="more" href="lookup.html#network">词汇网络</a></div>
+        <div class="tile"><h3>我的书里</h3><p>查一个词，列出它在你自己的书里出现过的原句，变形也能找到；点书名跳回那一句。</p><a class="more" href="lookup.html#books">我的书里</a></div>
+        <div class="tile"><h3>AI 服务任选，有免费的</h3><p>DeepSeek、OpenRouter、硅基流动，或本机的 Ollama、LM Studio。不配 AI，其他功能照常用。</p><a class="more" href="lookup.html#ai">选择 AI 服务</a></div>
+        <div class="tile"><h3>记不全拼写，用星号代替</h3><p>输入 <code>inter*tion</code>，下拉框列出所有对得上的词。</p><a class="more" href="lookup.html#search">搜索框</a></div>
         <div class="tile"><h3>COCA 搭配与真实例句</h3><p>右栏显示词频、语体分布、按词性分组的搭配词；还有出版物里的真实例句，可选 AI 双语例句。</p><a class="more" href="lookup.html#side">右侧栏</a></div>
         <div class="tile"><h3>场景配置组</h3><p>阅读、翻译、编程各用一套词典，<kbd>Ctrl</kbd>+<kbd>1</kbd>～<kbd>9</kbd> 一键切换，换完自动重查。</p><a class="more" href="lookup.html#profiles">配置组</a></div>
         <div class="tile"><h3>导出 PDF、批量导出</h3><p>单词导出成排好版的 PDF / HTML；一次导出上千个词，可暂停、断点续传。</p><a class="more" href="lookup.html#export">导出</a></div>
-        <div class="tile"><h3>阅读周报与分享卡片</h3><p>每周自动汇总阅读时长、词汇量变化、新收生词和一句你标注的金句，画成一张卡片，复制就能贴到微信。</p><a class="more" href="reading.html#weekly">阅读周报</a></div>
-        <div class="tile"><h3>AI 例句按你的要求写</h3><p>例句长短可选；还能指定从句类型，比如主语从句、让步状语从句各来一句，每句标出句型。</p><a class="more" href="lookup.html#side">AI 双语例句</a></div>
+        <div class="tile"><h3>阅读周报、月报与分享卡片</h3><p>按周、按月汇总阅读时长、词汇量变化、新收生词和一句你标注的金句，画成一张卡片，复制就能贴到微信。</p><a class="more" href="reading.html#weekly">阅读周报</a></div>
+        <div class="tile"><h3>AI 例句按你的要求写</h3><p>放在右侧栏，或者像一部词典那样排在结果中间。例句长短可选；还能指定从句类型，比如主语从句、让步状语从句各来一句，每句标出句型。</p><a class="more" href="lookup.html#side">AI 双语例句</a></div>
         <div class="tile"><h3>字太小？整个界面都能放大</h3><p><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>−</kbd> 或 <kbd>Ctrl</kbd>+滚轮缩放界面；阅读正文字号、释义字号也能单独调大。</p><a class="more" href="personalize.html">外观与效率</a></div>
         <div class="tile"><h3>所有快捷键都能改</h3><p>和别的软件冲突了就换一个；改了会检查冲突，界面上的提示跟着变。</p><a class="more" href="personalize.html#keys">快捷键</a></div>
       </div>
@@ -288,17 +349,18 @@
   <!-- 主题 -->
   <section>
     <div class="wrap">
-      <p class="eyebrow">15 套主题</p>
+      <p class="eyebrow">18 套主题</p>
       <h2>同一个词，换一种心情看</h2>
-      <p class="intro">亮色 10 套、暗色 5 套，其中三套连版式都会变；还可以自己调色、导入导出主题。下面是同一个词 lens 在不同主题下的样子。</p>
+      <p class="intro">亮色 13 套、暗色 5 套，有几套连版式都会变；还可以自己调色、导入导出主题。下面是同一个词 serendipity 在不同主题下的样子。</p>
       <div class="themes">
-        <figure><img src="assets/theme-paper.webp" width="850" height="531" loading="lazy" alt="纸本主题"><figcaption><b>纸本</b><span>暖米白底，适合长读</span></figcaption></figure>
-        <figure><img src="assets/theme-xuan.webp" width="850" height="531" loading="lazy" alt="宣纸主题"><figcaption><b>宣纸</b><span>米黄纸色配朱砂红</span></figcaption></figure>
-        <figure><img src="assets/theme-etching.webp" width="850" height="531" loading="lazy" alt="铜版主题"><figcaption><b>铜版</b><span>旧报纸版面</span></figcaption></figure>
-        <figure><img src="assets/theme-bauhaus.webp" width="850" height="531" loading="lazy" alt="构成主题"><figcaption><b>构成</b><span>包豪斯色块与硬投影</span></figcaption></figure>
-        <figure><img src="assets/theme-glass.webp" width="850" height="531" loading="lazy" alt="柔光主题"><figcaption><b>柔光</b><span>日落渐变上的磨砂玻璃</span></figcaption></figure>
-        <figure><img src="assets/theme-midnight.webp" width="850" height="531" loading="lazy" alt="午夜蓝主题"><figcaption><b>午夜蓝</b><span>深海军蓝配金色</span></figcaption></figure>
-        <figure><img src="assets/theme-moss.webp" width="850" height="531" loading="lazy" alt="苔原主题"><figcaption><b>苔原</b><span>深墨绿，柔和不刺眼</span></figcaption></figure>
+        <figure><img src="assets/theme-paper.webp" srcset="assets/theme-paper-800.webp 800w, assets/theme-paper.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="纸本主题"><figcaption><b>纸本</b><span>暖米白底，适合长读</span></figcaption></figure>
+        <figure><img src="assets/theme-porcelain.webp" srcset="assets/theme-porcelain-800.webp 800w, assets/theme-porcelain.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="白瓷主题"><figcaption><b>白瓷</b><span>无边框白卡片，黑色胶囊按钮</span></figcaption></figure>
+        <figure><img src="assets/theme-bloom.webp" srcset="assets/theme-bloom-800.webp 800w, assets/theme-bloom.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="繁花主题"><figcaption><b>繁花</b><span>工笔花鸟，磨砂纸面</span></figcaption></figure>
+        <figure><img src="assets/theme-xuan.webp" srcset="assets/theme-xuan-800.webp 800w, assets/theme-xuan.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="宣纸主题"><figcaption><b>宣纸</b><span>米黄纸色配朱砂红</span></figcaption></figure>
+        <figure><img src="assets/theme-etching.webp" srcset="assets/theme-etching-800.webp 800w, assets/theme-etching.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="铜版主题"><figcaption><b>铜版</b><span>旧报纸版面</span></figcaption></figure>
+        <figure><img src="assets/theme-bauhaus.webp" srcset="assets/theme-bauhaus-800.webp 800w, assets/theme-bauhaus.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="构成主题"><figcaption><b>构成</b><span>包豪斯色块与硬投影</span></figcaption></figure>
+        <figure><img src="assets/theme-midnight.webp" srcset="assets/theme-midnight-800.webp 800w, assets/theme-midnight.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="午夜蓝主题"><figcaption><b>午夜蓝</b><span>深海军蓝配金色</span></figcaption></figure>
+        <figure><img src="assets/theme-moss.webp" srcset="assets/theme-moss-800.webp 800w, assets/theme-moss.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="苔原主题"><figcaption><b>苔原</b><span>深墨绿，柔和不刺眼</span></figcaption></figure>
       </div>
       <p style="margin-top:18px"><a class="more" href="personalize.html">了解外观与效率</a></p>
     </div>
@@ -322,6 +384,8 @@
             <li><a href="lookup.html#search">词形还原、拼写纠错、整句点词</a></li>
             <li><a href="lookup.html#reverse">中文反查与正文搜索</a></li>
             <li><a href="lookup.html#side">COCA 搭配、真实例句、AI 例句</a></li>
+            <li><a href="lookup.html#books">我的书里：自己书中的原句</a></li>
+            <li><a href="lookup.html#ai">AI 服务任选、网页搜索</a></li>
             <li><a href="lookup.html#profiles">场景配置组</a></li>
             <li><a href="lookup.html#online">在线词典</a></li>
             <li><a href="lookup.html#export">复制、导出 PDF、批量导出</a></li>
@@ -331,6 +395,7 @@
           <h3><a href="capture.html">划词取词</a></h3>
           <ul>
             <li><a href="capture.html#trigger">快捷键与 Ctrl+C+C</a></li>
+            <li><a href="capture.html#ocr">截图取词</a></li>
             <li><a href="capture.html#sentence">自动抓语境句和来源</a></li>
             <li><a href="capture.html#popup">查词小窗与钉住</a></li>
             <li><a href="capture.html#inapp">窗口内查词</a></li>
@@ -340,10 +405,14 @@
         <div>
           <h3><a href="reading.html">阅读</a></h3>
           <ul>
-            <li><a href="reading.html#library">文章库与 EPUB 电子书</a></li>
+            <li><a href="reading.html#library">封面书架与电子书</a></li>
+            <li><a href="reading.html#paged">翻页与滚动</a></li>
+            <li><a href="reading.html#recap">前情提要</a></li>
             <li><a href="reading.html#mark">按词汇量标生词</a></li>
             <li><a href="reading.html#words">生词页与导入认识的词表</a></li>
             <li><a href="reading.html#click">点词查词、自动收藏</a></li>
+            <li><a href="reading.html#find">在书里找</a></li>
+            <li><a href="reading.html#annotate">划线、批注、做成图片</a></li>
             <li><a href="reading.html#bookmark">书签与阅读进度</a></li>
             <li><a href="reading.html#edit">所见即所得编辑</a></li>
             <li><a href="reading.html#export">导出带生词表的 PDF</a></li>
@@ -357,6 +426,7 @@
             <li><a href="wordbook.html#save">带原句收藏、按原形合并</a></li>
             <li><a href="wordbook.html#cards">列表与语境卡</a></li>
             <li><a href="wordbook.html#stats">筛选、统计、常查未收藏</a></li>
+            <li><a href="wordbook.html#excerpts">摘录：划线和批注集中回顾</a></li>
             <li><a href="wordbook.html#review">FSRS 间隔复习</a></li>
             <li><a href="wordbook.html#anki">导出 Anki 牌组、CSV</a></li>
             <li><a href="wordbook.html#history">查词历史</a></li>
@@ -365,10 +435,11 @@
         <div>
           <h3><a href="personalize.html">外观与效率</a></h3>
           <ul>
-            <li><a href="personalize.html#themes">15 套主题与主题库</a></li>
+            <li><a href="personalize.html#themes">18 套主题与主题库</a></li>
             <li><a href="personalize.html#immersive">沉浸模式</a></li>
             <li><a href="personalize.html#layout">布局与右侧栏</a></li>
             <li><a href="personalize.html#keys">自定义快捷键</a></li>
+            <li><a href="personalize.html#backup">备份与恢复</a></li>
             <li><a href="personalize.html#portable">便携版</a></li>
             <li><a href="personalize.html#privacy">数据与隐私</a></li>
           </ul>
@@ -382,11 +453,19 @@
     <div class="wrap">
       <p class="eyebrow">本地优先</p>
       <h2>你的词典，留在你的电脑上</h2>
-      <p class="intro">Lens 不附带任何词典，你导入自己的词典文件。查词、生词本、阅读都在本机完成，不联网也能用。</p>
+      <p class="intro">Lens 自带一部简明英汉词典，其他词典由你导入自己的文件。查词、生词本、阅读都在本机完成，不联网也能用。</p>
       <div class="facts">
         <div><h3>自带一部，也能导入你的</h3><p class="formats">内置简明英汉词典（ECDICT）<br>MDict .mdx / .mdd<br>StarDict .ifo / .dict.dz<br>Lens JSON</p></div>
         <div><h3>十几部词典也是即时出结果</h3><p>索引按需读取，不把整部词典装进内存。词典自带的排版、字体、发音和脚本原样保留。</p></div>
-        <div><h3>联网的功能都可以关掉</h3><p>只有在线词典、网络例句、AI 功能和检查更新会联网。AI 用你自己的 API Key，不填也不影响其他功能。</p></div>
+        <div><h3>联网的功能都可以关掉</h3><p>只有在线词典、网页搜索、网络例句、AI 功能和检查更新会联网。AI 服务由你自己选，不配也不影响其他功能。</p></div>
+      </div>
+      <div class="keep">
+        <div>
+          <h3>换电脑，一个文件带走</h3>
+          <p>生词本、划线、阅读进度、查词记录和设置，存成一份备份，也可以连书一起。每天还会自动备份，保留最近 7 天，存到 OneDrive 之类的文件夹里更放心。恢复前先列出两边各有多少内容，确认了才替换。</p>
+          <a class="more" href="personalize.html#backup">了解备份与恢复</a>
+        </div>
+        <figure class="shot"><img src="assets/backup.webp" srcset="assets/backup-1600.webp 1600w, assets/backup.webp 2532w" sizes="(max-width: 1488px) 100vw, 1440px" width="2532" height="800" loading="lazy" alt="设置里的备份：上次备份时间、每天自动备份开关和存放位置、从备份恢复"></figure>
       </div>
     </div>
   </section>
@@ -399,13 +478,13 @@
       <div class="dl-opts">
         <div class="opt">
           <h3>安装版</h3>
-          <div class="file">Lens_<span data-ver>0.49.0</span>_x64-setup.exe</div>
+          <div class="file">Lens_<span data-ver>0.65.0</span>_x64-setup.exe</div>
           <p>装到当前用户目录，不需要管理员权限。支持右键文件「用 Lens 打开」。新版直接覆盖安装，数据保留。</p>
           <a class="btn primary" data-dl="setup" href="https://github.com/jacknnnbauer/lens/releases/latest">下载安装版</a>
         </div>
         <div class="opt">
           <h3>便携版</h3>
-          <div class="file">Lens_<span data-ver>0.49.0</span>_x64-portable.zip</div>
+          <div class="file">Lens_<span data-ver>0.65.0</span>_x64-portable.zip</div>
           <p>解压后运行 Lens.exe，数据都在旁边的 data 文件夹里，可以放 U 盘带走。</p>
           <a class="btn" data-dl="portable" href="https://github.com/jacknnnbauer/lens/releases/latest">下载便携版</a>
         </div>
@@ -430,8 +509,8 @@
       <p class="eyebrow">常见问题</p>
       <h2>下载之前</h2>
       <div class="faq">
-        <details><summary>真的免费吗？</summary><p>免费，代码按 MIT 许可开源。只有 AI 功能（AI 例句、AI 导读、精读本）要用你自己的 DeepSeek API Key，按服务商的用量计费；不用 AI 时其他功能都不受影响。</p></details>
-        <details><summary>Lens 自带词典吗？去哪里找词典？</summary><p>不带。词典有版权，Lens 只负责读。你可以导入自己合法获得的 MDict（.mdx/.mdd）或 StarDict 词典；没有词典时，内置的 WordNet 和词频表也能提供词性、近义词和生词判断。</p></details>
+        <details><summary>真的免费吗？</summary><p>免费，代码按 MIT 许可开源。AI 功能是可选的，服务由你自己选：DeepSeek 按量付费，OpenRouter 有免费模型，本机的 Ollama / LM Studio 不花钱。不用 AI 时其他功能都不受影响。</p></details>
+        <details><summary>Lens 自带词典吗？去哪里找词典？</summary><p>自带一部开源的简明英汉词典（ECDICT），装好就能查。其他词典有版权，Lens 只负责读：你可以导入自己合法获得的 MDict（.mdx/.mdd）或 StarDict 词典，也可以把整个文件夹交给它，自动找出里面的词典。</p></details>
         <details><summary>支持 Mac 或手机吗？</summary><p>目前只有 Windows 版。划词取词用到了 Windows 的 UI Automation，暂时没有其他平台的版本。</p></details>
         <details><summary>为什么 Windows 提示「已保护你的电脑」？</summary><p>安装包没有购买代码签名证书，Windows 对没签名的新程序都会这样提示，不代表有问题。点「更多信息 › 仍要运行」即可。代码全部公开在 GitHub，可以自己检查或构建。</p></details>
         <details><summary>我的数据存在哪里？会上传吗？</summary><p>安装版存在本机的 %APPDATA%\Lens，便携版存在程序旁的 data 文件夹。不会上传生词本和阅读内容；用 AI 功能时只发送生成所需的最少内容，详见<a href="personalize.html#privacy">数据与隐私</a>。</p></details>

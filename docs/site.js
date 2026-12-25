@@ -29,3 +29,55 @@
     })
     .catch(() => {});
 })();
+
+// 短片：封面上放一个大播放键，点了才下载视频
+document.querySelectorAll(".film video").forEach((v) => {
+  v.controls = false;
+  const b = document.createElement("button");
+  b.className = "play";
+  b.type = "button";
+  b.setAttribute("aria-label", "播放短片");
+  b.innerHTML = "<i></i>";
+  b.addEventListener("click", () => {
+    b.remove();
+    v.controls = true;
+    v.play().catch(() => {});
+    v.focus();
+  });
+  v.after(b);
+});
+
+// 截图点一下放大看原图，再点或按 Esc 关掉
+(() => {
+  if (!window.HTMLDialogElement) return;
+  const imgs = document.querySelectorAll(".shot img, .themes img, .pages img, .pack-pages img, .desk .popup img");
+  let box = null;
+  const open = (img) => {
+    if (!box) {
+      box = document.createElement("dialog");
+      box.className = "zoom";
+      box.append(new Image());
+      box.addEventListener("click", () => box.close());
+      document.body.append(box);
+    }
+    const big = box.firstChild;
+    const w = +img.getAttribute("width"), h = +img.getAttribute("height");
+    // 整张放进窗口；手机上横图放进去太小，改成铺满高度、左右拖着看
+    const fit = Math.min((innerWidth - 32) / w, (innerHeight - 32) / h, 1);
+    const k = innerWidth < 700 && w > h ? Math.min((innerHeight * 0.7) / h, 1) : fit;
+    big.style.width = Math.round(w * k) + "px";
+    big.style.height = Math.round(h * k) + "px";
+    big.alt = img.alt;
+    big.src = img.getAttribute("src");
+    box.showModal();
+  };
+  imgs.forEach((img) => {
+    img.classList.add("zoomable");
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.addEventListener("click", () => open(img));
+    img.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(img); }
+    });
+  });
+})();

@@ -5,6 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>阅读 · 词镜 Lens</title>
 <meta name="description" content="词镜 Lens 的阅读：EPUB 电子书与文章，按词汇量标生词，点词查词自动收藏，书签，导出带生词表的 PDF，全书预习包与 AI 精读本。">
+<script>
+/* 图片偶尔没加载出来（网络一时不通）时自动重试，不留破图。放在最前面，才接得住第一张图的失败。 */
+(function () {
+  var wait = [800, 2500, 6000, 15000];
+  function retry(img) {
+    var n = +(img.dataset.retry || 0);
+    if (n >= wait.length || img.dataset.waiting) return;
+    var base = img.dataset.src0 || (img.dataset.src0 = (img.currentSrc || img.src).split("?")[0]);
+    img.dataset.waiting = "1";
+    setTimeout(function () {
+      delete img.dataset.waiting;
+      img.dataset.retry = n + 1;
+      img.removeAttribute("srcset");
+      img.src = base + "?r=" + (n + 1);
+    }, wait[n]);
+  }
+  addEventListener("error", function (e) { if (e.target && e.target.tagName === "IMG") retry(e.target); }, true);
+  addEventListener("online", function () {
+    document.querySelectorAll("img[data-retry]").forEach(function (i) {
+      if (i.complete && !i.naturalWidth) { i.dataset.retry = 0; retry(i); }
+    });
+  });
+})();
+</script>
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -30,7 +54,7 @@
     <h1>把英文原著读完，<br>这次有人陪你</h1>
     <p>把电子书和文章放进 Lens 里读：生词先标好，点词就查，查过的词带着原句自动收藏。读大部头之前，还能先拿到一本按章节排好的预习包；想更省力，让 AI 先替你通读一遍。</p>
     <nav class="jump" aria-label="本页内容">
-      <a href="#library">文章库与电子书</a><a href="#mark">标生词</a><a href="#words">生词页</a><a href="#click">点词查词</a><a href="#bookmark">书签</a>
+      <a href="#library">书架与电子书</a><a href="#paged">翻页与滚动</a><a href="#recap">前情提要</a><a href="#find">在书里找</a><a href="#mark">标生词</a><a href="#words">生词页</a><a href="#click">点词查词</a><a href="#bookmark">书签</a>
       <a href="#annotate">批注</a><a href="#breakdown">长难句拆解</a><a href="#weekly">阅读周报</a>
       <a href="#edit">编辑</a><a href="#export">导出 PDF</a><a href="#pack">全书预习包</a><a href="#digest">导读与精读本</a>
     </nav>
@@ -38,14 +62,58 @@
 
   <section class="block" id="library">
     <div class="wrap">
-      <h2>文章库与电子书</h2>
-      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/reader.webp" srcset="assets/reader-1600.webp 1600w, assets/reader.webp 2561w" sizes="(max-width: 1488px) 100vw, 1440px" width="2561" height="1392" loading="lazy" alt="阅读《白鲸》第一章：点了 spleen，右栏显示牛津高阶等词典的释义，其中「（文学）怒气」正是书中的意思"></figure>
+      <h2>封面书架</h2>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/shelf.webp" srcset="assets/shelf-1600.webp 1600w, assets/shelf.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="Lens 书架：最上面是「继续读」，下面是一排排封面，没有自带封面的书由软件画了封面"></figure>
       <ul class="points cols">
+        <li><b>继续读</b>：最上面是正在读的那本，点一下回到上次读到的那一句。</li>
+        <li><b>自画封面</b>：没有封面的书自动画一张，有色带、题签、大字、词纹、插图五种样式。</li>
         <li><b>放进来的方式</b>：粘贴文章、打开文件（.epub、.mobi、.azw3、.pdf、.md、.txt）、拖进窗口，或在资源管理器里右击文件「用 Lens 打开」。</li>
-        <li><b>Kindle 和 PDF</b>：没有 DRM 的 mobi / azw3 和 epub 一样读。文字版 PDF 默认按 Lens 的排版重排，也能切到原版页面，点页面上的单词同样能查；扫描版和加密的书会直接说明为什么打不开。</li>
-        <li><b>电子书</b>：一次一章，点章节名打开目录；图片、脚注、尾注照常显示；书复制一份存进 Lens，原文件删了也不影响。</li>
-        <li><b>编码自动识别</b>：UTF-8、UTF-16、GBK 的文本都能正确打开。</li>
-        <li><b>三栏</b>：左边导航、中间正文、右边查词，两侧都能关掉只留正文；往下读时工具栏自动收起。</li>
+        <li><b>Kindle 和 PDF</b>：没有 DRM 的 mobi / azw3 和 epub 一样读。文字版 PDF 默认按 Lens 的排版重排，也能切到原版页面，照样点词查词、划线、写批注、搜索；扫描版和加密的书会直接说明为什么打不开。</li>
+        <li><b>电子书</b>：左栏放目录、批注和书签；图片、脚注、尾注照常显示；书复制一份存进 Lens，原文件删了也不影响。</li>
+        <li><b>整本小说的 txt</b>：按「Chapter 1」这样的章节行拆开，当成书读，有目录和全书进度；UTF-8、UTF-16、GBK 编码自动识别。</li>
+        <li><b>书单和筛选</b>：把一本书拖到另一本上，就成了书单；按在读、读完筛选，按最近打开、书名、作者排序。</li>
+        <li><b>书架也能搜</b>：书名、作者和书的正文一起搜。</li>
+        <li><b>只留正文</b>：两侧栏都能收起，工具栏平时不显示，鼠标移到窗口最上沿才出来。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="paged">
+    <div class="wrap">
+      <h2>翻页或滚动，点词就在旁边看</h2>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/word-card.webp" srcset="assets/word-card-1600.webp 1600w, assets/word-card.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="翻页模式读《简·爱》：点了 sombre，词旁弹出卡片，给出它在这句里的意思、判断依据和词典释义"></figure>
+      <ul class="points cols">
+        <li><b>翻页</b>：窗口宽时双页，窄时单页；方向键、空格、滚轮或点页面两侧翻页，章与章之间连着翻，页脚显示本章还剩几页。</li>
+        <li><b>滚动</b>：习惯往下滚的，在阅读设置（Aa）里切换；字号、行距、页宽、段落样式也在那里，字体可以用电脑里装的任何一款。</li>
+        <li><b>保留原书样式</b>：斜体、居中、小型大写、缩进、行内图片和公式都照原样。</li>
+        <li><b>词旁卡片</b>：点一个词，旁边弹出和查词小窗一样的卡片，先给这句里的意思，再列词典释义。</li>
+        <li><b>看完整释义</b>：按 <kbd>Enter</kbd> 在右栏展开所有词典。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="find">
+    <div class="wrap">
+      <h2>在书里找：一个词的各种词形都能找到</h2>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/find.webp" srcset="assets/find-1600.webp 1600w, assets/find.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="在《简·爱》里找 whisper：左栏按章节列出 whispering、whispered 等 41 处"></figure>
+      <ul class="points cols">
+        <li><b>按 <kbd>Ctrl</kbd>+<kbd>F</kbd></b>：查 whisper，whispered、whispering 也一起列出来，按章节分组，点一条跳到那里。</li>
+        <li><b>跳走了能回来</b>：点目录、批注或搜索结果之后，一键回到刚才读的位置。</li>
+        <li><b>脚注就地看</b>：点注释编号，内容在旁边弹出，不用翻到书末。</li>
+        <li><b>图片放大</b>：点书里的插图或图表，单独放大看。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="recap">
+    <div class="wrap">
+      <h2>前情提要：放下几天，接着读也不断片</h2>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/recap.webp" srcset="assets/recap-1600.webp 1600w, assets/recap.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="前情提要卡片：5 天没读了，上次读到 CHAPTER V，下面是停下来的那段原文和最近的划线"></figure>
+      <ul class="points cols">
+        <li><b>什么时候出现</b>：一本书隔 3 天以上再打开。往下读、按任意键或点一下就收起。</li>
+        <li><b>有什么</b>：上次读到哪一章、停下来的那段原文、最近的划线；做过精读本的书附上前两章摘要。</li>
+        <li><b>AI 前情提要（可选，默认关闭）</b>：把读到的地方之前约 3000 词概括成几条要点，列出出场人物；同一处只生成一次。</li>
+        <li><b>不剧透</b>：只用你已经读过的部分。</li>
       </ul>
     </div>
   </section>
@@ -64,7 +132,7 @@
   <section class="block" id="words">
     <div class="wrap">
       <h2>生词页：一章有哪些生词，一眼看完</h2>
-      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/reader-words.webp" srcset="assets/reader-words-1600.webp 1600w, assets/reader-words.webp 2561w" sizes="(max-width: 1488px) 100vw, 1440px" width="2561" height="1392" loading="lazy" alt="右栏生词页：2130 词、生词 191 个、认识 89%，每个词带词性、中文释义、词频排名"></figure>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/reader-words.webp" srcset="assets/reader-words-1600.webp 1600w, assets/reader-words.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="右栏生词页：《简·爱》第一章 1835 词、生词 135 个、认识 92%，每个词带词性、中文释义、词频排名"></figure>
       <ul class="points cols">
         <li><b>统计</b>：总词数、不同的词、生词数、认识的比例。</li>
         <li><b>每个词</b>：词性、中文释义、出现次数、词频排名；按出现顺序或「难的在前」排。</li>
@@ -79,10 +147,10 @@
     <div class="wrap">
       <h2>点词就查，查过就收</h2>
       <ul class="points cols">
-        <li>点一个词在右栏查，拖选可以查短语；词典和顺序跟当前配置组。</li>
+        <li>点一个词，词旁弹出卡片；拖选可以查短语；词典和顺序跟当前配置组。</li>
         <li>右栏顶部的词头可以直接改：点到 depleted，旁边有「查原形 deplete」。</li>
         <li><b>自动收藏</b>（默认开）：查到的生词连同所在句子收进生词本，来源记成书名；你词汇量以内的词只查不收。</li>
-        <li>上图里的 spleen：牛津高阶第二个义项「（文学）怒气」，正是《白鲸》开头这句的意思。</li>
+        <li><b>以后还找得到</b>：在查词页查同一个词，「我的书里」会列出它在你书中出现过的原句。</li>
       </ul>
     </div>
   </section>
@@ -97,11 +165,14 @@
   <section class="block" id="annotate">
     <div class="wrap">
       <h2>批注：划线、笔记、读书笔记 PDF</h2>
-      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/annotate.webp" srcset="assets/annotate-1600.webp 1600w, assets/annotate.webp 2120w" sizes="(max-width: 1488px) 100vw, 1440px" width="2120" height="1440" loading="lazy" alt="阅读批注：正文里一句话标成黄色，下面弹出四色选择和笔记框"></figure>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/annotate.webp" srcset="assets/annotate-1600.webp 1600w, assets/annotate.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="阅读批注：正文里一句话标成黄色，下面弹出四色选择和笔记框，左栏按章节列出全书批注"></figure>
       <ul class="points cols">
         <li><b>划线</b>：选中一段文字，浮出颜色条，点一个颜色就划好，四种颜色。短的选区照常查词。</li>
+        <li><b>颜色可以起名字</b>：双击颜色，写上「好句子」「没看懂」。</li>
+        <li><b>做成图片</b>：把划下来的句子排成一张卡片，复制就能发。</li>
         <li><b>笔记</b>：给标注写一段想法，随时改；改颜色、删除都能 <kbd>Ctrl</kbd>+<kbd>Z</kbd> 撤销。</li>
-        <li><b>批注列表</b>：右栏「批注」页按章节列出全书标注，点一条跳回原文。文章改过、找不到原句时会标出来，不会贴错位置。</li>
+        <li><b>批注列表</b>：左栏「批注」页按章节列出全书标注，点一条跳回原文。文章改过、找不到原句时会标出来，不会贴错位置。</li>
+        <li><b>集中回顾</b>：所有书的划线都在生词本的<a href="wordbook.html#excerpts">摘录</a>里。</li>
         <li><b>读书笔记 PDF</b>：一键导出，带书名、作者、导出日期、按章节分组，每条有颜色、原文、笔记和时间。</li>
       </ul>
     </div>
@@ -110,20 +181,20 @@
   <section class="block" id="breakdown">
     <div class="wrap">
       <h2>长难句拆解</h2>
-      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/breakdown.webp" srcset="assets/breakdown-1600.webp 1600w, assets/breakdown.webp 2120w" sizes="(max-width: 1488px) 100vw, 1440px" width="2120" height="1440" loading="lazy" alt="长难句拆解：右栏标出主干和三个修饰成分，下面是整句译文"></figure>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/breakdown.webp" srcset="assets/breakdown-1600.webp 1600w, assets/breakdown.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="长难句拆解：右栏标出主干，每个从句和短语各有颜色、类型和中文"></figure>
       <ul class="points cols">
         <li><b>怎么用</b>：选中一句或两句，在颜色条上点「拆解」；点已有的标注也能「拆解这句」。</li>
         <li><b>给什么</b>：主干（主谓宾 / 主系表）、各从句和短语的类型、修饰谁、各自的中文，整句译文，1～3 条难点讲解。</li>
         <li><b>原句上标结构</b>：主干加粗，各成分用不同颜色的下划线，和下面的说明一一对应。</li>
-        <li><b>花费</b>：用 DeepSeek，只发送这句话和前后各一句。拆过的句子存在本机，再看不花钱；每次花费计入 AI 用量统计。</li>
+        <li><b>花费</b>：用你自己选的 AI 服务，只发送这句话和前后各一句。拆过的句子存在本机，再看不花钱；每次花费计入 AI 用量统计。</li>
       </ul>
     </div>
   </section>
 
   <section class="block" id="weekly">
     <div class="wrap">
-      <h2>阅读周报与分享卡片</h2>
-      <p class="intro">书库顶上显示「本周阅读 X 小时 · 查看周报」。周报卡片包含阅读时长和一周七天的柱状图、词汇量变化、新收生词数和一句你标注过的金句；可以翻看以前的周，换一句金句，复制图片直接贴到微信，或存成 PNG。每周第一次打开 Lens 会提示上周的周报。阅读时长只在阅读页、窗口在前台时计时，停下来一分钟就暂停。</p>
+      <h2>阅读周报、月报与分享卡片</h2>
+      <p class="intro">书库顶上显示「本周阅读 X 小时 · 查看周报」。周报卡片包含阅读时长和一周七天的柱状图、词汇量变化、新收生词数和一句你标注过的金句；也可以切到月报；可以翻看以前的周，换一句金句，复制图片直接贴到微信，或存成 PNG。每周第一次打开 Lens 会提示上周的周报。阅读时长只在阅读页、窗口在前台时计时，停下来一分钟就暂停。读完一章还要多久，按你自己的阅读速度估算。</p>
     </div>
   </section>
 

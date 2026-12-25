@@ -4,7 +4,31 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>外观与效率 · 词镜 Lens</title>
-<meta name="description" content="词镜 Lens 的外观与效率：15 套主题与主题库、沉浸模式、布局、可自定义的快捷键、便携版、数据与隐私。">
+<meta name="description" content="词镜 Lens 的外观与效率：18 套主题与主题库、沉浸模式、布局、可自定义的快捷键、便携版、数据与隐私。">
+<script>
+/* 图片偶尔没加载出来（网络一时不通）时自动重试，不留破图。放在最前面，才接得住第一张图的失败。 */
+(function () {
+  var wait = [800, 2500, 6000, 15000];
+  function retry(img) {
+    var n = +(img.dataset.retry || 0);
+    if (n >= wait.length || img.dataset.waiting) return;
+    var base = img.dataset.src0 || (img.dataset.src0 = (img.currentSrc || img.src).split("?")[0]);
+    img.dataset.waiting = "1";
+    setTimeout(function () {
+      delete img.dataset.waiting;
+      img.dataset.retry = n + 1;
+      img.removeAttribute("srcset");
+      img.src = base + "?r=" + (n + 1);
+    }, wait[n]);
+  }
+  addEventListener("error", function (e) { if (e.target && e.target.tagName === "IMG") retry(e.target); }, true);
+  addEventListener("online", function () {
+    document.querySelectorAll("img[data-retry]").forEach(function (i) {
+      if (i.complete && !i.naturalWidth) { i.dataset.retry = 0; retry(i); }
+    });
+  });
+})();
+</script>
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -30,26 +54,28 @@
     <h1>天天要用的工具，<br>就该顺手、顺眼</h1>
     <p>换一套喜欢的主题，把用不到的界面收起来，快捷键改成你习惯的。数据都在自己电脑上，还能装进 U 盘带走。</p>
     <nav class="jump" aria-label="本页内容">
-      <a href="#themes">主题</a><a href="#immersive">沉浸模式</a><a href="#layout">布局</a><a href="#keys">快捷键</a><a href="#portable">便携版</a><a href="#privacy">数据与隐私</a>
+      <a href="#themes">主题</a><a href="#immersive">沉浸模式</a><a href="#layout">布局</a><a href="#keys">快捷键</a><a href="#backup">备份与恢复</a><a href="#portable">便携版</a><a href="#privacy">数据与隐私</a>
     </nav>
   </div>
 
   <section class="block" id="themes">
     <div class="wrap">
-      <h2>15 套主题，三套连版式都会变</h2>
-      <p class="intro">同一个词 lens，换上不同主题。词典内容也跟着变色，暗色主题下深色文字会自动提亮。</p>
-      <div class="themes">
-        <figure><img src="assets/theme-paper.webp" width="850" height="531" loading="lazy" alt="纸本主题"><figcaption><b>纸本</b><span>暖米白底、宋体标题，适合长读</span></figcaption></figure>
-        <figure><img src="assets/theme-xuan.webp" width="850" height="531" loading="lazy" alt="宣纸主题"><figcaption><b>宣纸</b><span>米黄纸色配朱砂红</span></figcaption></figure>
-        <figure><img src="assets/theme-etching.webp" width="850" height="531" loading="lazy" alt="铜版主题"><figcaption><b>铜版</b><span>旧报纸版面：双线栏目、斜体报头</span></figcaption></figure>
-        <figure><img src="assets/theme-bauhaus.webp" width="850" height="531" loading="lazy" alt="构成主题"><figcaption><b>构成</b><span>包豪斯：粗黑框、红蓝黄色块</span></figcaption></figure>
-        <figure><img src="assets/theme-glass.webp" width="850" height="531" loading="lazy" alt="柔光主题"><figcaption><b>柔光</b><span>日落渐变上的磨砂玻璃</span></figcaption></figure>
-        <figure><img src="assets/theme-midnight.webp" width="850" height="531" loading="lazy" alt="午夜蓝主题"><figcaption><b>午夜蓝</b><span>深海军蓝配金色</span></figcaption></figure>
-        <figure><img src="assets/theme-moss.webp" width="850" height="531" loading="lazy" alt="苔原主题"><figcaption><b>苔原</b><span>深墨绿配鼠尾草绿</span></figcaption></figure>
+      <h2>18 套主题，有几套连版式都会变</h2>
+      <p class="intro">同一个词 serendipity，换上不同主题。词典内容也跟着变色，暗色主题下深色文字会自动提亮。</p>
+      <div class="themes three">
+        <figure><img src="assets/theme-paper.webp" srcset="assets/theme-paper-800.webp 800w, assets/theme-paper.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="纸本主题"><figcaption><b>纸本</b><span>暖米白底、宋体标题，适合长读</span></figcaption></figure>
+        <figure><img src="assets/theme-porcelain.webp" srcset="assets/theme-porcelain-800.webp 800w, assets/theme-porcelain.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="白瓷主题"><figcaption><b>白瓷</b><span>浅灰底、无边框白卡片、黑色胶囊按钮</span></figcaption></figure>
+        <figure><img src="assets/theme-bloom.webp" srcset="assets/theme-bloom-800.webp 800w, assets/theme-bloom.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="繁花主题"><figcaption><b>繁花</b><span>满铺工笔花鸟，卡片是磨砂纸面</span></figcaption></figure>
+        <figure><img src="assets/theme-xuan.webp" srcset="assets/theme-xuan-800.webp 800w, assets/theme-xuan.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="宣纸主题"><figcaption><b>宣纸</b><span>米黄纸色配朱砂红</span></figcaption></figure>
+        <figure><img src="assets/theme-etching.webp" srcset="assets/theme-etching-800.webp 800w, assets/theme-etching.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="铜版主题"><figcaption><b>铜版</b><span>旧报纸版面：双线栏目、斜体报头</span></figcaption></figure>
+        <figure><img src="assets/theme-bauhaus.webp" srcset="assets/theme-bauhaus-800.webp 800w, assets/theme-bauhaus.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="构成主题"><figcaption><b>构成</b><span>包豪斯：粗黑框、红蓝黄色块</span></figcaption></figure>
+        <figure><img src="assets/theme-glass.webp" srcset="assets/theme-glass-800.webp 800w, assets/theme-glass.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="柔光主题"><figcaption><b>柔光</b><span>日落渐变上的磨砂玻璃</span></figcaption></figure>
+        <figure><img src="assets/theme-midnight.webp" srcset="assets/theme-midnight-800.webp 800w, assets/theme-midnight.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="午夜蓝主题"><figcaption><b>午夜蓝</b><span>深海军蓝配金色</span></figcaption></figure>
+        <figure><img src="assets/theme-moss.webp" srcset="assets/theme-moss-800.webp 800w, assets/theme-moss.webp 2880w" sizes="(max-width: 600px) 50vw, 360px" width="2880" height="1800" loading="lazy" alt="苔原主题"><figcaption><b>苔原</b><span>深墨绿配鼠尾草绿</span></figcaption></figure>
       </div>
       <table class="table" style="margin-top:28px">
         <tbody>
-          <tr><th>亮色</th><td>纸本、冷白、宣纸、护眼棕、霜蓝、雾紫、铜版、构成、柔光、墨水屏</td></tr>
+          <tr><th>亮色</th><td>纸本、冷白、宣纸、护眼棕、霜蓝、雾紫、铜版、构成、柔光、墨水屏、分栏、繁花、白瓷</td></tr>
           <tr><th>暗色</th><td>石墨、午夜蓝、苔原、暮紫、高对比（黑底白字黄强调，适合弱视与强光环境）</td></tr>
           <tr><th>跟随系统</th><td>亮色时用哪套、暗色时用哪套，分别指定</td></tr>
           <tr><th>强调色</th><td>靛蓝、青绿、琥珀、紫罗兰、玫红</td></tr>
@@ -63,7 +89,7 @@
   <section class="block" id="immersive">
     <div class="wrap">
       <h2>沉浸模式</h2>
-      <p class="intro">按 <kbd>F11</kbd>，只留下单词和释义，适合长时间看释义或投屏讲解。标题栏、侧栏、复制按钮都可以分别隐藏；正文宽度 600 / 720 / 900；鼠标移到顶部浮现工具栏；<kbd>J</kbd> / <kbd>K</kbd> 上下翻词典；可以指定沉浸时用的主题，或者设成一打开就进入。</p>
+      <p class="intro">按 <kbd>F11</kbd>，只留下单词和释义，适合长时间看释义或投屏讲解。标题栏、侧栏、复制按钮都可以分别隐藏；正文宽度 600 / 720 / 900 或不限；鼠标移到顶部浮现工具栏；<kbd>J</kbd> / <kbd>K</kbd> 上下翻词典；可以指定沉浸时用的主题，或者设成一打开就进入。</p>
     </div>
   </section>
 
@@ -72,6 +98,10 @@
       <h2>布局随你收放</h2>
       <ul class="points cols">
         <li><b>三种预设</b>：简洁单栏、双栏、三栏；左右两栏、状态栏、词典名称条、当前语境、词汇网络、义项图谱都能单独开关。</li>
+        <li><b>三种标题栏</b>：单独一条、融进侧栏，或者连中栏也铺满，词典卡片从标题栏底下穿过。</li>
+        <li><b>设置能搜</b>：设置页按 <kbd>Ctrl</kbd>+<kbd>F</kbd>，按名称、说明或常用叫法找。</li>
+        <li><b>减少动画</b>：一个开关关掉动效；Windows 里关了动画，Lens 也跟着减少。</li>
+        <li><b>记住窗口</b>：下次打开回到上次的位置和大小。</li>
         <li><b>右侧栏</b>：COCA、例句、AI 例句、查询详情的显示和顺序自己定，还能放任意一部词典进去。</li>
         <li><b>卡片墙</b>：列宽和卡片最大高度可调。</li>
         <li><b>托盘常驻</b>：关闭时隐藏到托盘，在任何程序里划词都能随时查。</li>
@@ -87,6 +117,7 @@
         <thead><tr><th>默认快捷键</th><th>作用</th></tr></thead>
         <tbody>
           <tr><th><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Space</kbd> · <kbd>Ctrl</kbd>+<kbd>C</kbd>+<kbd>C</kbd></th><td>在任何程序里划词查词</td></tr>
+          <tr><th><kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>O</kbd></th><td>截图取词</td></tr>
           <tr><th><kbd>Ctrl</kbd>+<kbd>K</kbd></th><td>聚焦搜索框</td></tr>
           <tr><th><kbd>Ctrl</kbd>+<kbd>S</kbd></th><td>收藏（带语境句）</td></tr>
           <tr><th><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>A</kbd></th><td>复制当前词典 / 合并复制所有词典</td></tr>
@@ -101,6 +132,20 @@
           <tr><th><kbd>Tab</kbd> · <kbd>Space</kbd> · <kbd>Alt</kbd>+<kbd>←</kbd></th><td>切词典 · 展开折叠 · 后退</td></tr>
         </tbody>
       </table>
+    </div>
+  </section>
+
+  <section class="block" id="backup">
+    <div class="wrap">
+      <h2>备份与恢复</h2>
+      <p class="intro">生词本、划线、阅读进度攒久了，最怕电脑坏掉。都在 设置 › 数据 里。</p>
+      <figure class="shot" style="margin-bottom:32px"><img src="assets/backup.webp" srcset="assets/backup-1600.webp 1600w, assets/backup.webp 2532w" sizes="(max-width: 1488px) 100vw, 1440px" width="2532" height="800" loading="lazy" alt="设置里的备份：上次备份时间、每天自动备份开关和存放位置、从备份恢复"></figure>
+      <ul class="points cols">
+        <li><b>存一份备份</b>：生词本、划线、阅读进度、查词记录和设置，存成一个文件，也可以连书一起存。</li>
+        <li><b>每天自动备份</b>：默认打开，保留最近 7 天，不含书。文件夹可以换，比如换到 OneDrive。</li>
+        <li><b>恢复前先看清楚</b>：列出备份和现在各有多少内容，确认后才替换；现在的数据会先自动存一份。</li>
+        <li><b>换电脑</b>：旧电脑存一份「连书一起」的备份，新电脑上选「从备份恢复」。词典文件不在备份里，自己拷过去，再到词典库里选一次文件夹。</li>
+      </ul>
     </div>
   </section>
 
@@ -125,10 +170,15 @@
         <tbody>
           <tr><th>在线词典</th><td>你查的单词</td><td>不添加，或设为手动</td></tr>
           <tr><th>真实例句</th><td>单词</td><td>设置里关闭</td></tr>
-          <tr><th>AI 例句</th><td>单词、简释、搭配词，不含语境句和生词本</td><td>不填 API Key，或关闭自动生成</td></tr>
+          <tr><th>网页搜索</th><td>你查的词（发给你选的搜索引擎）</td><td>只在你点的时候搜</td></tr>
+          <tr><th>AI 例句、词汇网络</th><td>单词、简释、搭配词，不含语境句和生词本</td><td>不配 AI 服务，或关闭自动生成</td></tr>
+          <tr><th>翻译、拆解、语境判断</th><td>这句话和前后各一句</td><td>不配 AI 服务，或设成点了再翻</td></tr>
+          <tr><th>AI 前情提要</th><td>读到的地方之前约 3000 词</td><td>默认关闭</td></tr>
+          <tr><th>词典里的网络内容</th><td>词典自己写好的图片、音视频地址</td><td>默认不加载，点了才联网</td></tr>
           <tr><th>检查更新</th><td>只读 GitHub 上的版本号</td><td>设置里关闭</td></tr>
           <tr><th>读前导读</th><td>书名和作者（发给维基百科）</td><td>生成时不勾选</td></tr>
           <tr><th>AI 导读 / 精读本</th><td>书名、作者和正文（发给你选的 AI 服务商）</td><td>只在你点生成时发送</td></tr>
+          <tr><th>以上 AI 功能选用 Ollama / LM Studio</th><td>不出本机</td><td>—</td></tr>
         </tbody>
       </table>
     </div>

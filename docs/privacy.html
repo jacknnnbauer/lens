@@ -5,6 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>隐私说明 · 词镜 Lens</title>
 <meta name="description" content="词镜 Lens 的隐私说明：数据都存在你自己的电脑上，没有账号、没有统计；只有你用到在线词典或 AI 功能时，才会把要查的内容发给你选的服务。">
+<script>
+/* 图片偶尔没加载出来（网络一时不通）时自动重试，不留破图。放在最前面，才接得住第一张图的失败。 */
+(function () {
+  var wait = [800, 2500, 6000, 15000];
+  function retry(img) {
+    var n = +(img.dataset.retry || 0);
+    if (n >= wait.length || img.dataset.waiting) return;
+    var base = img.dataset.src0 || (img.dataset.src0 = (img.currentSrc || img.src).split("?")[0]);
+    img.dataset.waiting = "1";
+    setTimeout(function () {
+      delete img.dataset.waiting;
+      img.dataset.retry = n + 1;
+      img.removeAttribute("srcset");
+      img.src = base + "?r=" + (n + 1);
+    }, wait[n]);
+  }
+  addEventListener("error", function (e) { if (e.target && e.target.tagName === "IMG") retry(e.target); }, true);
+  addEventListener("online", function () {
+    document.querySelectorAll("img[data-retry]").forEach(function (i) {
+      if (i.complete && !i.naturalWidth) { i.dataset.retry = 0; retry(i); }
+    });
+  });
+})();
+</script>
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 <style>
@@ -36,7 +60,7 @@
   <div class="wrap page-hero">
     <p class="eyebrow">隐私说明</p>
     <h1>你的生词和书，只在你的电脑上</h1>
-    <p>更新日期：2026 年 12 月 5 日</p>
+    <p>更新日期：2026 年 12 月 25 日</p>
   </div>
 
   <div class="wrap policy">
@@ -46,12 +70,13 @@
     <h2>什么时候会联网</h2>
     <ul>
       <li><strong>在线词典</strong>：你添加并使用在线词典或网页词典时，要查的词会发给那个词典网站。</li>
-      <li><strong>AI 功能</strong>：双语例句、句子翻译、长难句拆解、语境释义等功能用你在设置里选的 AI 服务（如 DeepSeek、OpenRouter，或你自己填的地址）。用到时，相关的词、句子或文章片段会发给这家服务，按它的隐私政策处理。选本机的 Ollama 或 LM Studio 时，内容不离开你的电脑。没有配好 AI 服务就不会调用。</li>
+      <li><strong>网页搜索</strong>：你点「网页搜索」时，要查的词会发给你选的搜索引擎。</li>
+      <li><strong>AI 功能</strong>：双语例句、句子翻译、长难句拆解、语境释义、词汇网络整理、前情提要、精读本等功能用你在设置里选的 AI 服务（如 DeepSeek、OpenRouter，或你自己填的地址）。用到时，相关的词、句子或书中内容会发给这家服务，按它的隐私政策处理。选本机的 Ollama 或 LM Studio 时，内容不离开你的电脑。没有配好 AI 服务就不会调用。</li>
       <li><strong>检查更新</strong>：从官网或 GitHub 下载的版本会读取 GitHub 发布页上的最新版本号，不上传任何数据。从 Microsoft Store 安装的版本由商店更新，Lens 自己不检查。</li>
     </ul>
 
     <h2>密钥与剪贴板</h2>
-    <p>在线词典和 AI 的 API Key 存在 Windows 凭据管理器里，只在调用对应服务时使用。划词查词时，Lens 只在你按下查词快捷键（或连按 Ctrl+C）的那一刻读取选中的文字和剪贴板，不记录键盘输入。</p>
+    <p>在线词典和 AI 的 API Key 存在 Windows 凭据管理器里，只在调用对应服务时使用。划词查词时，Lens 只在你按下查词快捷键（或连按 Ctrl+C）的那一刻读取选中的文字和剪贴板，不记录键盘输入。截图取词的画面只在本机识别，不保存，也不上传。</p>
 
     <h2>联系</h2>
     <p>有问题请在 <a href="https://github.com/jacknnnbauer/lens/issues">GitHub</a> 提 issue。</p>
@@ -59,8 +84,8 @@
     <div class="en" lang="en">
       <h2>Privacy policy (English)</h2>
       <p>Lens keeps everything on your computer: dictionary indexes, lookup history, your wordbook, imported articles and ebooks, annotations and settings. There is no account, no analytics, and none of this is uploaded.</p>
-      <p>Lens goes online only when you use a feature that needs it: online and web dictionaries receive the word you look up; AI features (examples, translation, sentence breakdown, meaning in context) send the relevant word, sentence or passage to the AI service you chose in Settings (such as DeepSeek, OpenRouter or an address you entered), under that service's privacy policy; with Ollama or LM Studio on your own computer nothing leaves it; versions downloaded from GitHub read the latest version number from GitHub Releases. The Microsoft Store version is updated by the Store and does not check by itself.</p>
-      <p>API keys are kept in Windows Credential Manager. When you look up a selection, Lens reads the selected text and clipboard only at the moment you press the lookup shortcut (or Ctrl+C twice); it does not record keystrokes.</p>
+      <p>Lens goes online only when you use a feature that needs it: online and web dictionaries, and the search engine you pick for web search, receive the word you look up; AI features (examples, translation, sentence breakdown, meaning in context, word network, reading recap, book digest) send the relevant word, sentence or passage to the AI service you chose in Settings (such as DeepSeek, OpenRouter or an address you entered), under that service's privacy policy; with Ollama or LM Studio on your own computer nothing leaves it; versions downloaded from GitHub read the latest version number from GitHub Releases. The Microsoft Store version is updated by the Store and does not check by itself.</p>
+      <p>API keys are kept in Windows Credential Manager. When you look up a selection, Lens reads the selected text and clipboard only at the moment you press the lookup shortcut (or Ctrl+C twice); it does not record keystrokes. Screen captures used for on-screen lookup are recognised on your computer and are neither saved nor uploaded.</p>
       <p>Questions: open an issue on <a href="https://github.com/jacknnnbauer/lens/issues">GitHub</a>.</p>
     </div>
   </div>

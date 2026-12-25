@@ -5,6 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>生词本与复习 · 词镜 Lens</title>
 <meta name="description" content="词镜 Lens 的生词本：每个词带着读到它的原句，语境卡复习，FSRS 间隔重复，一键导出 Anki 牌组。">
+<script>
+/* 图片偶尔没加载出来（网络一时不通）时自动重试，不留破图。放在最前面，才接得住第一张图的失败。 */
+(function () {
+  var wait = [800, 2500, 6000, 15000];
+  function retry(img) {
+    var n = +(img.dataset.retry || 0);
+    if (n >= wait.length || img.dataset.waiting) return;
+    var base = img.dataset.src0 || (img.dataset.src0 = (img.currentSrc || img.src).split("?")[0]);
+    img.dataset.waiting = "1";
+    setTimeout(function () {
+      delete img.dataset.waiting;
+      img.dataset.retry = n + 1;
+      img.removeAttribute("srcset");
+      img.src = base + "?r=" + (n + 1);
+    }, wait[n]);
+  }
+  addEventListener("error", function (e) { if (e.target && e.target.tagName === "IMG") retry(e.target); }, true);
+  addEventListener("online", function () {
+    document.querySelectorAll("img[data-retry]").forEach(function (i) {
+      if (i.complete && !i.naturalWidth) { i.dataset.retry = 0; retry(i); }
+    });
+  });
+})();
+</script>
 <link rel="icon" href="assets/icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -30,7 +54,7 @@
     <h1>记住一个词，<br>最好的线索是你遇见它的那句话</h1>
     <p>Lens 的生词本不只存单词：每个词都带着你读到它的原句和出处，复习时先看句子再回忆意思。背腻了，一键导出到 Anki 接着背。</p>
     <nav class="jump" aria-label="本页内容">
-      <a href="#save">收藏</a><a href="#cards">语境卡</a><a href="#stats">筛选与统计</a><a href="#review">FSRS 复习</a><a href="#anki">导出 Anki</a><a href="#history">历史</a>
+      <a href="#save">收藏</a><a href="#cards">语境卡</a><a href="#stats">筛选与统计</a><a href="#excerpts">摘录</a><a href="#review">FSRS 复习</a><a href="#anki">导出 Anki</a><a href="#history">历史</a>
     </nav>
   </div>
 
@@ -42,21 +66,22 @@
         <li>同一个词再遇到一次，新的句子追加进去：「同一个词，N 个语境」。</li>
         <li>按原形收藏：遇到的是 convulsed，记的是 convulse。</li>
         <li>词典里查不到的词组（first year）也能收，释义自己写。</li>
+        <li><b>记下这句里的意思</b>：一词多义时，存的是你读到的那个意思；双击就能改。</li>
+        <li><b>原句可以改</b>：双击原句随意编辑，只要生词还在句子里。</li>
       </ul>
     </div>
   </section>
 
   <section class="block" id="cards">
-    <div class="wrap split">
-      <div>
-        <h2>语境卡：正面是句子，背面是意思</h2>
-        <ul class="points">
-          <li>卡片墙排列，正面是你读到的句子（单词高亮）和来源，点来源回到原文。</li>
-          <li>按 <kbd>Space</kbd> 或点击翻面，背面是释义；背面用哪部词典可以选。</li>
-          <li>也可以切到<b>列表</b>：词、简释、标签、熟悉度、查询次数、语境数、下次复习时间，简释和标签都能直接改。</li>
-        </ul>
-      </div>
-      <figure class="shot"><img src="assets/wordbook.webp" srcset="assets/wordbook-900.webp 900w, assets/wordbook.webp 1320w" sizes="(max-width: 900px) 100vw, 600px" width="1320" height="1140" loading="lazy" alt="生词本语境卡视图"></figure>
+    <div class="wrap">
+      <h2>语境卡：正面是句子，背面是意思</h2>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/wordbook.webp" srcset="assets/wordbook-1600.webp 1600w, assets/wordbook.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="生词本语境卡视图：上面是词汇量成长曲线和今日待复习，下面每张卡是读到的原句"></figure>
+      <ul class="points cols">
+        <li>卡片墙排列，正面是你读到的句子（单词高亮）和来源，点来源回到原文。</li>
+        <li>按 <kbd>Space</kbd> 或点击翻面，背面是释义；背面用哪部词典可以选。</li>
+        <li>也可以切到<b>列表</b>：词、简释、标签、熟悉度、查询次数、语境数、下次复习时间，简释和标签都能直接改。</li>
+        <li><b>词汇量曲线</b>：测过词汇量以后，跟着你学会的词往上走。</li>
+      </ul>
     </div>
   </section>
 
@@ -68,6 +93,19 @@
         <li>顶部统计：已收藏、今日待复习、新词数。</li>
         <li><b>本周在阅读中再遇</b>：收藏过的词又在阅读里碰到了几次。</li>
         <li><b>常查未收藏</b>：查过三次以上却没收藏的词，提醒你该收了。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="block" id="excerpts">
+    <div class="wrap">
+      <h2>摘录：所有书的划线和批注</h2>
+      <figure class="shot wide" style="margin-bottom:32px"><img src="assets/excerpts.webp" srcset="assets/excerpts-1600.webp 1600w, assets/excerpts.webp 2880w" sizes="(max-width: 1488px) 100vw, 1440px" width="2880" height="1800" loading="lazy" alt="摘录分页：今日回顾挑出几条划线，下面按书和章节列出全部划线和批注"></figure>
+      <ul class="points cols">
+        <li><b>集中在一处</b>：按书和章节分组，可以按颜色筛、只看写了批注的，也能搜原文、批注和书名。</li>
+        <li><b>今日回顾</b>：划线多了以后，每天随机挑几条放在最上面。</li>
+        <li><b>单击回到原文</b>那一句，<b>双击改批注</b>。</li>
+        <li><b>导出</b>成 Markdown 或 PDF。</li>
       </ul>
     </div>
   </section>
@@ -91,7 +129,7 @@
           <li>也可以导出 Anki 文本或 CSV（Excel 直接打开不乱码）。</li>
         </ul>
       </div>
-      <figure class="shot" style="max-width:480px;justify-self:center"><img src="assets/anki.webp" width="842" height="880" loading="lazy" alt="导出生词本对话框"></figure>
+      <figure class="shot" style="max-width:480px;justify-self:center"><img src="assets/anki.webp" srcset="assets/anki-720.webp 720w, assets/anki.webp 1260w" sizes="(max-width: 900px) 100vw, 640px" width="1260" height="1320" loading="lazy" alt="导出生词本对话框"></figure>
     </div>
   </section>
 

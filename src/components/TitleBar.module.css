@@ -1,6 +1,7 @@
 /* 自绘标题栏：颜色全部取主题变量，切换主题时一起变 */
 
 .bar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;

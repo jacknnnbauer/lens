@@ -1,0 +1,47 @@
+/* 放在标题栏（或它的中段）正中，不占位置；卡片会从标题栏底下穿过，所以自己带底色 */
+.tag {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  max-width: min(40%, 320px);
+  height: 26px;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-headword);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transform: translate(-50%, 0) scale(1.7);
+  transition:
+    transform 0.26s cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 0.18s;
+}
+
+.tag:not([data-shown]) {
+  pointer-events: none;
+}
+
+.tag[data-shown] {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+
+.tag:hover {
+  background: var(--raised);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tag {
+    transition: none;
+  }
+}

@@ -2029,4 +2029,5 @@ export const en: Record<string, string> = {
   "没有恢复，原来的数据没动": "Not restored; your data is unchanged",
   "已恢复 {when} 的备份": "Restored the backup from {when}",
   "打开词典库": "Open dictionary library",
+  "{w}，回到顶部": "{w}, back to top",
 };

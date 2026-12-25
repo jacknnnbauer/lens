@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ContextPanelIcon, MaximizeIcon, MinimizeIcon, SidebarIcon, WindowCloseIcon } from "./icons";
 import styles from "./TitleBar.module.css";
 import { ColumnBand } from "./ColumnBand";
+import { HeadwordTag } from "./HeadwordTag";
 import { tr } from "../i18n";
 import { useKeyLabel } from "../keys";
 
@@ -141,6 +142,7 @@ export function TitleBar({ navShown, onToggleNav, contextShown, onToggleContext,
           }
           mid={
             <>
+              <HeadwordTag />
               {!nav && <span className={styles.chip}>{navBtn}</span>}
               {overlay ? <span className={styles.gap} /> : <span className={styles.title} data-tauri-drag-region />}
               {!ctx && (
@@ -167,6 +169,7 @@ export function TitleBar({ navShown, onToggleNav, contextShown, onToggleContext,
     <header className={styles.bar} data-tauri-drag-region data-ui="titlebar" onMouseDown={keepFocus}>
       {navBtn}
       {title}
+      <HeadwordTag />
       {ctxBtn}
       {controls}
     </header>

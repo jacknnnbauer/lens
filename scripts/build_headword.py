@@ -198,8 +198,9 @@ FROM = {
 LOOSE = {"less": "nv", "ful": "nv", "able": "nv", "ish": "na", "en": "na", "ize": "na", "ise": "na", "ify": "na", "ness": "a", "ous": "n", "ship": "n"}
 # 规则查不到、人工补上的
 EXTRA = {
+    "undress": "un=解开+dress=穿衣", "unable": "un=不+able=能够的", "unbeaten": "un=不+beaten=被击败的",
     "usable": "us=使用+able=能够…的",
-    "unusable": "un=不、解开+us=使用+able=能够…的",
+    "unusable": "un=不+us=使用+able=能够…的",
     **{w + "y": f"{w}={g}+y=…的" for w, g in {"sunn": "太阳", "spic": "香料", "sweat": "汗", "spott": "斑点", "steam": "蒸汽", "sugar": "糖", "smil": "微笑", "smell": "气味"}.items()},
 }
 # 人工看过，不该这么拆的
@@ -368,9 +369,11 @@ class Splitter:
         head = []
         p = self.prefix(base) if base not in SKIP else None
         if p and shown.startswith(p[0]):
-            head = [f"{p[0]}={PREFIXES[p[0]][1]}"]
             near.append(base)
             shared = "".join(self.pos[p[1]] & self.pos[base]).replace("s", "a")
+            # un 接形容词、名词是「不」（unhappy），只接动词才是「解开」（unlock）
+            sense = PREFIXES[p[0]][1] if p[0] != "un" else "不" if set(shared) & {"a", "n"} else "解开"
+            head = [f"{p[0]}={sense}"]
             kinds = "v" if p[0] == "re" else "a" if p[0] in ("in", "im", "il", "ir") or p[0] == "un" and "a" in shared else shared or kinds
             shown, base = shown[len(p[0]) :], p[1]
             # un·believ·able：去掉词头，剩下的还能拆词尾

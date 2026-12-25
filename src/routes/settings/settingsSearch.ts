@@ -61,14 +61,14 @@ function width(s: string): number {
   return [...s].reduce((n, ch) => n + (ch > "\u2e80" ? 2 : 1), 0);
 }
 
-/** 读出页面上的设置项：每个分组里的开关、下拉框（label）和小标题 */
+/** 读出页面上的设置项：每一节的标题，和里面的开关、下拉框（label）、小标题 */
 export function collectSettings(root: HTMLElement): SettingEntry[] {
   const aliasOf = new Map(Object.entries(ALIASES).map(([zh, words]) => [normalize(tr(zh)), `${zh} ${words}`]));
   const seen = new Set<string>();
   const out: SettingEntry[] = [];
   for (const section of Array.from(root.querySelectorAll<HTMLElement>("section[id^='set-']"))) {
     const name = section.querySelector("h2")?.textContent?.trim() ?? "";
-    for (const el of Array.from(section.querySelectorAll<HTMLElement>("label, h3, legend, [data-setting]"))) {
+    for (const el of Array.from(section.querySelectorAll<HTMLElement>("h2, label, h3, legend, [data-setting]"))) {
       const first = el.tagName === "LABEL" ? (el.querySelector(":scope > span") ?? el) : el;
       const title = ownText(first).replace(/\s+/g, " ").trim();
       if (!title || width(title) > MAX_TITLE) continue;

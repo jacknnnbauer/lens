@@ -55,10 +55,12 @@ describe("collectSettings", () => {
       <section><h2>不是设置分组</h2><label><span>别的</span></label></section>`;
     const got = collectSettings(root).map(({ title, hint, section, aliases }) => [title, hint, section, aliases.includes("motion")]);
     expect(got).toEqual([
+      ["外观", "", "外观", false],
       ["减少动画", "查词结果不再依次浮上来", "外观", true],
       ["释义字号", "", "外观", false],
       ["字号", "", "外观", false],
       ["主题", "", "外观", false],
+      ["布局", "", "布局", false],
       ["字号", "", "布局", false],
     ]);
   });

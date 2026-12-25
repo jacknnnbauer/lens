@@ -1487,7 +1487,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               <li key={`${r.section}|${r.title}|${i}`}>
                 <button type="button" className={styles.result} onClick={() => goTo(r.el)}>
                   <span>{r.title}</span>
-                  <small>{r.section}</small>
+                  {r.section !== r.title && <small>{r.section}</small>}
                 </button>
               </li>
             ))}

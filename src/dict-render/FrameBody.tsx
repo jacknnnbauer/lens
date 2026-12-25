@@ -176,8 +176,9 @@ export function FrameBody({ html, baseCss, onEntry, dictId, onNetError }: Props)
   const style = useMemo(() => ({ width: "100%", border: 0, display: "block", height: `${height}px` }), [height]);
 
   return (
-    <div ref={host} data-dict-body={dictId} data-dict-frame="">
-      {doc && <iframe ref={frame} title={dictId ?? "dict"} sandbox="allow-scripts" srcDoc={doc} style={style} />}
+    // 视频全屏时 iframe 离开版面，外框撑住原来的高度，退出后页面还停在原处
+    <div ref={host} data-dict-body={dictId} data-dict-frame="" style={{ minHeight: height }}>
+      {doc && <iframe ref={frame} title={dictId ?? "dict"} sandbox="allow-scripts" allowFullScreen srcDoc={doc} style={style} />}
     </div>
   );
 }

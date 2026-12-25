@@ -74,6 +74,13 @@ export function useImmersiveMode() {
     void getCurrentWindow()
       .setFullscreen(on && fullscreen)
       .catch(() => undefined);
+    if (!on || !fullscreen) return;
+    // 词典里的视频退出全屏时，窗口会跟着退出全屏：沉浸模式本来就是全屏的话，再铺满
+    const back = () => {
+      if (!document.fullscreenElement) setTimeout(() => void getCurrentWindow().setFullscreen(true).catch(() => undefined), 150);
+    };
+    document.addEventListener("fullscreenchange", back);
+    return () => document.removeEventListener("fullscreenchange", back);
   }, [on, fullscreen]);
 
   // F11 进入 / 退出；Esc 退出（对话框、菜单、搜索框先处理自己的 Esc）；J / K 翻词典

@@ -33,7 +33,8 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
   let last = -1;
   const report = () => {
     const b = document.body;
-    if (!b) return;
+    // 视频全屏时版面是整个屏幕的，不算数；退出后再量
+    if (!b || document.fullscreenElement) return;
     const cs = getComputedStyle(b);
     const br = b.getBoundingClientRect();
     let h = Math.ceil(br.height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0));
@@ -93,6 +94,7 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
     };
     new MutationObserver(later).observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
     addEventListener("load", later);
+    document.addEventListener("fullscreenchange", later);
     document.fonts?.addEventListener?.("loadingdone", later);
     report();
     void boot();

@@ -16,6 +16,8 @@ import { useAway } from "./useAway";
 import row from "./HeadwordRow.module.css";
 import styles from "./HanRow.module.css";
 
+/** 田字格离词多远（px） */
+const PAD_GAP = 20;
 /** 停住多久拆开；再停多久换成繁体 */
 const DWELL_MS = 500;
 const STAY_MS = 1300;
@@ -69,10 +71,11 @@ function Row({ word, seq, cards, data, onLookup }: Omit<Props, "missed"> & { dat
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
   const labels = useRef<HTMLSpanElement>(null);
+  const sounds = useRef<HTMLSpanElement>(null);
   /** 停在第几个字上（不一定拆得开） */
   const [rested, setRested] = useState<number | null>(null);
   const [other, setOther] = useState(false);
-  const [pen, setPen] = useState<{ i: number; n: number } | null>(null);
+  const [pen, setPen] = useState<{ i: number; n: number; left: number } | null>(null);
   const [near, setNear] = useState<{ text: string; mine: number[]; theirs: number[]; glyph: HanGlyph } | null>(null);
   useFocusIn(head, word, seq);
   useAway(head, word);
@@ -170,8 +173,13 @@ function Row({ word, seq, cards, data, onLookup }: Omit<Props, "missed"> & { dat
     rest();
     const url = firstSound(cards);
     if (i !== null && data?.glyphs.has(chars[i]) && !motionReduced()) {
-      // 写的时候字不跳，只出声
-      setPen((p) => ({ i, n: (p?.n ?? 0) + 1 }));
+      // 写在词和拼音的右边，和这一行一样高，什么都不盖住；写的时候字不跳，只出声
+      const r = box.current?.getBoundingClientRect();
+      const text = document.createRange();
+      if (sounds.current) text.selectNodeContents(sounds.current);
+      const end = Math.max(head.current?.getBoundingClientRect().right ?? 0, text.getBoundingClientRect().right);
+      const left = r ? Math.max(0, Math.min(end - r.left + PAD_GAP, r.width - r.height)) : 0;
+      setPen((p) => ({ i, n: (p?.n ?? 0) + 1, left }));
       if (url) void playSound(url);
       return;
     }
@@ -199,7 +207,7 @@ function Row({ word, seq, cards, data, onLookup }: Omit<Props, "missed"> & { dat
         {chars.map((c, i) => {
           const drawn = (split && i === rested) || (near && single);
           return (
-            <span key={i} className={styles.han} data-drawn={drawn ? "" : undefined} data-wide={split && i === rested && split.layout === "h" ? "" : undefined} data-swap={swap && swap[i] !== c ? "" : undefined} onPointerMove={(e) => e.buttons || enter(i)} aria-hidden="true">
+            <span key={i} className={styles.han} data-drawn={drawn ? "" : undefined} data-wide={split && i === rested && split.layout === "h" ? "" : undefined} data-swap={swap && swap[i] !== c ? "" : undefined} data-writing={pen?.i === i && chars.length > 1 ? "" : undefined} onPointerMove={(e) => e.buttons || enter(i)} aria-hidden="true">
               <span className={styles.ink}>{c}</span>
               {info?.other && <span className={styles.other}>{[...info.other][i]}</span>}
               {split && i === rested && <SplitGlyph glyph={split} />}
@@ -214,13 +222,13 @@ function Row({ word, seq, cards, data, onLookup }: Omit<Props, "missed"> & { dat
         )}
       </h1>
       {pen && penGlyph && (
-        <span className={styles.padAt} style={{ left: (head.current?.children[pen.i] as HTMLElement | undefined)?.offsetLeft ?? 0 }}>
+        <span className={styles.padAt} style={{ left: pen.left }}>
           <PenGlyph key={pen.n} glyph={penGlyph} onDone={() => setPen(null)} />
         </span>
       )}
       {(!data || !!info?.readings.length) && (
         <div className={row.under}>
-          <span className={row.ipa}>
+          <span ref={sounds} className={row.ipa}>
             {info?.readings.map((r) => r.map((s) => s.text).join(" ")).join(" / ")}
             {swap && <span className={styles.which}>{info?.traditional ? tr("繁体") : tr("简体")}</span>}
             {!swap &&

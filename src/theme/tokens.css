@@ -8,11 +8,19 @@
  */
 
 :root {
-  --font-ui: "IBM Plex Sans", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
-  /* Georgia 在宋体之前：字体未随包分发前，西文不至于落到宋体的等宽字形；中文仍由后面的中文字体接管 */
+  /* 自带的西文字体见 fonts.css；中文都用系统的微软雅黑 */
+  --font-ui: "Instrument Sans", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  /* 释义、例句。Charis SIL 只补 Newsreader 没有的音标；导出的 HTML 不带字体文件，西文落到 Georgia */
+  --font-gloss: "Newsreader", "Charis SIL", Georgia, "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", serif;
+  /* 词头、生词本里的词（设置 › 外观 › 词头字体） */
+  --font-headword: "Newsreader", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", serif;
+  /* 音标：Charis SIL 没有重音符、长音符和 θ，由 Cambria 补 */
+  --font-ipa: "Charis SIL", Cambria, "Segoe UI", serif;
+  /* 书的正文、书名：长文的中文用宋体；Georgia 在宋体之前，西文不落到宋体的等宽字形 */
   --font-serif: "Source Serif 4", Georgia, "Noto Serif SC", "Source Han Serif SC", "SimSun", serif;
-  --font-gloss: var(--font-serif);
-  --font-mono: "JetBrains Mono", Consolas, monospace;
+  --font-sans: "IBM Plex Sans", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+  /* 等宽字体没有中文：不接上雅黑，中文会落到宋体 */
+  --font-mono: "JetBrains Mono", Consolas, "Microsoft YaHei UI", "Microsoft YaHei", monospace;
   /* 窗口边缘的细线（系统边框关掉了，自己画）：默认是很淡的正文色，主题可以改 */
   --window-edge: color-mix(in srgb, var(--text) 14%, transparent);
   /* 封面、浮层的影子：深色主题下也是黑的 */
@@ -260,6 +268,7 @@
   /* 铜版画的排线：极淡的横线 */
   --bg-texture: repeating-linear-gradient(0deg, rgb(27 24 20 / 3.5%) 0 1px, transparent 1px 5px);
   --window-edge: rgb(27 24 20 / 32%);
+  --font-headword: "Playfair", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", serif;
   --font-display: "Palatino Linotype", "Book Antiqua", Georgia, "Noto Serif SC", "SimSun", serif;
 }
 
@@ -283,6 +292,7 @@
   /* 淡淡的网格纸 */
   --bg-texture: linear-gradient(rgb(20 20 20 / 6%) 1px, transparent 1px), linear-gradient(90deg, rgb(20 20 20 / 6%) 1px, transparent 1px);
   --window-edge: #141414;
+  --font-headword: "Bricolage Grotesque", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
   --font-display: Bahnschrift, "DIN Alternate", "Segoe UI", "Microsoft YaHei UI", sans-serif;
 }
 

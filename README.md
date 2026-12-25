@@ -105,6 +105,7 @@ pnpm portable           # 用上一步的 exe 打便携版 zip
 |---|---|---|
 | `src-tauri/data/wordnet.tsv.gz` | Princeton WordNet 3.1 | [WordNet License](src-tauri/data/WORDNET-LICENSE) |
 | `src-tauri/data/wordfreq_en.txt.gz` | wordfreq 3.1（Robyn Speer） | [CC BY-SA 4.0](src-tauri/data/WORDFREQ-LICENSE) |
+| `src/assets/fonts` | Newsreader、Fraunces、Playfair、Literata、Bricolage Grotesque、Geist、Instrument Sans、Charis SIL（取自 Google Fonts，未改动） | [SIL OFL 1.1](src/assets/fonts/licenses) |
 | `src-tauri/third_party/speex` | Xiph.Org libspeex | [BSD](src-tauri/third_party/speex/COPYING) |
 
 ## 许可证

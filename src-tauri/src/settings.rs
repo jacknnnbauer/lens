@@ -22,6 +22,8 @@ pub struct Appearance {
     pub accent: String,
     pub gloss_font_size: u32,
     pub gloss_font: String,
+    /// 词头字体：theme（跟随主题）| none（不显示词头）| 自带字体的名字
+    pub headword_font: String,
     /// 阅读正文字号（px）
     pub reader_font_size: u32,
     /// 电脑版阅读方式：page（翻页）| scroll（滚动）
@@ -68,6 +70,7 @@ impl Default for Appearance {
             mark_names: Default::default(),
             ui_zoom: 100,
             gloss_font: "serif".into(),
+            headword_font: "theme".into(),
             language: "zh".into(),
             dict_scripts: true,
             online_dicts: Vec::new(),
@@ -851,6 +854,7 @@ mod tests {
         assert_eq!(a.theme, "dark");
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height, a.reader_font.as_str(), a.reader_theme.as_str()), ("page", 1.75, "serif", ""));
         assert_eq!((a.reader_width.as_str(), a.reader_para.as_str()), ("mid", "space"));
+        assert_eq!((a.gloss_font.as_str(), a.headword_font.as_str()), ("serif", "theme"));
         let a = store.patch(json!({ "appearance": { "readerMode": "scroll" } }))?.appearance;
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height), ("scroll", 1.75));
         Ok(())

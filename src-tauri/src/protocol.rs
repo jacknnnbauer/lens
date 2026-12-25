@@ -1,6 +1,7 @@
 //! `lens://` 自定义协议：`lens://res/<dictId>/<词典内路径>` → 词典资源。
 //! Windows 上 WebView2 实际访问的是 `http://lens.localhost/res/<dictId>/<路径>`。
 //! `lens://book/<文章 id>/<书内路径>` → 电子书里的图片。
+//! `lens://app/assets/<文件名>` → 软件自带的字体（词典 iframe 里用）。
 //! 带 LRU 缓存，总量上限 64MB。
 
 use std::collections::HashMap;
@@ -221,6 +222,13 @@ fn parse_book_path(uri_path: &str) -> Option<(i64, String)> {
     (!path.is_empty()).then_some((id, path))
 }
 
+/// `/app/assets/<文件名>.woff2`：只放行打包进来的字体
+fn parse_app_font(uri_path: &str) -> Option<&str> {
+    let path = uri_path.strip_prefix("/app")?;
+    let name = path.strip_prefix("/assets/")?.strip_suffix(".woff2")?;
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then_some(path)
+}
+
 fn load_book_file(app: &AppHandle, id: i64, inner: &str) -> Result<Option<Vec<u8>>> {
     let state = app.state::<AppState>();
     let Some(hash) = state.db.with_conn(|c| crate::db::articles::book_hash(c, id))? else { return Ok(None) };
@@ -228,6 +236,12 @@ fn load_book_file(app: &AppHandle, id: i64, inner: &str) -> Result<Option<Vec<u8
 }
 
 pub fn handle(app: &AppHandle, uri_path: &str) -> Response<Vec<u8>> {
+    if let Some(path) = parse_app_font(uri_path) {
+        return match app.asset_resolver().get(path.to_string()) {
+            Some(asset) => response(StatusCode::OK, mime_for(path), asset.bytes),
+            None => response(StatusCode::NOT_FOUND, "text/plain", Vec::new()),
+        };
+    }
     if let Some((id, inner)) = parse_book_path(uri_path) {
         return match load_book_file(app, id, &inner) {
             Ok(Some(bytes)) => response(StatusCode::OK, mime_for(&inner), bytes),
@@ -264,6 +278,15 @@ mod tests {
         assert_eq!(parse_book_path("/book/12/OEBPS/img/a%20b.png"), Some((12, "OEBPS/img/a b.png".into())));
         assert_eq!(parse_book_path("/book/x/a.png"), None);
         assert_eq!(parse_book_path("/res/12/a.png"), None);
+    }
+
+    #[test]
+    fn only_bundled_fonts_are_served_from_the_app() {
+        assert_eq!(parse_app_font("/app/assets/newsreader-latin-B2_x.woff2"), Some("/assets/newsreader-latin-B2_x.woff2"));
+        assert_eq!(parse_app_font("/app/assets/index-1.js"), None);
+        assert_eq!(parse_app_font("/app/assets/../index.woff2"), None);
+        assert_eq!(parse_app_font("/app/assets/%2e%2e/x.woff2"), None);
+        assert_eq!(parse_app_font("/res/assets/a.woff2"), None);
     }
 
     #[test]

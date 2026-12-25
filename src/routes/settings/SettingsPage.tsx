@@ -22,6 +22,8 @@ import { useDicts } from "../../stores/dicts";
 import { exportStyleChoices, PAPER_CHOICES } from "../../components/ExportStyleOptions";
 import type { ExportStyle, Paper } from "../../export-templates/template";
 import { ThemeThumb } from "../../components/ThemeThumb";
+import { HEADWORD_FONTS, headwordStack } from "../../theme/fonts";
+import { FontLicenses } from "./FontLicenses";
 import { ACCENTS, allThemes, findTheme, type CustomTheme } from "../../theme/themes";
 import { useAppliedTheme } from "../../theme/useApplyTheme";
 import { formatHotkey } from "./hotkey";
@@ -788,6 +790,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
   if (!settings) return null;
   const { appearance: a, layout: l, immersive: im, capture: cap, export: ex } = settings;
   const setA = (p: Partial<typeof a>) => update({ appearance: p });
+  const headwordFont = a.headwordFont || "theme";
   const setL = (p: Partial<Layout>) => update({ layout: p });
   const setI = (p: Partial<Immersive>) => update({ immersive: p });
   const setC = (p: Partial<Copy>) => update({ copy: p });
@@ -991,9 +994,22 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
             <label className={styles.stack}>
               <span>{tr("释义字体")}</span>
               <select value={a.glossFont} onChange={(e) => setA({ glossFont: e.target.value as "serif" | "sans" })}>
-                <option value="serif">{tr("衬线 · Source Serif 4 + 思源宋体")}</option>
-                <option value="sans">{tr("无衬线 · IBM Plex Sans + 微软雅黑")}</option>
+                <option value="serif">{tr("衬线 · Newsreader + 微软雅黑")}</option>
+                <option value="sans">{tr("无衬线 · Instrument Sans + 微软雅黑")}</option>
               </select>
+            </label>
+            <label className={styles.stack}>
+              <span>{tr("词头字体")}</span>
+              <select value={headwordFont} style={{ fontFamily: headwordStack(headwordFont) ?? undefined }} onChange={(e) => setA({ headwordFont: e.target.value })}>
+                <option value="theme">{tr("跟随主题")}</option>
+                {HEADWORD_FONTS.map((f) => (
+                  <option key={f} value={f} style={{ fontFamily: headwordStack(f) ?? undefined }}>
+                    {f}
+                  </option>
+                ))}
+                <option value="none">{tr("不显示")}</option>
+              </select>
+              <small className={styles.hint}>{tr("查词结果上方的大字、生词本里的词。选「不显示」时查词页没有这一行。")}</small>
             </label>
             <label className={styles.stack}>
               <span>{tr("界面语言")} · Language</span>
@@ -1473,6 +1489,10 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
           </p>
           <p className={styles.hint}>{tr("内置词典和词汇量测试的释义来自 ECDICT（skywind3000，MIT 许可）。")}</p>
           <p className={styles.hint}>{tr("PDF 的读取和显示用的是 Mozilla 的 pdf.js（Apache 2.0 许可）。")}</p>
+          <p className={styles.hint}>
+            {tr("自带的西文字体 Newsreader、Fraunces、Playfair、Literata、Bricolage Grotesque、Geist、Instrument Sans、Charis SIL，都按 SIL Open Font License 1.1 分发。")}
+          </p>
+          <FontLicenses />
           <UpdateCheck store={!!paths?.store} />
           <Feedback version={paths?.version} portable={paths?.portable} />
         </section>

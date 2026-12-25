@@ -4,6 +4,7 @@ import { useImmersive } from "../stores/immersive";
 import { useReader } from "../stores/reader";
 import { useRoute } from "../stores/route";
 import { useSettings } from "../stores/settings";
+import { headwordStack } from "./fonts";
 import { applyTheme, findTheme, isThemeId, resolveTheme, themeOverride, type AccentId, type CustomTheme, type ThemeId } from "./themes";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
@@ -13,7 +14,7 @@ export const useAppliedTheme = create<{ theme: ThemeId | null; dark: boolean }>(
 
 /** 正文字体：serif / sans 或本机字体的名字；字体后来被卸载了就落回衬线 */
 export function readerFontStack(font: string): string {
-  if (font === "sans") return "var(--font-ui)";
+  if (font === "sans") return "var(--font-sans)";
   if (font === "serif") return "var(--font-serif)";
   return `"${font.replace(/["\\]/g, "")}", var(--font-serif)`;
 }
@@ -58,6 +59,7 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   // 释义字号与字体（设置 › 外观）
   const glossSize = appearance?.glossFontSize;
   const glossFont = appearance?.glossFont;
+  const headwordFont = appearance?.headwordFont;
   const readerSize = appearance?.readerFontSize;
   const readerLine = appearance?.readerLineHeight;
   const readerFont = appearance?.readerFont;
@@ -67,10 +69,13 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
     const root = document.documentElement;
     if (glossSize) root.style.setProperty("--gloss-size", `${glossSize}px`);
     if (glossFont) root.dataset.glossFont = glossFont;
+    const stack = headwordStack(headwordFont);
+    if (stack) root.style.setProperty("--font-headword", stack);
+    else root.style.removeProperty("--font-headword");
     if (readerSize) root.style.setProperty("--reader-size", `${readerSize}px`);
     if (readerLine) root.style.setProperty("--reader-lh", String(readerLine));
     if (readerFont) root.style.setProperty("--reader-font", readerFontStack(readerFont));
-  }, [glossSize, glossFont, readerSize, readerLine, readerFont]);
+  }, [glossSize, glossFont, headwordFont, readerSize, readerLine, readerFont]);
   // 阅读的版面（Aa 面板）：默认值不写，正文就照样式表里原来的样子排
   useEffect(() => {
     const root = document.documentElement;

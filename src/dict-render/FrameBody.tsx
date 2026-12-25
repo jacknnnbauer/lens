@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSettings } from "../stores/settings";
 import { motionReduced } from "../theme/motion";
+import { frameFontCss } from "../theme/fonts";
 import { useAppliedTheme } from "../theme/useApplyTheme";
 import { contrastKit, parseColor, type RGB } from "./contrast";
 import { frameRuntime, type FrameMessage, type FrameOpts } from "./frameRuntime";
@@ -145,6 +146,7 @@ export function FrameBody({ html, baseCss, onEntry, dictId, onNetError }: Props)
       raised: color(el, "--raised"),
       dark,
       base: lensBase(),
+      fontCss: frameFontCss(lensBase()),
     };
     setDoc(buildFrameDoc(html, baseCss, vars, opts));
   }, [html, baseCss, theme, dark, trigger]);

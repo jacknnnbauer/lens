@@ -15,6 +15,8 @@ export interface FrameOpts {
   dark: boolean;
   /** lens 协议根地址（如 http://lens.localhost/），探测协议是否已通 */
   base: string;
+  /** 软件自带字体的 @font-face（地址走 lens 协议） */
+  fontCss?: string;
 }
 
 export type FrameMessage =
@@ -143,6 +145,11 @@ export function frameRuntime(kitFn: typeof contrastKit, o: FrameOpts): void {
 
   async function boot(): Promise<void> {
     await ready();
+    if (o.fontCss) {
+      const faces = document.createElement("style");
+      faces.textContent = o.fontCss;
+      document.head.prepend(faces);
+    }
     const sheets: Promise<void>[] = [];
     document.querySelectorAll<HTMLLinkElement>("link[data-lens-href]").forEach((l) => {
       sheets.push(loaded(l));

@@ -16,6 +16,8 @@ export interface Appearance {
   accent: string;
   glossFontSize: number;
   glossFont: "serif" | "sans";
+  /** 词头字体："theme"（跟随主题）| "none"（不显示词头）| 自带字体的名字 */
+  headwordFont: string;
   /** 阅读正文字号（px） */
   readerFontSize: number;
   /** 阅读方式：翻页 / 滚动 */

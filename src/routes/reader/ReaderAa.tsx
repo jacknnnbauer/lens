@@ -5,6 +5,7 @@ import { tr } from "../../i18n";
 import type { Appearance } from "../../ipc/settings";
 import { installedFonts } from "../../ipc/fonts";
 import { useSettings } from "../../stores/settings";
+import { READING_FONTS } from "../../theme/fonts";
 import { readerFontStack } from "../../theme/useApplyTheme";
 import { chooseLevel, effectiveLevel } from "./levelPrefs";
 import styles from "./ReaderAa.module.css";
@@ -155,8 +156,8 @@ function Font({ value, onPick }: { value: string; onPick: (v: string) => void })
         <option value="sans">{tr("无衬线")}</option>
         <hr />
         {/* 选过的字体后来被卸载了：还列着，免得下拉框对不上 */}
-        {own && !fonts.includes(value) && <option value={value}>{value}</option>}
-        {fonts.map((f) => (
+        {own && !READING_FONTS.includes(value) && !fonts.includes(value) && <option value={value}>{value}</option>}
+        {[...READING_FONTS, ...fonts.filter((f) => !READING_FONTS.includes(f))].map((f) => (
           <option key={f} value={f} style={{ fontFamily: readerFontStack(f) }}>
             {f}
           </option>

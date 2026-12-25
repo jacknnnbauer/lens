@@ -228,7 +228,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 11px;
-  font-family: var(--font-mono);
   color: var(--faint);
 }
 

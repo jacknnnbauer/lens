@@ -329,8 +329,8 @@ pub fn sweep_orphans(db: &Db, index_dir: &Path) -> Result<usize> {
     let mut removed = 0;
     for e in std::fs::read_dir(index_dir)?.flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        // 书库例句的索引（crate::corpus）也在这里，不是词典残留
-        if name.starts_with("corpus.db") {
+        // 书库例句的索引（crate::corpus）、自带的反查索引也在这里，不是词典残留
+        if name.starts_with("corpus.db") || name.starts_with(crate::builtin_reverse::FILE_PREFIX) {
             continue;
         }
         let id = name.split('.').next().unwrap_or_default();

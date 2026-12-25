@@ -28,6 +28,8 @@ pub struct AppState {
     /// 内置 WordNet：启动时在后台解压，读完前用 `wordnet()` 取会稍等
     wordnet: std::sync::RwLock<Option<Arc<crate::wordnet::WordNet>>>,
     wordnet_pending: (Mutex<bool>, Condvar),
+    /// 自带的反查索引建好没有（启动后在后台建）
+    pub builtin_reverse: crate::builtin_reverse::Ready,
     /// 启动时发现文件换过、等着重建索引的词典
     pub stale_dicts: Mutex<Vec<String>>,
 }
@@ -85,6 +87,7 @@ impl AppState {
             res_cache: ResourceCache::default(),
             lookups: Arc::new(Cancels::default()),
             fulltext: Default::default(),
+            builtin_reverse: Default::default(),
             stale_dicts: Mutex::new(report.stale),
         })
     }

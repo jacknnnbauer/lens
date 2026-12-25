@@ -38,6 +38,8 @@ pub struct FtStatus {
     pub bytes: u64,
     /// 词典文件大小（字节），给用户估计索引会有多大
     pub dict_bytes: u64,
+    /// 内置词典（反查用自带的索引，不必再建）
+    pub builtin: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -86,7 +88,8 @@ pub async fn fulltext_status(state: State<'_, AppState>) -> Result<Vec<FtStatus>
             _ if bytes > 0 && fulltext::open(&dir, &meta.id).is_some() => ("ready", 0, 0),
             _ => ("none", 0, 0),
         };
-        out.push(FtStatus { dict_id: meta.id.clone(), name: meta.name.clone(), state: st, done, total, bytes, dict_bytes });
+        let builtin = crate::builtin_dict::is_builtin(&state.db, &state.root, &meta.id)?;
+        out.push(FtStatus { dict_id: meta.id.clone(), name: meta.name.clone(), state: st, done, total, bytes, dict_bytes, builtin });
     }
     Ok(out)
 }
@@ -195,8 +198,30 @@ pub async fn fulltext_delete(state: State<'_, AppState>, dict_id: String) -> Res
 #[serde(rename_all = "camelCase")]
 pub struct ReverseResult {
     pub words: Vec<ReverseWord>,
-    /// 参与反查的（建了索引的）词典数
+    /// 参与反查的（建了索引的）词典数，自带的也算一部
     pub indexed: usize,
+    /// 只用到了自带的那一部
+    pub only_builtin: bool,
+}
+
+/// 各词典里的反查命中：自带的索引 + 自己建了索引的词典。内置词典自己也建过索引的只算自带的那份
+fn reverse_all(dir: &std::path::Path, dicts: &[LoadedDict], builtin_id: Option<&str>, query: &str) -> Result<(Vec<fulltext::DictHits>, bool)> {
+    let mut hits = Vec::new();
+    let builtin = crate::builtin_reverse::hits(dir, query);
+    let has_builtin = builtin.is_some();
+    if let Some(rows) = builtin {
+        hits.push((crate::builtin_dict::NAME.to_string(), rows));
+    }
+    for d in dicts {
+        let meta = d.source.meta();
+        if has_builtin && builtin_id == Some(meta.id.as_str()) {
+            continue;
+        }
+        let Some(conn) = fulltext::open(dir, &meta.id) else { continue };
+        hits.push((meta.name.clone(), fulltext::reverse_hits(&conn, query)?));
+    }
+    let only = has_builtin && hits.len() == 1;
+    Ok((hits, only))
 }
 
 /// 反查：中文 → 英文词（各词典释义里有这段中文的词，汇总排序）
@@ -204,14 +229,11 @@ pub struct ReverseResult {
 pub async fn reverse_lookup(state: State<'_, AppState>, query: String, limit: Option<usize>) -> Result<ReverseResult> {
     let dicts = local_dicts(&state)?;
     let dir = state.dicts.index_dir().to_path_buf();
+    let builtin_id = dicts.iter().map(|d| d.source.meta().id.clone()).find(|id| crate::builtin_dict::is_builtin(&state.db, &state.root, id).unwrap_or(false));
     let (coca, wordnet) = (state.coca(), state.wordnet());
+    state.builtin_reverse.wait();
     tauri::async_runtime::spawn_blocking(move || -> Result<ReverseResult> {
-        let mut hits = Vec::new();
-        for d in &dicts {
-            let meta = d.source.meta();
-            let Some(conn) = fulltext::open(&dir, &meta.id) else { continue };
-            hits.push((meta.name.clone(), fulltext::reverse_hits(&conn, query.trim())?));
-        }
+        let (hits, only_builtin) = reverse_all(&dir, &dicts, builtin_id.as_deref(), query.trim())?;
         let freq = crate::freq::get();
         let rank = |w: &str| match &coca {
             Some(c) => c.lookup(w).first().map(|e| e.rank),
@@ -224,7 +246,7 @@ pub async fn reverse_lookup(state: State<'_, AppState>, query: String, limit: Op
                 .and_then(|wn| crate::wordnet::pos_labels(wn.poses(&w.word)))
                 .or_else(|| crate::gloss::pos_by_suffix(&w.word).map(str::to_string));
         }
-        Ok(ReverseResult { words, indexed: hits.len() })
+        Ok(ReverseResult { words, indexed: hits.len(), only_builtin })
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
@@ -283,4 +305,39 @@ pub async fn fulltext_search(state: State<'_, AppState>, query: String, dict_id:
     })
     .await
     .map_err(|e| Error::Other(e.to_string()))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+    use crate::dict::DictRegistry;
+
+    #[test]
+    fn the_builtin_dictionary_counts_once() -> Result<()> {
+        let d = tempfile::tempdir()?;
+        let db = Db::open(&d.path().join("lens.db"))?;
+        let reg = DictRegistry::new(d.path().join("index"));
+        std::fs::create_dir_all(reg.index_dir())?;
+
+        // 词典库是空的（老用户、删过内置词典）也查得到
+        let (hits, only) = reverse_all(reg.index_dir(), &[], None, "放弃")?;
+        assert!(only && hits.len() == 1 && hits[0].1.iter().any(|(w, _)| w == "abandon"));
+
+        // 装了内置词典、还自己给它建过索引：只算一次
+        let meta = crate::builtin_dict::install_into(&db, &reg, d.path())?.ok_or_else(|| Error::Other("install".into()))?;
+        let dict = reg.get(&meta.id)?.ok_or_else(|| Error::Other("dict".into()))?;
+        assert_eq!(meta.name, crate::builtin_dict::NAME);
+        assert!(fulltext::build(dict.source.as_ref(), reg.index_dir(), &AtomicBool::new(false), &mut |_, _| {})?);
+        let (hits, only) = reverse_all(reg.index_dir(), &[dict.clone()], Some(&meta.id), "放弃")?;
+        assert!(only && hits.len() == 1);
+        // 换成别的词典就一起算
+        let (hits, only) = reverse_all(reg.index_dir(), &[dict], None, "放弃")?;
+        assert!(!only && hits.len() == 2);
+
+        // 启动时清理残留索引，留着自带的
+        crate::dict::import::sweep_orphans(&db, reg.index_dir())?;
+        assert!(crate::builtin_reverse::open(reg.index_dir()).is_some());
+        Ok(())
+    }
 }

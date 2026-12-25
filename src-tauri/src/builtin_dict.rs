@@ -1,7 +1,7 @@
 //! 内置英汉词典（由 ECDICT 裁剪，`scripts/build_builtin_dict.py` 生成）：全新安装时解压并导入。
 
 use std::fs;
-use std::io::Cursor;
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension};
@@ -20,6 +20,37 @@ const DIR: &str = "builtin";
 const DATA: &[u8] = include_bytes!("../data/lens-ecdict.zip");
 #[cfg(target_os = "android")]
 const DATA: &[u8] = &[];
+
+/// 界面上的名字（和 .ifo 里的一致）
+pub const NAME: &str = "简明英汉（ECDICT）";
+
+/// 数据的大小：反查索引据此判断要不要重建；0 = 这个版本不带内置词典
+pub fn data_len() -> usize {
+    DATA.len()
+}
+
+/// 直接从自带的数据里读出全部词条（词头, 释义 HTML），不经过词典库
+pub fn entries() -> Result<Vec<(String, String)>> {
+    let mut zip = zip::ZipArchive::new(Cursor::new(DATA)).map_err(|e| Error::Other(e.to_string()))?;
+    let mut read = |ext: &str| -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        zip.by_name(&IFO_NAME.replace(".ifo", ext)).map_err(|e| Error::Other(e.to_string()))?.read_to_end(&mut out)?;
+        Ok(out)
+    };
+    let (idx, dict) = (read(".idx")?, read(".dict")?);
+    // .idx：词头 \0 起点 u32 长度 u32（大端）
+    let mut out = Vec::new();
+    let mut rest = idx.as_slice();
+    while let Some(n) = rest.iter().position(|&b| b == 0) {
+        let Some(nums) = rest.get(n + 1..n + 9) else { break };
+        let num = |i: usize| u32::from_be_bytes([nums[i], nums[i + 1], nums[i + 2], nums[i + 3]]) as usize;
+        if let Some(body) = num(0).checked_add(num(4)).and_then(|end| dict.get(num(0)..end)) {
+            out.push((String::from_utf8_lossy(&rest[..n]).into_owned(), String::from_utf8_lossy(body).into_owned()));
+        }
+        rest = &rest[n + 9..];
+    }
+    Ok(out)
+}
 
 /// 词典库是空的、用户也没删过内置词典，才自动安装
 pub fn should_install(dict_count: usize, removed: bool) -> bool {
@@ -127,6 +158,14 @@ mod tests {
         assert!(matches!(&hits[0].body, EntryBody::Html(h) if h.contains("房子")));
         assert_eq!(dict.source.lookup("went").unwrap()[0].headword, "go", "变形经 .syn 指向原形");
         assert!(is_builtin(&db, d.path(), &meta.id).unwrap());
+    }
+
+    #[test]
+    fn entries_come_straight_from_the_embedded_data() {
+        let e = entries().unwrap();
+        assert_eq!(e.len(), 31_928);
+        let house = e.iter().find(|(w, _)| w == "house").unwrap();
+        assert!(house.1.contains("房子"));
     }
 
     #[test]

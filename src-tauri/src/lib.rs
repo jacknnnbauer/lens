@@ -2,6 +2,7 @@ mod ai;
 #[cfg(test)]
 mod ai_live_tests;
 mod builtin_dict;
+mod builtin_reverse;
 mod anki_pkg;
 mod app_state;
 mod audio;
@@ -410,6 +411,13 @@ pub fn run() {
                 if let Err(e) = lemma::clear_bad_briefs(&state) {
                     tracing::warn!(error = %e, "清理生词本简释失败");
                 }
+            });
+
+            // 自带的反查索引：另开一个线程，不和上面的抢先后
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let state = handle.state::<AppState>();
+                builtin_reverse::prepare(state.dicts.index_dir(), &state.builtin_reverse);
             });
 
             let service = capture::start(app.handle().clone(), capture_settings.double_copy)?;

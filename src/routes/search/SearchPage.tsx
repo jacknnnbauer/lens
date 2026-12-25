@@ -13,6 +13,7 @@ import {
   reverseLookup,
   type FtGroup,
   type FtStatus,
+  type ReverseResult,
   type ReverseWord,
 } from "../../ipc/fulltext";
 import { useSearchPage } from "../../stores/searchPage";
@@ -74,13 +75,14 @@ function ReverseRow({ w, q, onLookup }: { w: ReverseWord; q: string; onLookup: (
 export function SearchPage({ onLookup, active }: Props) {
   const { query, mode, setQuery, setMode } = useSearchPage();
   const [grouped, setGrouped] = useState(false);
-  const [reverse, setReverse] = useState<{ q: string; words: ReverseWord[]; indexed: number } | null>(null);
+  const [reverse, setReverse] = useState<(ReverseResult & { q: string }) | null>(null);
   const [groups, setGroups] = useState<{ q: string; groups: FtGroup[] } | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<FtStatus[]>([]);
   const [manage, setManage] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const manageBox = useRef<HTMLDetailsElement>(null);
   const seq = useRef(0);
 
   const refreshStatus = useCallback(() => {
@@ -164,7 +166,13 @@ export function SearchPage({ onLookup, active }: Props) {
   }, [reverse]);
 
   const posName: Record<string, string> = { "adj.": tr("形容词"), "n.": tr("名词"), "v.": tr("动词"), "adv.": tr("副词"), "": tr("其他") };
-  const noIndex = status.length > 0 && ready === 0;
+  // 反查自带索引，装好就能用；正文搜索要自己建
+  const noIndex = status.length > 0 && ready === 0 && (mode === "text" || reverse?.indexed === 0);
+  const more = mode === "reverse" && !!reverse?.onlyBuiltin && status.some((s) => s.state === "none" && !s.builtin);
+  const openManage = () => {
+    setManage(true);
+    requestAnimationFrame(() => manageBox.current?.scrollIntoView({ block: "nearest" }));
+  };
 
   return (
     <div className={styles.column}>
@@ -206,16 +214,15 @@ export function SearchPage({ onLookup, active }: Props) {
       {noIndex && (
         <section className={styles.intro}>
           <p>
-            {tr("反查和正文搜索要先给词典建全文索引：每部词典一次，之后搜索是即时的。索引大约是词典文件的 1～2 倍大，建一部要十几秒到一分钟。")}
+            {tr("正文搜索要先给词典建全文索引：每部词典一次，之后搜索是即时的。索引大约是词典文件的 1～2 倍大，建一部要十几秒到一分钟。")}
           </p>
-          <p>{tr("反查用的是双解词典里的中文释义，建议先建英汉双解词典。")}</p>
-          <button type="button" className={styles.primary} onClick={() => setManage(true)}>
+          <button type="button" className={styles.primary} onClick={openManage}>
             {tr("选择词典建立索引…")}
           </button>
         </section>
       )}
 
-      {mode === "reverse" && reverse && reverse.q === query && ready > 0 && (
+      {mode === "reverse" && reverse && reverse.q === query && reverse.indexed > 0 && (
         <section aria-live="polite" className={styles.results}>
           <div className={styles.summary}>
             <span>
@@ -255,6 +262,11 @@ export function SearchPage({ onLookup, active }: Props) {
                 ))}
               </ul>
             )
+          )}
+          {more && (
+            <button type="button" className={styles.link} onClick={openManage}>
+              {tr("现在只用了内置词典，给其他双解词典建索引，结果会更全")}
+            </button>
           )}
         </section>
       )}
@@ -301,7 +313,7 @@ export function SearchPage({ onLookup, active }: Props) {
 
       {loading && <p className={styles.faint}>{tr("搜索中…")}</p>}
 
-      <details className={styles.manage} open={manage || busy || undefined} onToggle={(e) => setManage((e.target as HTMLDetailsElement).open)}>
+      <details ref={manageBox} className={styles.manage} open={manage || busy || undefined} onToggle={(e) => setManage((e.target as HTMLDetailsElement).open)}>
         <summary>
           {tr("全文索引")}
           <span className={styles.faint}> · {tr("{ready}/{total} 部词典已建", { ready, total: status.length })}</span>

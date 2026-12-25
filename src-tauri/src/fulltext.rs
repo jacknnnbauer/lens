@@ -21,7 +21,7 @@ use crate::gloss::{chinese_segments, is_cjk, plain_text};
 
 const VERSION: &str = "1";
 /// 每部词典反查最多取这么多条命中再排序
-const REVERSE_SCAN: i64 = 3000;
+const REVERSE_SCAN: i64 = 6000;
 /// 词条里前这么多段中文释义算主要意思
 const PRIMARY_SEGMENTS: usize = 4;
 
@@ -81,8 +81,8 @@ pub fn build(source: &dyn DictSource, dir: &Path, cancel: &AtomicBool, progress:
     }
 }
 
-fn write_index(source: &dyn DictSource, tmp: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<bool> {
-    let mut conn = Connection::open(tmp)?;
+fn create(tmp: &Path) -> Result<Connection> {
+    let conn = Connection::open(tmp)?;
     conn.execute_batch(
         "PRAGMA journal_mode = OFF;
          PRAGMA synchronous = OFF;
@@ -90,6 +90,37 @@ fn write_index(source: &dyn DictSource, tmp: &Path, cancel: &AtomicBool, progres
          CREATE TABLE entry (id INTEGER PRIMARY KEY, headword TEXT NOT NULL, gloss TEXT NOT NULL);
          CREATE VIRTUAL TABLE fts USING fts5(gloss, body, content = '', tokenize = 'unicode61 remove_diacritics 2');",
     )?;
+    Ok(conn)
+}
+
+/// 只有释义的小索引（自带的反查用）：先写临时文件，完成后改名
+pub fn write_glosses<'a>(path: &Path, version: &str, rows: impl Iterator<Item = (&'a str, String)>) -> Result<()> {
+    let tmp = path.with_extension("db.tmp");
+    let _ = std::fs::remove_file(&tmp);
+    let write = || -> Result<()> {
+        let mut conn = create(&tmp)?;
+        let tx = conn.transaction()?;
+        {
+            let mut ins_entry = tx.prepare("INSERT INTO entry (id, headword, gloss) VALUES (?1, ?2, ?3)")?;
+            let mut ins_fts = tx.prepare("INSERT INTO fts (rowid, gloss, body) VALUES (?1, ?2, '')")?;
+            for (i, (headword, gloss)) in rows.filter(|(h, g)| latin_headword(h) && !g.is_empty()).enumerate() {
+                ins_entry.execute(params![i as i64 + 1, headword, gloss])?;
+                ins_fts.execute(params![i as i64 + 1, spaced(&gloss)])?;
+            }
+        }
+        tx.execute("INSERT INTO meta (key, value) VALUES ('version', ?1)", params![version])?;
+        tx.commit()?;
+        Ok(())
+    };
+    let done = write().and_then(|_| Ok(std::fs::rename(&tmp, path)?));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done
+}
+
+fn write_index(source: &dyn DictSource, tmp: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(u64, u64)) -> Result<bool> {
+    let mut conn = create(tmp)?;
     let total = source.entry_total();
     let tx = conn.transaction()?;
     let mut failed: Option<rusqlite::Error> = None;
@@ -142,13 +173,16 @@ fn write_index(source: &dyn DictSource, tmp: &Path, cancel: &AtomicBool, progres
 
 /// 打开已建好的索引（只读）；版本不对或文件坏了返回 None
 pub fn open(dir: &Path, dict_id: &str) -> Option<Connection> {
-    let path = index_path(dir, dict_id);
+    open_file(&index_path(dir, dict_id), VERSION)
+}
+
+pub fn open_file(path: &Path, version: &str) -> Option<Connection> {
     if !path.is_file() {
         return None;
     }
-    let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
+    let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX).ok()?;
     let v: Option<String> = conn.query_row("SELECT value FROM meta WHERE key = 'version'", [], |r| r.get(0)).optional().ok()?;
-    (v.as_deref() == Some(VERSION)).then_some(conn)
+    (v.as_deref() == Some(version)).then_some(conn)
 }
 
 /// 反查：gloss 列里含这段中文的（词头, 释义）
@@ -237,8 +271,11 @@ fn score(w: &ReverseWord) -> usize {
     w.dicts.len().min(3) * 2 + usize::from(w.primary) * 2 + common
 }
 
+/// 一部词典的反查命中：（词典名, [(词头, 释义)]）
+pub type DictHits = (String, Vec<(String, String)>);
+
 /// 汇总各词典的反查命中并排序：贴合度 → 分数（词典数、主要义项、常用度）→ 排名 → 单词先于短语 → 短的在前
-pub fn rank_reverse(query: &str, hits: &[(String, Vec<(String, String)>)], coca_rank: &dyn Fn(&str) -> Option<u32>, limit: usize) -> Vec<ReverseWord> {
+pub fn rank_reverse(query: &str, hits: &[DictHits], coca_rank: &dyn Fn(&str) -> Option<u32>, limit: usize) -> Vec<ReverseWord> {
     let mut by_word: HashMap<String, ReverseWord> = HashMap::new();
     for (dict, rows) in hits {
         for (headword, gloss) in rows {

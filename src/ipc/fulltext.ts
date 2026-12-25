@@ -13,6 +13,8 @@ export interface FtStatus {
   bytes: number;
   /** 词典文件大小（字节） */
   dictBytes: number;
+  /** 内置词典（反查用自带的索引，不必再建） */
+  builtin: boolean;
 }
 
 export interface FtProgress {
@@ -36,8 +38,10 @@ export interface ReverseWord {
 
 export interface ReverseResult {
   words: ReverseWord[];
-  /** 参与反查的（建了索引的）词典数 */
+  /** 参与反查的（建了索引的）词典数，自带的也算一部 */
   indexed: number;
+  /** 只用到了自带的那一部 */
+  onlyBuiltin: boolean;
 }
 
 export interface Snippet {

@@ -16,6 +16,7 @@ import { suggest } from "../../ipc/lookup";
 import { isWildcard } from "../../components/wildcard";
 import { ExpressionCard } from "../../components/ExpressionCard";
 import { TranslateCard } from "../../components/TranslateCard";
+import { MissTranslation } from "../../components/MissTranslation";
 import { BreakdownCard } from "../../components/BreakdownCard";
 import { breakdownFit } from "../../sentence/select";
 import { translatable } from "../../translate/detect";
@@ -310,6 +311,8 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
   const missed = cards.filter((c) => c.status === "miss");
   const allMissed = done && handle && visible.length === 0;
   const hitCount = cards.filter((c) => c.status === "hit").length;
+  // 词典都没有就翻译；在粘贴的句子里点的词不用，上面已经有整句的翻译
+  const missedText = done && handle && hitCount === 0 && !cards.some((c) => c.status === "pending") && !(pasted && sentenceCtx === pasted) ? handle.query.trim() : null;
   const headword = cards.find((c) => c.status === "hit")?.entries[0]?.headword ?? "";
   // 词头那一行：查到了才有（中文词没有词典收也有，拼音、笔画是自带的）；查下一个词的结果还没到时先留着上一个，免得下面的卡片跳上跳下
   const showHeadword = (useSettings((s) => s.settings?.appearance.headwordFont) ?? "theme") !== "none";
@@ -522,6 +525,9 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
           )}
         </section>
       )}
+
+      {/* 边打字边查的半截词只折叠着，Enter、划词、点链接这类确定的查询才自动翻 */}
+      {missedText && <MissTranslation text={missedText} auto={committed?.query === missedText ? undefined : false} />}
 
       {visible.length > 0 && missed.length > 0 && done && (
         <p className={styles.missed}>{tr("未收录：{names}", { names: missed.map((c) => c.name).join(tr("、")) })}</p>

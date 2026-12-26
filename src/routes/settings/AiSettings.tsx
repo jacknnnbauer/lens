@@ -263,7 +263,7 @@ export function AiSettings() {
       </Card>
 
       <Card title={tr("翻译与阅读")} hint={tr("「英文怎么说」会发送你输入的内容和所选对象的描述；「拆解」「翻译」会发送要翻的句子和前后各一句。")}>
-        <Toggle label="整句自动翻译" hint="查词页输入一整句、小窗划到句子时直接翻成中文；关闭时点「翻译」标题才调用。翻过的句子直接显示缓存" checked={ai.translateAuto ?? true} onChange={(v) => setAi({ translateAuto: v })} />
+        <Toggle label="整句自动翻译" hint="查词页输入一整句、小窗划到句子，或者词典里都没查到时，直接翻成中文；关闭时点「翻译」标题才调用。翻过的句子直接显示缓存" checked={ai.translateAuto ?? true} onChange={(v) => setAi({ translateAuto: v })} />
         <Toggle
           label="续读时用 AI 写前情提要"
           hint="隔 3 天以上再打开一本书时，把读到的地方之前约 3000 词发给 AI，概括成几条要点、列出出场人物；同一处只生成一次。关着时只显示最后读到的原文、最近的划线和精读本里的摘要"

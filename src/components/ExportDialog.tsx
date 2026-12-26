@@ -1,4 +1,4 @@
-// 导出词条对话框：PDF / HTML，卡片式 / 文档式，三种样式，A4 / Letter。
+// 导出词条对话框：PDF / HTML，卡片式 / 文档式 / 卡片墙（一张 A3），样式跟主题。
 
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -17,6 +17,7 @@ import {
   type Paper,
 } from "../export-templates/template";
 import type { ContextRow } from "../ipc/history";
+import { headwordInfo } from "../ipc/lookup";
 import type { Card } from "../stores/lookup";
 import { useSettings } from "../stores/settings";
 import { useAppliedTheme } from "../theme/useApplyTheme";
@@ -47,6 +48,8 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
   const [layout, setLayout] = useState<ExportLayout>("cards");
   const [style, setStyle] = useState<ExportStyle>("paperWhite");
   const [paper, setPaper] = useState<Paper>("a4");
+  const [wallPaper, setWallPaper] = useState<Paper>("a3l");
+  const [ipa, setIpa] = useState("");
   const [options, setOptions] = useState<ExportOptions>({ phonetics: true, examples: true, context: true, sourceDate: true, dictNames: true });
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** 本次导出里词典的先后（默认按词典库顺序，可在这里调整） */
@@ -66,12 +69,17 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
         setLayout(prefs.layout);
         setStyle(prefs.style);
         setPaper(prefs.paper);
+        setWallPaper(prefs.wallPaper);
+        // 卡片墙只有 PDF
+        if (prefs.layout === "wall") setFormat("pdf");
       }
       setSelected(new Set(hits.map((c) => c.id)));
       setOrder(hits.map((c) => c.id));
       setName(`${safeFileName(word)}_${isoDate(new Date())}`);
       setPhase({ kind: "idle" });
       setContext(null);
+      setIpa("");
+      headwordInfo(word).then((i) => setIpa(i?.ipa ?? ""), () => undefined);
       invoke<ContextRow | null>("latest_context", { query: word }).then(setContext, () => setContext(null));
       d.showModal();
     }
@@ -99,6 +107,11 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
     setOrder,
   );
   const ext = format === "pdf" ? "pdf" : "html";
+  const wall = layout === "wall";
+  const chooseFormat = (f: "pdf" | "html") => {
+    setFormat(f);
+    if (f === "html" && wall) setLayout("cards");
+  };
   // 词典可以一本都不选，只导出语境句
   const withContext = context != null && options.context;
   const canExport = chosen.length > 0 || withContext;
@@ -123,10 +136,10 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
           entries: format === "html" ? await Promise.all(c.entries.map((e) => inlineEntry(e.html))) : c.entries.map((e) => e.html),
         })),
       );
-      const body = buildExportBody({ word, date: new Date(), layout, style, options, cards: exportCards, context });
+      const body = buildExportBody({ word, date: new Date(), layout, style, options, cards: exportCards, context, ipa });
       const theme = exportTheme(style, appliedTheme);
-      await runExport({ jobId: crypto.randomUUID(), format, body, title: `${word} · ${tr("Lens 词镜")}`, theme, accent, path, paper, lang: getLang() });
-      update({ export: { layout, style, paper, dir: path.replace(/[\\/][^\\/]*$/, "") } });
+      await runExport({ jobId: crypto.randomUUID(), format, body, title: `${word} · ${tr("Lens 词镜")}`, theme, accent, path, paper: wall ? wallPaper : paper, wall, lang: getLang() });
+      update({ export: { layout, style, paper, wallPaper, dir: path.replace(/[\\/][^\\/]*$/, "") } });
       setPhase({ kind: "done", path });
     } catch (e) {
       setPhase({ kind: "error", message: String(e instanceof Error ? e.message : e) });
@@ -169,7 +182,7 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
             <div className={styles.formats}>
               {(["pdf", "html"] as const).map((f) => (
                 <label key={f} className={styles.format} data-checked={format === f || undefined}>
-                  <input type="radio" name="export-format" checked={format === f} onChange={() => setFormat(f)} />
+                  <input type="radio" name="export-format" checked={format === f} onChange={() => chooseFormat(f)} />
                   <span>
                     <strong>{f.toUpperCase()}</strong>
                     <small>{tr(f === "pdf" ? "打印、归档、发给别人" : "单个文件，浏览器直接打开")}</small>
@@ -221,6 +234,9 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
               <select value={layout} onChange={(e) => setLayout(e.target.value as ExportLayout)}>
                 <option value="cards">{tr("卡片式（同简洁单栏）")}</option>
                 <option value="document">{tr("文档式")}</option>
+                <option value="wall" disabled={format === "html"}>
+                  {tr("卡片墙（A3）")}
+                </option>
               </select>
             </label>
             <label>
@@ -231,8 +247,12 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
             </label>
             <label>
               <span>{tr("纸张")}</span>
-              <select value={paper === "letter" ? "a4" : paper} disabled={format === "html"} onChange={(e) => setPaper(e.target.value as Paper)}>
-                <PaperOptions />
+              <select
+                value={wall ? wallPaper : paper === "letter" ? "a4" : paper}
+                disabled={format === "html"}
+                onChange={(e) => (wall ? setWallPaper : setPaper)(e.target.value as Paper)}
+              >
+                <PaperOptions wall={wall} />
               </select>
             </label>
           </div>
@@ -262,8 +282,27 @@ export function ExportDialog({ open, onClose, word, cards }: Props) {
 
         <aside className={styles.preview} aria-label={tr("版式示意")}>
           <div className={styles.previewHead}>{tr("示意")}</div>
-          <div className={styles.page} data-layout={layout} data-style={style}>
-            {layout === "cards" ? (
+          <div className={styles.page} data-layout={layout} data-style={style} data-paper={wall ? wallPaper : undefined}>
+            {wall ? (
+              <>
+                <div className={styles.pHead}>{word}</div>
+                <div className={styles.pWall}>
+                  {withContext && (
+                    <div className={styles.pCard}>
+                      <span>{tr("我的语境")}</span>
+                      <i />
+                    </div>
+                  )}
+                  {chosen.slice(0, 8).map((c) => (
+                    <div key={c.id} className={styles.pCard}>
+                      <span>{options.dictNames !== false ? c.name : ""}</span>
+                      <i />
+                      <i />
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : layout === "cards" ? (
               <>
                 <div className={styles.pWord}>{word}</div>
                 {withContext && (

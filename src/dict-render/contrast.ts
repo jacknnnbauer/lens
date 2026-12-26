@@ -109,6 +109,8 @@ export function contrastKit() {
 
   const SKIP = new Set(["STYLE", "LINK", "SCRIPT", "IMG", "SVG", "BR", "HR"]);
 
+  /** 伪元素里有没有字（"RANK "、"例"）；纯符号、图片、空串不管 */
+  const wordy = (content: string) => /^["'].*[\p{L}\p{N}]/u.test(content);
 
   /**
    * 修正 root 内文字颜色与浅色底块，返回修改的元素数。
@@ -118,6 +120,7 @@ export function contrastKit() {
     const els = Array.from(root.querySelectorAll("*")).filter((e) => !SKIP.has(e.tagName.toUpperCase()));
     const effBg = new Map<Element, RGB>();
     const writes: Array<() => void> = [];
+    const labels: string[] = [];
 
     const parentBg = (el: Element): RGB => {
       for (let p = el.parentElement; p; p = p.parentElement) {
@@ -143,6 +146,20 @@ export function contrastKit() {
       }
       effBg.set(el, bg);
 
+      // 有的词典把标签写在 ::before / ::after 里，颜色也写死成黑的；伪元素没法直接改，写成一条规则
+      if (theme.dark) {
+        for (const pseudo of ["::before", "::after"]) {
+          const ps = getComputedStyle(el, pseudo);
+          if (!ps || !wordy(ps.content ?? "")) continue;
+          const ink = parseColor(ps.color);
+          const lit = ink && fixColor(over(ink, bg), bg, NORMAL_MIN);
+          if (!lit) continue;
+          const mark = el.getAttribute("data-lens-ink") ?? String(labels.length);
+          labels.push(`[data-lens-ink="${mark}"]${pseudo} { color: ${rgbCss(lit)} !important; }`);
+          el.setAttribute("data-lens-ink", mark);
+        }
+      }
+
       if (!hasOwnText(el)) continue;
       const fg = parseColor(cs.color);
       if (!fg) continue;
@@ -154,7 +171,12 @@ export function contrastKit() {
     }
 
     for (const w of writes) w();
-    return writes.length;
+    if (labels.length) {
+      const style = document.createElement("style");
+      style.textContent = labels.join("\n");
+      (root as ParentNode & Node).appendChild(style);
+    }
+    return writes.length + labels.length;
   }
 
   return { parseColor, luminance, contrast, over, fixColor, adjustContrast };

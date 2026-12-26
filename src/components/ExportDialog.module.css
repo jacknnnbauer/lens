@@ -265,6 +265,55 @@
   overflow: hidden;
 }
 
+/* 卡片墙：横着的 A3，词头下面几栏卡片 */
+.page[data-paper="a3l"] {
+  width: 224px;
+  aspect-ratio: 420 / 297;
+}
+
+.page[data-layout="wall"] {
+  padding: 10px;
+  background: var(--bg);
+}
+
+.pHead {
+  overflow: hidden;
+  font-family: var(--font-headword);
+  font-size: 17px;
+  font-weight: var(--headword-weight);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pWall {
+  columns: 3;
+  column-gap: 5px;
+}
+
+.page[data-paper="a3"] .pWall {
+  columns: 2;
+}
+
+.pWall .pCard {
+  margin-bottom: 5px;
+  padding: 4px;
+  break-inside: avoid;
+  background: var(--panel);
+  font-size: 5.5px;
+}
+
+.pWall .pCard span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pWall .pCard:nth-child(3n + 1) i:last-child {
+  height: 12px;
+  background: linear-gradient(var(--line) 0 2px, transparent 2px 5px, var(--line) 5px 7px, transparent 7px 10px, var(--line) 10px);
+}
+
 .pWord {
   padding: 2px 6px;
   border: 1px solid var(--accent);

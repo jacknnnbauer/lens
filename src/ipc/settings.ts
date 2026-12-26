@@ -4,7 +4,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 /** 主窗口画好第一帧，请后端显示窗口 */
 export const mainReady = () => invoke<void>("main_ready").catch(() => undefined);
-import type { ExportStyle, Paper } from "../export-templates/template";
+import type { ExportLayout, ExportStyle, Paper } from "../export-templates/template";
 import type { CustomTheme } from "../theme/themes";
 import type { TypeSpec } from "../theme/type";
 import type { AnnotationColor } from "./annotations";
@@ -198,9 +198,11 @@ export interface Copy {
 }
 
 export interface ExportPrefs {
-  layout: "cards" | "document";
+  layout: ExportLayout;
   style: ExportStyle;
   paper: Paper;
+  /** 卡片墙的纸张：A3 横向或纵向 */
+  wallPaper: Paper;
   dir: string | null;
 }
 

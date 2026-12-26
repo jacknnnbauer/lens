@@ -1153,3 +1153,220 @@ sup.an {
   width: 22px;
   height: 0;
 }
+
+/* ── 卡片墙：一张 A3 ──
+   底色铺满整张纸（打印时不留页边距）；位置、字号由 wallLayout.ts 写到行内样式上。
+   卡片在各主题里的样子来自 layouts.css（data-ui="card"） */
+body:has(.lens-export[data-layout="wall"]) {
+  background: var(--bg);
+}
+
+body:has(.lens-export[data-layout="wall"]:is([data-style="paperWhite"], [data-style="ink"])) {
+  --bg: var(--panel);
+  --bg-texture: none;
+}
+
+.lens-export[data-layout="wall"] {
+  width: var(--wall-w, 1587px);
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg-texture, none) center / var(--bg-size, 22px 22px) var(--bg);
+  box-decoration-break: clone;
+}
+
+.wall-sheet {
+  position: relative;
+  height: var(--wall-h, 1122px);
+  overflow: hidden;
+}
+
+.wall-sheet > h1,
+.wall-ipa,
+.wall-date {
+  position: absolute;
+  margin: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.wall-sheet > h1 {
+  font-family: var(--font-headword);
+  font-weight: var(--headword-weight);
+}
+
+.wall-ipa {
+  font-family: var(--font-ipa);
+  color: var(--accent);
+}
+
+.wall-date {
+  right: 52px;
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.wall article {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--card-border, var(--line));
+  border-radius: 14px;
+  background: var(--card-bg, var(--panel));
+  box-shadow: var(--card-shadow, none);
+}
+
+/* 打印时磨砂算不出来 */
+.wall article[data-ui="card"] {
+  backdrop-filter: none;
+}
+
+.wall article > header {
+  flex: none;
+  padding: 14px 20px 8px;
+  break-after: avoid;
+}
+
+.wall article h2 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.wall article > header::before {
+  content: "";
+  float: left;
+  width: 14px;
+  height: 3px;
+  margin: 7px 8px 0 0;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* 这两套的标题自己有记号：§、色块 */
+[data-theme="etching"] .wall article > header::before,
+[data-theme="bauhaus"] .wall article > header::before {
+  content: none;
+}
+
+[data-theme="bauhaus"] .wall article > header {
+  padding-block: 8px;
+}
+
+.wall-body {
+  padding: 2px 20px 18px;
+}
+
+.wall article:not(:has(> header)) .wall-body,
+[data-theme="bauhaus"] .wall-body {
+  padding-top: 14px;
+}
+
+.wall-in {
+  zoom: var(--z, 1);
+  column-gap: 36px;
+}
+
+.wall-in[data-cols="2"] {
+  columns: 2;
+}
+
+.wall-in[data-cols="3"] {
+  columns: 3;
+}
+
+.wall-said p {
+  margin: 0;
+  font-family: var(--font-note);
+  font-size: 19px;
+  line-height: 1.6;
+}
+
+.wall-said mark {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--hl);
+  color: var(--text);
+}
+
+.wall-said .source {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+
+.wall-said a {
+  color: inherit;
+}
+
+.wall-foot {
+  position: absolute;
+  right: 52px;
+  bottom: 20px;
+  left: 52px;
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  font-size: 10.5px;
+  color: var(--sub);
+}
+
+/* 繁花：词头和页脚不直接压在花上，各垫一条纸面 */
+[data-theme="bloom"] .wall-sheet::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--wall-head, 180px) - 17px);
+  border-bottom: 1px solid var(--bloom-edge);
+  background: var(--bloom-pane-strong);
+}
+
+[data-theme="bloom"] .wall-foot {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 8px 52px 12px;
+  background: var(--bloom-pane-strong);
+}
+
+/* 一张放不下，接着分栏排 */
+.wall-flow {
+  columns: var(--cols, 5);
+  column-gap: 18px;
+  margin: 0;
+  /* 每一页上下都留边 */
+  padding: 36px 52px;
+  box-decoration-break: clone;
+}
+
+.wall-sheet + .wall-flow {
+  margin-top: -36px;
+}
+
+.wall-flow article {
+  position: static;
+  display: block;
+  overflow: visible;
+  margin: 0 0 18px;
+  padding-block: 14px 16px;
+  box-decoration-break: clone;
+}
+
+.wall-flow article > header {
+  padding-top: 0;
+}
+
+.wall-flow .wall-body,
+.wall-flow article:not(:has(> header)) .wall-body {
+  padding-block: 0;
+}
+
+.wall > .wall-foot {
+  position: static;
+  margin: 0;
+  padding: 0 52px 20px;
+}

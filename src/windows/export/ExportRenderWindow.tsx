@@ -13,6 +13,7 @@ import { adjustContrast, parseColor } from "../../dict-render/contrast";
 import { prepareEntry } from "../../dict-render/prepare";
 import { inlineEntry } from "../../export/resources";
 import type { ExportJob } from "../../export/run";
+import { layoutWall } from "../../export/wallLayout";
 import exportCss from "../../export-templates/export.css?raw";
 import { buildExportBody, buildVolumeBody, exportTheme, type ExportCard } from "../../export-templates/template";
 import { isLang, setLang } from "../../i18n";
@@ -20,13 +21,14 @@ import type { RenderJob } from "../../ipc/batch";
 import tokensCss from "../../theme/tokens.css?raw";
 import { getSettings } from "../../ipc/settings";
 import { applyTheme, customCss, findTheme, isAccentId, type CustomTheme } from "../../theme/themes";
+import { currentType, loadType, typeVars, type TypeSpec } from "../../theme/type";
 
-/** 自定义主题要从设置里取颜色（导出窗口不常驻设置 store） */
-async function lookupTheme(theme: string): Promise<{ dark: boolean; custom?: CustomTheme }> {
-  if (!theme.startsWith("custom-")) return { dark: findTheme(theme)?.dark ?? false };
-  const customs = (await getSettings()).customThemes ?? [];
+/** 主题的颜色和字：导出窗口不常驻设置 store，每份文档现取。设置里固定了一套字就用那套，否则跟导出选的主题 */
+async function lookupTheme(theme: string): Promise<{ dark: boolean; custom?: CustomTheme; type: TypeSpec }> {
+  const { appearance, customThemes } = await getSettings();
+  const customs = customThemes ?? [];
   const info = findTheme(theme, customs);
-  return { dark: info?.dark ?? false, custom: info?.custom };
+  return { dark: info?.dark ?? false, custom: info?.custom, type: currentType(appearance, theme, customs).spec };
 }
 
 const RESOURCE_TIMEOUT_MS = 8000;
@@ -55,10 +57,12 @@ async function waitResources(container: HTMLElement) {
 }
 
 /** 把文档放进页面并等它渲染就绪（含对比度修正）。 */
-async function mount(body: string, theme: string, accent: string): Promise<{ container: HTMLElement; custom?: CustomTheme }> {
+async function mount(body: string, theme: string, accent: string): Promise<{ container: HTMLElement; custom?: CustomTheme; type: TypeSpec }> {
   const html = document.documentElement;
-  const { dark, custom } = await lookupTheme(theme);
+  const { dark, custom, type } = await lookupTheme(theme);
   applyTheme(custom ? "paper" : theme, isAccentId(accent) ? accent : "blue", html, custom);
+  for (const [k, v] of Object.entries(typeVars(type))) html.style.setProperty(k, v);
+  await loadType(type);
 
   let style = document.getElementById("lens-export-css");
   if (!style) {
@@ -84,11 +88,11 @@ async function mount(body: string, theme: string, accent: string): Promise<{ con
   if (panel && raised) {
     for (const r of roots) adjustContrast(r, { panel, raised, dark });
   }
-  return { container, custom };
+  return { container, custom, type };
 }
 
 /** 序列化渲染结果（含对比度修正后的内联颜色）；主题变量与模板样式一并内嵌。 */
-function serialize(container: HTMLElement, title: string, theme: string, accent: string, custom?: CustomTheme): string {
+function serialize(container: HTMLElement, title: string, theme: string, accent: string, type: TypeSpec, custom?: CustomTheme): string {
   const body = (container as HTMLElement & { getHTML(o: object): string }).getHTML({ serializableShadowRoots: true });
   const base = custom ? (custom.dark ? "dark" : "paper") : theme;
   return `<!doctype html>
@@ -99,6 +103,7 @@ function serialize(container: HTMLElement, title: string, theme: string, accent:
 <title>${title.replace(/</g, "&lt;")}</title>
 <style>${tokensCss}
 ${custom ? customCss(custom) : ""}
+:root { ${Object.entries(typeVars(type)).map(([k, v]) => `${k}: ${v};`).join(" ")} }
 ${exportCss}</style>
 </head>
 <body>${body}</body>
@@ -113,11 +118,14 @@ function unmount() {
 
 async function renderSingle(job: ExportJob) {
   setLang(job.lang ?? "zh");
-  const { container, custom } = await mount(job.body, job.theme, job.accent);
-  if (job.format === "pdf") {
+  const { container, custom, type } = await mount(job.body, job.theme, job.accent);
+  if (job.wall) {
+    layoutWall(container, job.paper, { spec: type, head: typeVars(type)["--font-headword"] });
+    await invoke("export_print_pdf", { path: job.path, paper: job.paper, bleed: true });
+  } else if (job.format === "pdf") {
     await invoke(job.outline ? "export_print_pdf_outline" : "export_print_pdf", { path: job.path, paper: job.paper });
   } else {
-    await invoke("export_save_html", { path: job.path, html: serialize(container, job.title, job.theme, job.accent, custom) });
+    await invoke("export_save_html", { path: job.path, html: serialize(container, job.title, job.theme, job.accent, type, custom) });
   }
 }
 
@@ -152,11 +160,11 @@ async function renderBatch(job: RenderJob): Promise<string | null> {
       ? buildVolumeBody({ ...common, title: job.title, words })
       : buildExportBody({ ...common, word: words[0]?.word ?? job.title, cards: words[0]?.cards ?? [], context: words[0]?.context ?? null });
   const theme = exportTheme(job.style, job.theme);
-  const { container, custom } = await mount(body, theme, job.accent);
+  const { container, custom, type } = await mount(body, theme, job.accent);
   if (job.pdfPath) {
     await invoke(job.mode === "volume" ? "export_print_pdf_outline" : "export_print_pdf", { path: job.pdfPath, paper: job.paper });
   }
-  return job.wantHtml ? serialize(container, `${job.title} · Lens 词镜`, theme, job.accent, custom) : null;
+  return job.wantHtml ? serialize(container, `${job.title} · Lens 词镜`, theme, job.accent, type, custom) : null;
 }
 
 export function ExportRenderWindow() {

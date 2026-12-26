@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adjustContrast, contrast, fixColor, parseColor, type RGB } from "./contrast";
 
 const PANEL_DARK: RGB = [0x1b, 0x1d, 0x21];
@@ -61,6 +61,26 @@ describe("adjustContrast", () => {
     }
     expect(fine.style.getPropertyValue("color")).toBe("rgb(236, 234, 228)");
     expect(n).toBe(3);
+  });
+
+  it("fixes labels that the dictionary writes with ::before in dark themes", () => {
+    const real = window.getComputedStyle.bind(window);
+    // jsdom 不算伪元素的样式
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
+      if (!pseudo) return real(el);
+      const on = pseudo === "::before" && el.className === "rank";
+      return { content: on ? '"RANK "' : "none", color: "rgb(0, 0, 0)", fontSize: "12px", fontWeight: "400" } as CSSStyleDeclaration;
+    });
+    const root = document.createElement("div");
+    root.innerHTML = `<span class="rank" style="color: rgb(236, 234, 228)">11589</span><b style="color: rgb(236, 234, 228)">x</b>`;
+    document.body.append(root);
+    expect(adjustContrast(root, { panel: PANEL_DARK, raised: RAISED_DARK, dark: true })).toBe(1);
+    spy.mockRestore();
+    const mark = root.querySelector(".rank")?.getAttribute("data-lens-ink");
+    const rule = root.querySelector("style")?.textContent ?? "";
+    expect(rule).toContain(`[data-lens-ink="${mark}"]::before`);
+    const c = parseColor(/color: (rgb\([^)]+\))/.exec(rule)?.[1] ?? "");
+    expect(c && contrast(c.rgb, PANEL_DARK)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("does not replace backgrounds in light themes", () => {

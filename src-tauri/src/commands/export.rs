@@ -13,10 +13,10 @@ pub async fn export_prepare(app: AppHandle) -> Result<bool> {
     export::ensure_window(&app)
 }
 
-/// 由导出窗口调用：把自己当前的页面打印成 PDF。
+/// 由导出窗口调用：把自己当前的页面打印成 PDF。`bleed` 时不留页边距。
 #[tauri::command]
-pub async fn export_print_pdf(window: WebviewWindow, path: PathBuf, paper: Paper) -> Result<()> {
-    export::print_pdf(&window, &path, paper).await
+pub async fn export_print_pdf(window: WebviewWindow, path: PathBuf, paper: Paper, bleed: Option<bool>) -> Result<()> {
+    export::print_pdf(&window, &path, paper, bleed.unwrap_or(false)).await
 }
 
 /// 由导出窗口调用：写出单文件 HTML。

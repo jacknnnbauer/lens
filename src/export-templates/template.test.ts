@@ -52,6 +52,28 @@ describe("buildExportBody", () => {
   });
 });
 
+describe("the card wall", () => {
+  const wall = { ...base, layout: "wall" as const, ipa: "ˈkʌlə" };
+
+  it("is one sheet: the word, its sound, the context and a card per dictionary", () => {
+    const d = parse(buildExportBody(wall));
+    expect(d.querySelector("h1")?.textContent).toBe("colour <x>");
+    expect(d.querySelector(".wall-ipa")?.textContent).toBe("/ˈkʌlə/");
+    expect([...d.querySelectorAll("article h2")].map((h) => h.textContent)).toEqual(["我的语境", "朗文", "牛津"]);
+    expect(d.querySelector("article mark")?.textContent).toBe("colour");
+    expect(d.querySelector(".wall-date")?.textContent).toBe("2026-10-07");
+    expect(d.querySelector(".wall-foot")?.textContent).toContain("2 部词典");
+    expect(d.querySelector(".wall-foot")?.textContent).toContain(COPYRIGHT);
+  });
+
+  it("respects the options", () => {
+    const d = parse(buildExportBody({ ...wall, options: { phonetics: false, examples: true, context: false, sourceDate: false, dictNames: false } }));
+    expect(d.querySelector(".wall-ipa, .wall-date, mark")).toBeNull();
+    expect(d.querySelectorAll("article")).toHaveLength(2);
+    expect(d.textContent).not.toContain("朗文");
+  });
+});
+
 describe("buildVolumeBody", () => {
   it("adds a title, a linked table of contents and one page per word", () => {
     const body = buildVolumeBody({

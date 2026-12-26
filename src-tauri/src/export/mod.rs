@@ -18,6 +18,8 @@ pub const EXPORT: &str = "export";
 pub enum Paper {
     A4,
     A3,
+    /// A3 横向（卡片墙）
+    A3L,
     /// 旧设置可能存着 letter，界面上已不再提供
     Letter,
 }
@@ -28,6 +30,7 @@ impl Paper {
         match self {
             Paper::A4 => (8.27, 11.69),
             Paper::A3 => (11.69, 16.54),
+            Paper::A3L => (16.54, 11.69),
             Paper::Letter => (8.5, 11.0),
         }
     }
@@ -73,8 +76,9 @@ pub fn save_html(path: &Path, html: &str) -> Result<()> {
 }
 
 /// 把 `window` 当前页面打印成 PDF（在 UI 线程上发起，完成回调后返回）。
+/// `bleed`：不留页边距，底色铺满整张纸（卡片墙）。
 #[cfg(windows)]
-pub async fn print_pdf(window: &WebviewWindow, path: &Path, paper: Paper) -> Result<()> {
+pub async fn print_pdf(window: &WebviewWindow, path: &Path, paper: Paper, bleed: bool) -> Result<()> {
     use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7};
     use webview2_com::PrintToPdfCompletedHandler;
     use windows::core::{Interface, HSTRING};
@@ -86,6 +90,7 @@ pub async fn print_pdf(window: &WebviewWindow, path: &Path, paper: Paper) -> Res
     let (tx, rx) = tokio::sync::oneshot::channel::<Result<()>>();
     let target = path.to_path_buf();
     let (w, h) = paper.inches();
+    let margin = if bleed { 0.0 } else { MARGIN_IN };
 
     window.with_webview(move |pw| {
         // SAFETY: with_webview 在 UI 线程上执行；COM 对象由 windows-rs 管理引用计数。
@@ -96,10 +101,10 @@ pub async fn print_pdf(window: &WebviewWindow, path: &Path, paper: Paper) -> Res
                 let settings = env6.CreatePrintSettings()?;
                 settings.SetPageWidth(w)?;
                 settings.SetPageHeight(h)?;
-                settings.SetMarginTop(MARGIN_IN)?;
-                settings.SetMarginBottom(MARGIN_IN)?;
-                settings.SetMarginLeft(MARGIN_IN)?;
-                settings.SetMarginRight(MARGIN_IN)?;
+                settings.SetMarginTop(margin)?;
+                settings.SetMarginBottom(margin)?;
+                settings.SetMarginLeft(margin)?;
+                settings.SetMarginRight(margin)?;
                 settings.SetShouldPrintBackgrounds(true)?;
                 settings.SetShouldPrintHeaderAndFooter(false)?;
                 let mut tx = Some(tx);
@@ -130,7 +135,7 @@ pub async fn print_pdf(window: &WebviewWindow, path: &Path, paper: Paper) -> Res
 }
 
 #[cfg(not(windows))]
-pub async fn print_pdf(_window: &WebviewWindow, _path: &Path, _paper: Paper) -> Result<()> {
+pub async fn print_pdf(_window: &WebviewWindow, _path: &Path, _paper: Paper, _bleed: bool) -> Result<()> {
     Err(Error::Other("当前平台不支持".into()))
 }
 
@@ -227,6 +232,7 @@ mod tests {
     fn paper_sizes() {
         assert_eq!(Paper::A4.inches(), (8.27, 11.69));
         assert_eq!(Paper::A3.inches(), (11.69, 16.54));
+        assert_eq!(serde_json::from_str::<Paper>("\"a3l\"").unwrap().inches(), (16.54, 11.69));
         assert_eq!(Paper::Letter.inches().0, 8.5);
     }
 }

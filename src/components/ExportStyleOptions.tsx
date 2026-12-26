@@ -22,6 +22,12 @@ export const PAPER_CHOICES: Array<[string, string]> = [
   ["a3", "A3 纵向"],
 ];
 
+/** 卡片墙只用大纸 */
+export const WALL_PAPER_CHOICES: Array<[string, string]> = [
+  ["a3l", "A3 横向"],
+  ["a3", "A3 纵向"],
+];
+
 export function ExportStyleOptions() {
   const customs = useSettings((s) => s.settings?.customThemes) ?? NO_CUSTOM;
   const [base, themes] = [exportStyleChoices(customs).slice(0, 3), exportStyleChoices(customs).slice(3)];
@@ -43,10 +49,10 @@ export function ExportStyleOptions() {
   );
 }
 
-export function PaperOptions() {
+export function PaperOptions({ wall }: { wall?: boolean }) {
   return (
     <>
-      {PAPER_CHOICES.map(([v, name]) => (
+      {(wall ? WALL_PAPER_CHOICES : PAPER_CHOICES).map(([v, name]) => (
         <option key={v} value={v}>
           {tr(name)}
         </option>

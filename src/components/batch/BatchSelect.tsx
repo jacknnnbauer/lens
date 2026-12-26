@@ -120,7 +120,7 @@ export function BatchSelect({ onClose }: { onClose: () => void }) {
   const [pdf, setPdf] = useState(true);
   const [html, setHtml] = useState(false);
   const [merge, setMerge] = useState(false);
-  const [layout, setLayout] = useState<ExportLayout>(prefs?.layout ?? "cards");
+  const [layout, setLayout] = useState<ExportLayout>(prefs?.layout === "document" ? "document" : "cards");
   const [style, setStyle] = useState<ExportStyle>(prefs?.style ?? "paperWhite");
   const [paper, setPaper] = useState<Paper>(prefs?.paper ?? "a4");
   const [offlineOnly, setOfflineOnly] = useState(false);

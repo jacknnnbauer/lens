@@ -1,4 +1,4 @@
-// 单词导出模板：卡片式 / 文档式。PDF 与 HTML 共用同一份文档。
+// 单词导出模板：卡片式 / 文档式 / 卡片墙。前两种 PDF 与 HTML 共用同一份文档，卡片墙只出 PDF。
 // 每部词典的正文放在声明式 Shadow DOM 里（<template shadowrootmode>），词典 CSS 只作用于自己的卡片。
 
 import { escapeHtml, isExample, isPhonetic } from "../copy/convert";
@@ -7,11 +7,12 @@ import { BASE_CSS } from "../dict-render/DictBody";
 import { tr } from "../i18n";
 import type { ContextRow } from "../ipc/history";
 
-export type ExportLayout = "cards" | "document";
+/** wall：一张 A3 上拼满词典卡片，只出 PDF */
+export type ExportLayout = "cards" | "document" | "wall";
 /** 纸本白底 / 跟随当前主题 / 黑白省墨 / 指定某套主题（内置或自定义） */
 export type ExportStyle = "paperWhite" | "followTheme" | "inkSaving" | `theme:${string}`;
-/** letter 只为兼容旧设置，界面只提供 A4 / A3 */
-export type Paper = "a4" | "a3" | "letter";
+/** a3l：A3 横向，卡片墙用；letter 只为兼容旧设置，界面只提供 A4 / A3 */
+export type Paper = "a4" | "a3" | "a3l" | "letter";
 
 /** 导出文档实际使用的主题 id */
 export function exportTheme(style: ExportStyle, appliedTheme: string): string {
@@ -49,6 +50,8 @@ export interface ExportInput {
   options: ExportOptions;
   cards: ExportCard[];
   context: ContextRow | null;
+  /** 音标，不带斜线（卡片墙的词头旁边） */
+  ipa?: string;
 }
 
 // 黑白省墨：词典自带的彩色文字、底色、边框一律压成主题文字色（eink 主题下为纯黑），图片转灰度
@@ -97,7 +100,7 @@ export function isoMinute(ms: number): string {
 }
 
 // 语境句：句子在上；下面一行是来源（网页标题，有网址时可点）和读到这句、查这个词的时间
-function contextHtml(input: ExportInput): string {
+function contextInner(input: ExportInput): string {
   const c = input.context;
   if (!c || !input.options.context) return "";
   const s = c.sentence;
@@ -111,7 +114,12 @@ function contextHtml(input: ExportInput): string {
     const time = c.capturedAt ? `<time>${isoMinute(c.capturedAt)}</time>` : "";
     meta = [src, time].filter(Boolean).join(" · ");
   }
-  return `<section class="context"><p>“${quote}”</p>${meta ? `<div class="source">${meta}</div>` : ""}</section>`;
+  return `<p>“${quote}”</p>${meta ? `<div class="source">${meta}</div>` : ""}`;
+}
+
+function contextHtml(input: ExportInput): string {
+  const inner = contextInner(input);
+  return inner && `<section class="context">${inner}</section>`;
 }
 
 // 语境句紧跟在词头下面（第二行），词典释义在后
@@ -145,6 +153,21 @@ function documentLayout(input: ExportInput): string {
   return `<header class="doc-head">${row}<h1>${escapeHtml(input.word)}</h1>${dicts}</header>${contextHtml(input)}${sections}`;
 }
 
+// 卡片墙：词头、音标在上，每部词典一张卡片。大小和位置由 export/wallLayout.ts 在导出窗口里量好再定。
+// data-ui 和界面上的词典卡片一样，铜版、构成、柔光这些主题的卡片样子（layouts.css）直接就有
+function wallLayout(input: ExportInput): string {
+  const { options, cards } = input;
+  const names = options.dictNames !== false;
+  const card = (name: string, body: string) =>
+    `<article data-ui="card">${name ? `<header data-ui="card-head"><h2 data-ui="card-name">${escapeHtml(name)}</h2></header>` : ""}<div class="wall-body"><div class="wall-in">${body}</div></div></article>`;
+  const said = contextInner(input);
+  const all = (said ? card(tr("我的语境"), `<div class="wall-said">${said}</div>`) : "") + cards.map((c) => card(names ? c.name : "", entriesHtml(c, input))).join("");
+  const ipa = options.phonetics && input.ipa ? `<span class="wall-ipa">/${escapeHtml(input.ipa)}/</span>` : "";
+  const date = options.sourceDate ? `<time class="wall-date">${isoDate(input.date)}</time>` : "";
+  const count = names && cards.length ? tr("{n} 部词典", { n: cards.length }) : "";
+  return `<div class="wall-sheet"><h1>${escapeHtml(input.word)}</h1>${ipa}${date}${all}<footer class="wall-foot"><span>${count}</span><span>${tr(COPYRIGHT)}</span></footer></div>`;
+}
+
 function wordInner(input: ExportInput): string {
   return input.layout === "document" ? documentLayout(input) : cardsLayout(input);
 }
@@ -156,6 +179,10 @@ function styleAttr(style: ExportStyle): string {
 
 /** 导出文档的 <body> 内容。 */
 export function buildExportBody(input: ExportInput): string {
+  if (input.layout === "wall") {
+    // data-page 同查词页：繁花、白瓷对别的页面另有底色和标题的规则
+    return `<main class="lens-export wall" data-page="lookup" data-layout="wall" data-style="${styleAttr(input.style)}">${wallLayout(input)}</main>`;
+  }
   return `<main class="lens-export" data-layout="${input.layout}" data-style="${styleAttr(input.style)}">${wordInner(input)}<footer class="copyright">${tr(COPYRIGHT)}</footer></main>`;
 }
 

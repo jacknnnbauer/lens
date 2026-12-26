@@ -519,19 +519,21 @@ impl Default for Copy {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Export {
-    /// cards | document
+    /// cards | document | wall
     pub layout: String,
     /// paperWhite | followTheme | inkSaving | theme:<主题 id>
     pub style: String,
     /// a4 | letter
     pub paper: String,
+    /// 卡片墙的纸张：a3l（横向）| a3
+    pub wall_paper: String,
     /// 上次导出的目录
     pub dir: Option<String>,
 }
 
 impl Default for Export {
     fn default() -> Self {
-        Self { layout: "cards".into(), style: "paperWhite".into(), paper: "a4".into(), dir: None }
+        Self { layout: "cards".into(), style: "paperWhite".into(), paper: "a4".into(), wall_paper: "a3l".into(), dir: None }
     }
 }
 

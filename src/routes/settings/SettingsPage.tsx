@@ -14,7 +14,7 @@ import { useUpdater } from "../../stores/updater";
 import { appPaths, checkUpdate, type AppPaths, type UpdateInfo, type Copy, type ExportPrefs, type Immersive, type Layout, type LayoutPreset } from "../../ipc/settings";
 import { useSettings } from "../../stores/settings";
 import { useDicts } from "../../stores/dicts";
-import { exportStyleChoices, PAPER_CHOICES } from "../../components/ExportStyleOptions";
+import { exportStyleChoices, PAPER_CHOICES, WALL_PAPER_CHOICES } from "../../components/ExportStyleOptions";
 import type { ExportStyle, Paper } from "../../export-templates/template";
 import { GroupIcon } from "../../components/icons";
 import { ThemeThumb } from "../../components/ThemeThumb";
@@ -752,11 +752,16 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
             options={[
               ["cards", "卡片式"],
               ["document", "文档式"],
+              ["wall", "卡片墙（A3）"],
             ]}
-            onChange={(v) => setE({ layout: v })}
+            onChange={(v) => setE({ layout: v as ExportPrefs["layout"] })}
           />
           <Select label="样式" value={ex.style} options={exportStyleChoices(customs)} onChange={(v) => setE({ style: v as ExportStyle })} />
-          <Select label="纸张" value={ex.paper === "letter" ? "a4" : ex.paper} options={PAPER_CHOICES} onChange={(v) => setE({ paper: v as Paper })} />
+          {ex.layout === "wall" ? (
+            <Select label="纸张" value={ex.wallPaper} options={WALL_PAPER_CHOICES} onChange={(v) => setE({ wallPaper: v as Paper })} />
+          ) : (
+            <Select label="纸张" value={ex.paper === "letter" ? "a4" : ex.paper} options={PAPER_CHOICES} onChange={(v) => setE({ paper: v as Paper })} />
+          )}
           <Row label={tr("保存位置")} note={ex.dir ?? tr("上次导出的位置（尚未导出过）")}>
             <button
               type="button"

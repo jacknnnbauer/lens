@@ -19,6 +19,8 @@ export interface ExportJob {
   paper: Paper;
   /** 界面语言：导出文件里的标签、版权说明跟着它 */
   lang: Lang;
+  /** 卡片墙：排好版再打印，底色铺满整张纸 */
+  wall?: boolean;
   /** PDF 按标题生成书签目录（长文档用） */
   outline?: boolean;
   /** 等导出完成的时间；词多的文档要长一些 */

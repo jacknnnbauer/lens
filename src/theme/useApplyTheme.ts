@@ -1,16 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { create } from "zustand";
 import { useImmersive } from "../stores/immersive";
 import { useReader } from "../stores/reader";
 import { useRoute } from "../stores/route";
 import { useSettings } from "../stores/settings";
-import { headwordStack } from "./fonts";
 import { applyTheme, findTheme, isThemeId, resolveTheme, themeOverride, type AccentId, type CustomTheme, type ThemeId } from "./themes";
+import { currentType, loadType, typeVars } from "./type";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
-/** 当前已应用到 <html> 的主题，供词典正文等需要随主题重算的地方订阅 */
-export const useAppliedTheme = create<{ theme: ThemeId | null; dark: boolean }>(() => ({ theme: null, dark: false }));
+/** 当前已应用到 <html> 的主题，供词典正文等需要随主题重算的地方订阅；type 是当前这套字，换了字就变 */
+export const useAppliedTheme = create<{ theme: ThemeId | null; dark: boolean; type: string }>(() => ({ theme: null, dark: false, type: "" }));
 
 /** 正文字体：serif / sans 或本机字体的名字；字体后来被卸载了就落回衬线 */
 export function readerFontStack(font: string): string {
@@ -49,18 +49,30 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
 
   const info = findTheme(theme, customs);
   const custom = info?.custom;
+  const dark = info?.dark ?? false;
+  // 颜色和字一起换。字要换的话先载好再动手，不会先空一下；头一次直接上
+  const type = appearance ? JSON.stringify(currentType(appearance, override, customs).spec) : "";
+  const wearing = useRef("");
   useEffect(() => {
-    if (theme && accent) {
-      applyTheme(theme, accent, document.documentElement, custom);
-      useAppliedTheme.setState({ theme, dark: info?.dark ?? false });
-    }
-  }, [theme, accent, custom, info?.dark]);
+    if (!theme || !accent || !type) return;
+    let stale = false;
+    const wear = () => {
+      if (stale) return;
+      const root = document.documentElement;
+      applyTheme(theme, accent, root, custom);
+      if (wearing.current !== type) for (const [k, v] of Object.entries(typeVars(JSON.parse(type)))) root.style.setProperty(k, v);
+      wearing.current = type;
+      useAppliedTheme.setState({ theme, dark, type });
+    };
+    if (!wearing.current || wearing.current === type) wear();
+    else void loadType(JSON.parse(type)).then(wear);
+    return () => {
+      stale = true;
+    };
+  }, [theme, accent, custom, dark, type]);
 
-  // 释义字号与字体（设置 › 外观）
+  // 释义字号，阅读的字号、行距、字体
   const glossSize = appearance?.glossFontSize;
-  const glossFont = appearance?.glossFont;
-  const headwordFont = appearance?.headwordFont;
-  const hanFont = appearance?.hanFont;
   const readerSize = appearance?.readerFontSize;
   const readerLine = appearance?.readerLineHeight;
   const readerFont = appearance?.readerFont;
@@ -69,15 +81,10 @@ export function useApplyTheme(): { theme: ThemeId; accent: AccentId } | null {
   useEffect(() => {
     const root = document.documentElement;
     if (glossSize) root.style.setProperty("--gloss-size", `${glossSize}px`);
-    if (glossFont) root.dataset.glossFont = glossFont;
-    if (hanFont) root.dataset.hanFont = hanFont;
-    const stack = headwordStack(headwordFont);
-    if (stack) root.style.setProperty("--font-headword", stack);
-    else root.style.removeProperty("--font-headword");
     if (readerSize) root.style.setProperty("--reader-size", `${readerSize}px`);
     if (readerLine) root.style.setProperty("--reader-lh", String(readerLine));
     if (readerFont) root.style.setProperty("--reader-font", readerFontStack(readerFont));
-  }, [glossSize, glossFont, headwordFont, hanFont, readerSize, readerLine, readerFont]);
+  }, [glossSize, readerSize, readerLine, readerFont]);
   // 阅读的版面（Aa 面板）：默认值不写，正文就照样式表里原来的样子排
   useEffect(() => {
     const root = document.documentElement;

@@ -186,7 +186,7 @@ export function pagedView(stage: HTMLElement, flow: HTMLElement, index: () => Wo
   ro?.observe(stage);
   // 这两个都在画下一帧之前就排好，不会闪一下别的页。字号、行距、字体写在 <html> 上；字体文件载入后字宽也会变
   const mo = new MutationObserver(() => relayoutNow(size)); // 这时外框没变；去量它会多排一次版
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-gloss-font"] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
   document.fonts?.addEventListener("loadingdone", relayoutSoon);
 
   return {

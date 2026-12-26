@@ -72,7 +72,7 @@ export function LookupCard({ input, save, pin, result, onLookup, sense, translat
   useImperativeHandle(input.ref, () => box.current as HTMLInputElement, []);
   const committed = useLookup((s) => s.committed);
   const lookedUp = useLookup((s) => s.handle?.query.trim());
-  const plain = useSettings((s) => s.settings?.appearance.headwordFont) === "none";
+  const plain = useSettings((s) => s.settings?.appearance.showHeadword) === false;
   useFocusIn(box, input.value, !plain && hits.length > 0 && committed?.query === lookedUp ? (committed?.seq ?? null) : null);
   const saveLabel = tr(save.saved ? "已收藏（{key} 追加语境）" : "收藏（{key}）", { key: saveKey });
 

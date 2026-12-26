@@ -49,6 +49,8 @@ export interface CustomTheme {
   name: string;
   dark: boolean;
   colors: Record<ThemeVar, string>;
+  /** 带哪套字（type.ts 里的 id）：从哪套主题复制来的就是哪套；没有就是书斋 */
+  typeSet?: string;
 }
 
 export type BuiltinThemeId = (typeof BUILTIN_THEMES)[number]["id"];

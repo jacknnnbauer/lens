@@ -187,3 +187,21 @@
   src: url("../assets/fonts/noto-serif-sc-zh.woff2") format("woff2");
   unicode-range: U+3000-301F, U+30FB, U+3400-9FFF, U+FF01-FF5E, U+FFE5;
 }
+
+@font-face {
+  font-family: "Lens Fang";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../assets/fonts/lens-fang-zh.woff2") format("woff2");
+  unicode-range: U+3000-301F, U+30FB, U+3400-9FFF, U+FF01-FF5E, U+FFE5;
+}
+
+@font-face {
+  font-family: "Lens Slant";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: block;
+  src: url("../assets/fonts/lens-slant-zh.woff2") format("woff2");
+  unicode-range: U+3000-301F, U+30FB, U+3400-9FFF, U+FF01-FF5E, U+FFE5;
+}

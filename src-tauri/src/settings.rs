@@ -21,11 +21,11 @@ pub struct Appearance {
     pub dark_theme: String,
     pub accent: String,
     pub gloss_font_size: u32,
-    pub gloss_font: String,
-    /// 词头字体：theme（跟随主题）| none（不显示词头）| 自带字体的名字
-    pub headword_font: String,
-    /// 中文字体：study（词头宋体、译文文楷）| yahei（都用微软雅黑）
-    pub han_font: String,
+    /// 用哪套字：theme（跟随主题）| own（自己配的，见 type_own）| 前端 theme/type.ts 里一套的 id
+    pub type_set: String,
+    pub type_own: TypeSpec,
+    /// 查词页显示词头那一行
+    pub show_headword: bool,
     /// 阅读正文字号（px）
     pub reader_font_size: u32,
     /// 电脑版阅读方式：page（翻页）| scroll（滚动）
@@ -53,6 +53,66 @@ pub struct Appearance {
     pub reduce_motion: bool,
 }
 
+/// 自己配的一套字。各项的取值见前端 theme/type.ts，不认识的由前端落回默认
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TypeSpec {
+    /// 英文词头
+    pub head: String,
+    /// 中文词头：song | kai | yahei | slant
+    pub han: String,
+    /// 词头的粗细
+    pub weight: u32,
+    /// 英文释义、例句
+    pub gloss: String,
+    /// 译文、摘录：kai | fang | yahei
+    pub note: String,
+}
+
+impl Default for TypeSpec {
+    fn default() -> Self {
+        Self { head: "Newsreader".into(), han: "song".into(), weight: 500, gloss: "Newsreader".into(), note: "kai".into() }
+    }
+}
+
+/// 0.66 及以前分三项存字体。都没动过的改成跟随主题；动过的照原来的样子存成「自己配的」
+fn upgrade_fonts(settings: &mut Value) {
+    let Some(a) = settings.get_mut("appearance").and_then(Value::as_object_mut) else { return };
+    if a.contains_key("typeSet") {
+        return;
+    }
+    let text = |key: &str, or: &str| a.get(key).and_then(Value::as_str).unwrap_or(or).to_string();
+    let (head, gloss, han) = (text("headwordFont", "theme"), text("glossFont", "serif"), text("hanFont", "study"));
+    let theme = if a.get("followSystem").and_then(Value::as_bool).unwrap_or(false) { text("lightTheme", "paper") } else { text("theme", "paper") };
+    let by_theme = head == "theme" || head == "none";
+    if head == "none" {
+        a.insert("showHeadword".into(), false.into());
+    }
+    if by_theme && gloss == "serif" && han == "study" {
+        a.insert("typeSet".into(), "theme".into());
+        return;
+    }
+    // 以前只有这两套主题有自己的词头字体
+    let head = match theme.as_str() {
+        "etching" if by_theme => "Playfair",
+        "bauhaus" if by_theme => "Bricolage Grotesque",
+        _ if by_theme => "Newsreader",
+        _ => &head,
+    };
+    let song = han == "study" && !(by_theme && theme == "bauhaus");
+    a.insert("typeSet".into(), "own".into());
+    a.insert(
+        "typeOwn".into(),
+        serde_json::json!({
+            "head": head,
+            "han": if song { "song" } else { "yahei" },
+            "weight": 500,
+            "gloss": if gloss == "sans" { "Instrument Sans" } else { "Newsreader" },
+            "note": if han == "study" { "kai" } else { "yahei" },
+        }),
+    );
+}
+
 impl Default for Appearance {
     fn default() -> Self {
         Self {
@@ -71,9 +131,9 @@ impl Default for Appearance {
             reader_theme: String::new(),
             mark_names: Default::default(),
             ui_zoom: 100,
-            gloss_font: "serif".into(),
-            headword_font: "theme".into(),
-            han_font: "study".into(),
+            type_set: "theme".into(),
+            type_own: TypeSpec::default(),
+            show_headword: true,
             language: "zh".into(),
             dict_scripts: true,
             online_dicts: Vec::new(),
@@ -644,7 +704,10 @@ impl SettingsStore {
     /// 读取设置；文件不存在用默认值；文件损坏则改名为 `settings.json.bad` 后用默认值。
     pub fn load(path: PathBuf) -> Result<Self> {
         let current = match fs::read_to_string(&path) {
-            Ok(text) => match serde_json::from_str(&text) {
+            Ok(text) => match serde_json::from_str(&text).and_then(|mut v| {
+                upgrade_fonts(&mut v);
+                serde_json::from_value(v)
+            }) {
                 Ok(s) => s,
                 Err(e) => {
                     tracing::warn!(error = %e, "settings.json 无法解析，已备份并使用默认设置");
@@ -851,6 +914,34 @@ mod tests {
     }
 
     #[test]
+    fn old_font_choices_become_one_set_and_keep_their_look() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let load = |appearance: Value| -> Result<Appearance> {
+            let path = dir.path().join("settings.json");
+            fs::write(&path, json!({ "appearance": appearance }).to_string())?;
+            Ok(SettingsStore::load(path)?.get()?.appearance)
+        };
+        // 三项都没动过
+        let a = load(json!({ "theme": "xuan", "glossFont": "serif", "headwordFont": "theme", "hanFont": "study" }))?;
+        assert_eq!((a.type_set.as_str(), a.show_headword), ("theme", true));
+        // 换过一项：其余照旧
+        let a = load(json!({ "headwordFont": "Fraunces" }))?;
+        assert_eq!((a.type_set.as_str(), a.type_own), ("own", TypeSpec { head: "Fraunces".into(), ..Default::default() }));
+        let a = load(json!({ "glossFont": "sans", "hanFont": "yahei" }))?;
+        assert_eq!(a.type_own, TypeSpec { gloss: "Instrument Sans".into(), han: "yahei".into(), note: "yahei".into(), ..Default::default() });
+        // 词头跟着主题走、别的动过：把那套主题当时的词头字体留下来
+        let a = load(json!({ "theme": "bauhaus", "glossFont": "sans" }))?;
+        assert_eq!((a.type_own.head.as_str(), a.type_own.han.as_str(), a.type_own.note.as_str()), ("Bricolage Grotesque", "yahei", "kai"));
+        // 不显示词头是单独的一项
+        let a = load(json!({ "headwordFont": "none" }))?;
+        assert_eq!((a.type_set.as_str(), a.show_headword), ("theme", false));
+        // 已经是新设置的不动
+        let a = load(json!({ "typeSet": "soft", "headwordFont": "Geist" }))?;
+        assert_eq!((a.type_set.as_str(), a.show_headword), ("soft", true));
+        Ok(())
+    }
+
+    #[test]
     fn reader_look_defaults_for_old_settings() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("settings.json");
@@ -860,7 +951,7 @@ mod tests {
         assert_eq!(a.theme, "dark");
         assert_eq!((a.reader_mode.as_str(), a.reader_line_height, a.reader_font.as_str(), a.reader_theme.as_str()), ("page", 1.75, "serif", ""));
         assert_eq!((a.reader_width.as_str(), a.reader_para.as_str()), ("mid", "space"));
-        assert_eq!((a.gloss_font.as_str(), a.headword_font.as_str(), a.han_font.as_str()), ("serif", "theme", "study"));
+        assert_eq!((a.type_set.as_str(), a.show_headword), ("theme", true));
         assert!(store.get()?.layout.headword_tag);
         assert!(!store.patch(json!({ "layout": { "headwordTag": false } }))?.layout.headword_tag);
         let a = store.patch(json!({ "appearance": { "readerMode": "scroll" } }))?.appearance;

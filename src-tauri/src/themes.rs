@@ -22,6 +22,9 @@ pub struct CustomTheme {
     /// 暗色系（决定系统控件配色、跟随系统时归入哪一组）
     pub dark: bool,
     pub colors: BTreeMap<String, String>,
+    /// 从哪套主题复制来的，就带哪套的字（前端 theme/type.ts 里的 id）；空 = 默认那套
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub type_set: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -32,6 +35,8 @@ struct ThemeFile {
     name: String,
     dark: bool,
     colors: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    type_set: String,
 }
 
 fn is_hex(c: &str) -> bool {
@@ -56,11 +61,14 @@ pub fn validate(mut t: CustomTheme) -> Result<CustomTheme> {
         colors.insert((*v).to_string(), c);
     }
     t.colors = colors;
+    if t.type_set.len() > 20 || !t.type_set.chars().all(|c| c.is_ascii_lowercase()) {
+        t.type_set.clear();
+    }
     Ok(t)
 }
 
 pub fn export(path: &Path, t: &CustomTheme) -> Result<()> {
-    let file = ThemeFile { format: FORMAT.into(), version: 1, name: t.name.clone(), dark: t.dark, colors: t.colors.clone() };
+    let file = ThemeFile { format: FORMAT.into(), version: 1, name: t.name.clone(), dark: t.dark, colors: t.colors.clone(), type_set: t.type_set.clone() };
     let tmp = path.with_extension("lens-theme.part");
     std::fs::write(&tmp, serde_json::to_vec_pretty(&file)?)?;
     std::fs::rename(&tmp, path)?;
@@ -78,7 +86,7 @@ pub fn import(path: &Path) -> Result<CustomTheme> {
     if file.format != FORMAT {
         return Err(Error::Other(crate::i18n::t("不是 Lens 主题文件", "Not a Lens theme file").into()));
     }
-    validate(CustomTheme { id: String::new(), name: file.name, dark: file.dark, colors: file.colors })
+    validate(CustomTheme { id: String::new(), name: file.name, dark: file.dark, colors: file.colors, type_set: file.type_set })
 }
 
 #[cfg(test)]
@@ -91,6 +99,7 @@ mod tests {
             name: "  Night Tea  ".into(),
             dark: true,
             colors: VARS.iter().map(|v| ((*v).to_string(), "#a1b2c3".to_string())).collect(),
+            type_set: "plate".into(),
         }
     }
 
@@ -106,6 +115,9 @@ mod tests {
         let mut missing = sample();
         missing.colors.remove("warn");
         assert!(validate(missing).is_err());
+        let mut odd = sample();
+        odd.type_set = "url(x)".into();
+        assert_eq!(validate(odd)?.type_set, "");
         let mut extra = sample();
         extra.colors.insert("evil".into(), "url(x)".into());
         assert!(!validate(extra)?.colors.contains_key("evil"), "多余的键丢弃");
@@ -121,6 +133,11 @@ mod tests {
         let back = import(&path)?;
         assert_eq!((back.name.as_str(), back.dark, &back.colors), ("Night Tea", true, &t.colors));
         assert_ne!(back.id, t.id, "导入得到新 id");
+        assert_eq!(back.type_set, "plate", "字也跟着走");
+        // 以前导出的文件没有这一项
+        let old = std::fs::read_to_string(&path)?.replace("\"typeSet\": \"plate\"", "\"extra\": 1");
+        std::fs::write(&path, old)?;
+        assert_eq!(import(&path)?.type_set, "");
         std::fs::write(&path, r#"{"format":"other","version":1,"name":"x","dark":false,"colors":{}}"#)?;
         assert!(import(&path).is_err());
         Ok(())

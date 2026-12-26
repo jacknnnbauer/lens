@@ -221,7 +221,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  font-family: var(--font-headword);
+  font-family: var(--font-word);
   font-size: 20px;
   font-weight: 600;
   transition: font-weight 0.3s;
@@ -438,7 +438,7 @@
 }
 
 .cardWord {
-  font-family: var(--font-headword);
+  font-family: var(--font-word);
   font-size: 24px;
   font-weight: 600;
 }

@@ -3,10 +3,11 @@
 
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { useEffect, useState, type CSSProperties } from "react";
-import { themeScope, ThemeThumb } from "../../components/ThemeThumb";
+import { themeScope, ThemeThumb, useTypeScope } from "../../components/ThemeThumb";
 import { tr } from "../../i18n";
 import { deleteCustomTheme, exportTheme, importTheme, saveCustomTheme } from "../../ipc/settings";
 import { useSettings } from "../../stores/settings";
+import { setOfTheme } from "../../theme/type";
 import {
   allThemes,
   contrastIssues,
@@ -43,8 +44,9 @@ function ThemePreview({ theme, accent, draft }: { theme: ThemeInfo; accent: stri
   const scope = draft
     ? { "data-theme": draft.dark ? "dark" : "paper", "data-accent": accent, style: customVars(draft) as CSSProperties }
     : themeScope(theme, accent);
+  const type = useTypeScope(draft ? { ...theme, id: draft.id, custom: draft } : theme);
   return (
-    <div className={styles.preview} {...scope} aria-label={tr("主题预览")} role="img">
+    <div className={styles.preview} {...scope} style={{ ...scope.style, ...type }} aria-label={tr("主题预览")} role="img">
       <div className={styles.pSearch}>
         <span>ubiquitous</span>
         <i className={styles.pBtn}>{tr("查询")}</i>
@@ -158,7 +160,7 @@ export function ThemeLibraryPage({ onBack }: { onBack: () => void }) {
 
   const startCopy = (t: ThemeInfo) => {
     const colors = t.custom ? { ...t.custom.colors } : isBuiltinTheme(t.id) ? readBuiltinColors(t.id) : readBuiltinColors("paper");
-    setDraft({ id: "", name: tr("{name} 副本", { name: tr(t.name) }), dark: t.dark, colors });
+    setDraft({ id: "", name: tr("{name} 副本", { name: tr(t.name) }), dark: t.dark, colors, typeSet: setOfTheme(t.id, customs).id });
     setMessage(null);
   };
 

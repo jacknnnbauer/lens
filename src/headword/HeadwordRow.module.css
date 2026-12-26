@@ -12,7 +12,9 @@
   color: var(--text);
   font-family: var(--font-headword);
   font-size: 50px;
-  font-weight: 500;
+  font-weight: var(--headword-weight);
+  /* 楷体、得意黑没有粗体，不要系统硬描粗的 */
+  font-synthesis: style;
   line-height: 1.24;
   font-variant-ligatures: none;
   overflow-wrap: anywhere;

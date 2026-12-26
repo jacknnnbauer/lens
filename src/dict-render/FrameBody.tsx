@@ -129,6 +129,7 @@ export function FrameBody({ html, baseCss, onEntry, dictId, onNetError }: Props)
   onNetErrorRef.current = onNetError;
   const theme = useAppliedTheme((s) => s.theme);
   const dark = useAppliedTheme((s) => s.dark);
+  const type = useAppliedTheme((s) => s.type);
   const trigger = (useSettings((s) => s.settings?.capture?.inAppTrigger) ?? "dblclick") as FrameOpts["trigger"];
   const [doc, setDoc] = useState("");
 
@@ -149,7 +150,7 @@ export function FrameBody({ html, baseCss, onEntry, dictId, onNetError }: Props)
       fontCss: frameFontCss(lensBase()),
     };
     setDoc(buildFrameDoc(html, baseCss, vars, opts));
-  }, [html, baseCss, theme, dark, trigger]);
+  }, [html, baseCss, theme, dark, type, trigger]);
 
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {

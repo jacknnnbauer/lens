@@ -15,6 +15,7 @@
   font-family: var(--font-headword);
   font-size: 15px;
   font-weight: 650;
+  font-synthesis: style;
   line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -312,7 +312,7 @@ export const LookupPage = forwardRef<LookupPageHandle, Props>(function LookupPag
   const hitCount = cards.filter((c) => c.status === "hit").length;
   const headword = cards.find((c) => c.status === "hit")?.entries[0]?.headword ?? "";
   // 词头那一行：查到了才有（中文词没有词典收也有，拼音、笔画是自带的）；查下一个词的结果还没到时先留着上一个，免得下面的卡片跳上跳下
-  const showHeadword = (useSettings((s) => s.settings?.appearance.headwordFont) ?? "theme") !== "none";
+  const showHeadword = useSettings((s) => s.settings?.appearance.showHeadword) ?? true;
   const lastHead = useRef("");
   const hanOnly = !!done && hitCount === 0 && !!handle && isHan(handle.query.trim());
   if (hitCount > 0 && handle) lastHead.current = headword || handle.normalized || handle.query;

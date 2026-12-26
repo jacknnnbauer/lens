@@ -23,6 +23,10 @@ const ALIASES: Record<string, string> = {
   启动时检查新版本: "更新 升级 update",
   记住窗口位置和大小: "窗口大小 window size",
   运行词典自带的脚本: "js javascript script",
+  英文词头: "词头字体 font",
+  中文词头: "词头字体 中文字体 font",
+  释义: "释义字体 font",
+  译文与摘录: "中文字体 译文字体 font",
 };
 
 function normalize(s: string): string {

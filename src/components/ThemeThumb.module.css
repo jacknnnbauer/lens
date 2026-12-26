@@ -13,9 +13,10 @@
 }
 
 .word {
-  font-family: var(--font-gloss);
-  font-size: 17px;
-  font-weight: 600;
+  font-family: var(--font-headword);
+  font-size: 19px;
+  font-weight: var(--headword-weight);
+  font-synthesis: style;
   line-height: 1;
   white-space: nowrap;
 }

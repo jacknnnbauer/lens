@@ -1,8 +1,8 @@
-"""裁剪自带的两款中文字体，输出到 src/assets/fonts/。
+"""裁剪自带的四款中文字体，输出到 src/assets/fonts/。
 
-用法：python scripts/build_fonts_zh.py <NotoSerifSC[wght].ttf> <LXGWWenKai-Regular.ttf> <cedict_ts.u8.gz>
+用法：python scripts/build_fonts_zh.py <NotoSerifSC[wght].ttf> <LXGWWenKai-Regular.ttf> <ZhuqueFangsong-Regular.ttf> <SmileySans-Oblique.ttf> <cedict_ts.u8.gz>
 需要 fonttools 和 brotli。收 GB2312 的 6763 个汉字和全角标点；思源宋体另收这些字的繁体，粗细留 300 到 700。
-霞鹜文楷的授权保留了原名，裁剪过的改叫 Lens Kai。
+霞鹜文楷、得意黑的授权保留了原名，裁剪过的改叫 Lens Kai、Lens Slant；朱雀仿宋一并改叫 Lens Fang。
 """
 import gzip
 import sys
@@ -51,8 +51,11 @@ def build(src: str, name: str, chars: set[str], weights: tuple[int, int] | None,
     if weights:
         font = instantiateVariableFont(font, {"wght": weights})
     if rename:
+        table = font["name"]
+        # 各语言的名字都换掉，不只英文的
+        table.names = [n for n in table.names if n.nameID not in (1, 3, 4, 6)]
         for i in (1, 3, 4, 6):
-            font["name"].setName(rename.replace(" ", "") if i == 6 else rename, i, 3, 1, 0x409)
+            table.setName(rename.replace(" ", "") if i == 6 else rename, i, 3, 1, 0x409)
     font.flavor = "woff2"
     to = OUT / f"{name}-zh.woff2"
     font.save(to)
@@ -61,11 +64,16 @@ def build(src: str, name: str, chars: set[str], weights: tuple[int, int] | None,
 
 
 def main() -> None:
-    song, kai, cedict = sys.argv[1:4]
+    song, kai, fang, slant, cedict = sys.argv[1:6]
     han = gb2312()
     trad = traditional(cedict, han)
     with ProcessPoolExecutor(2) as pool:
-        jobs = [pool.submit(build, song, "noto-serif-sc", han | trad, (300, 700)), pool.submit(build, kai, "lens-kai", han, None, "Lens Kai")]
+        jobs = [
+            pool.submit(build, song, "noto-serif-sc", han | trad, (300, 700)),
+            pool.submit(build, kai, "lens-kai", han, None, "Lens Kai"),
+            pool.submit(build, fang, "lens-fang", han, None, "Lens Fang"),
+            pool.submit(build, slant, "lens-slant", han, None, "Lens Slant"),
+        ]
         for j in jobs:
             print(j.result())
 

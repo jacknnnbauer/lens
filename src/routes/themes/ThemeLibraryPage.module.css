@@ -271,9 +271,9 @@
 }
 
 .pWord {
-  font-family: var(--font-gloss);
-  font-size: 20px;
-  font-weight: 600;
+  font-family: var(--font-headword);
+  font-size: 22px;
+  font-weight: var(--headword-weight);
 }
 
 .pWord span {

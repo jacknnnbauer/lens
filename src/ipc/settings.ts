@@ -6,6 +6,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 export const mainReady = () => invoke<void>("main_ready").catch(() => undefined);
 import type { ExportStyle, Paper } from "../export-templates/template";
 import type { CustomTheme } from "../theme/themes";
+import type { TypeSpec } from "../theme/type";
 import type { AnnotationColor } from "./annotations";
 
 export interface Appearance {
@@ -15,11 +16,11 @@ export interface Appearance {
   darkTheme: string;
   accent: string;
   glossFontSize: number;
-  glossFont: "serif" | "sans";
-  /** 词头字体："theme"（跟随主题）| "none"（不显示词头）| 自带字体的名字 */
-  headwordFont: string;
-  /** 中文字体：study（词头宋体、译文文楷）| yahei（都用微软雅黑） */
-  hanFont: "study" | "yahei";
+  /** 用哪套字：theme（跟随主题）| own（自己配的）| 一套的 id（theme/type.ts） */
+  typeSet: string;
+  typeOwn: TypeSpec;
+  /** 查词页显示词头那一行 */
+  showHeadword: boolean;
   /** 阅读正文字号（px） */
   readerFontSize: number;
   /** 阅读方式：翻页 / 滚动 */

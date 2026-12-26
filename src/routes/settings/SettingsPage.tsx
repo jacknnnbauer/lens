@@ -18,7 +18,6 @@ import { exportStyleChoices, PAPER_CHOICES } from "../../components/ExportStyleO
 import type { ExportStyle, Paper } from "../../export-templates/template";
 import { GroupIcon } from "../../components/icons";
 import { ThemeThumb } from "../../components/ThemeThumb";
-import { HEADWORD_FONTS, headwordStack } from "../../theme/fonts";
 import { FontLicenses } from "./FontLicenses";
 import { ACCENTS, allThemes, findTheme, type CustomTheme } from "../../theme/themes";
 import { useAppliedTheme } from "../../theme/useApplyTheme";
@@ -36,6 +35,7 @@ import { useSettingsTarget } from "../../stores/settingsTarget";
 import { LibraryPanel } from "../../components/LibraryDialog";
 import { ReadingSettings } from "../reader/ReaderAa";
 import { ReadingAutoSave } from "./ReadingAutoSave";
+import { TypeSettings } from "./TypeSettings";
 import { collectSettings, searchSettings, type SettingEntry } from "./settingsSearch";
 
 const PRESETS: Array<{ id: LayoutPreset; name: string; hint: string; regions: Partial<Layout> }> = [
@@ -332,7 +332,6 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
   if (!settings) return null;
   const { appearance: a, layout: l, immersive: im, capture: cap, export: ex } = settings;
   const setA = (p: Partial<typeof a>) => update({ appearance: p });
-  const headwordFont = a.headwordFont || "theme";
   const setL = (p: Partial<Layout>) => update({ layout: p });
   const setI = (p: Partial<Immersive>) => update({ immersive: p });
   const setC = (p: Partial<Copy>) => update({ copy: p });
@@ -458,36 +457,8 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
           </Row>
         </Card>
         <Card title={tr("字体")}>
-          <Row label={tr("词头字体")} hint={tr("查词结果上方的大字、生词本里的词。选「不显示」时查词页没有这一行。")}>
-            <select aria-label={tr("词头字体")} value={headwordFont} style={{ fontFamily: headwordStack(headwordFont) ?? undefined }} onChange={(e) => setA({ headwordFont: e.target.value })}>
-              <option value="theme">{tr("跟随主题")}</option>
-              {HEADWORD_FONTS.map((f) => (
-                <option key={f} value={f} style={{ fontFamily: headwordStack(f) ?? undefined }}>
-                  {f}
-                </option>
-              ))}
-              <option value="none">{tr("不显示")}</option>
-            </select>
-          </Row>
-          <Select
-            label="中文字体"
-            hint="只管 Lens 自己写的字；词典里的释义一直是微软雅黑，阅读正文在阅读设置里选。"
-            value={a.hanFont}
-            options={[
-              ["study", "词头宋体 · 译文楷体"],
-              ["yahei", "都用微软雅黑"],
-            ]}
-            onChange={(v) => setA({ hanFont: v })}
-          />
-          <Select
-            label="释义字体"
-            value={a.glossFont}
-            options={[
-              ["serif", "衬线 · Newsreader + 微软雅黑"],
-              ["sans", "无衬线 · Instrument Sans + 微软雅黑"],
-            ]}
-            onChange={(v) => setA({ glossFont: v })}
-          />
+          <TypeSettings a={a} setA={setA} />
+          <Toggle label="显示词头" hint="查词结果上方的大字。关掉后查词页没有这一行" checked={a.showHeadword ?? true} onChange={(v) => setA({ showHeadword: v })} />
           <Slider label="释义字号" value={a.glossFontSize} min={12} max={32} onChange={(v) => setA({ glossFontSize: v })} />
           <Slider label="界面缩放" hint="Ctrl + / Ctrl − / Ctrl 0 或 Ctrl + 滚轮也能调" value={a.uiZoom ?? 100} unit="%" min={80} max={150} step={10} onChange={(v) => setA({ uiZoom: v })} />
         </Card>
@@ -860,7 +831,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
               <p>{tr("内置词典和词汇量测试的释义来自 ECDICT（skywind3000，MIT 许可）。")}</p>
               <p>{tr("PDF 的读取和显示用的是 Mozilla 的 pdf.js（Apache 2.0 许可）。")}</p>
               <p>{tr("自带的西文字体 Newsreader、Fraunces、Playfair、Literata、Bricolage Grotesque、Geist、Instrument Sans、Charis SIL，都按 SIL Open Font License 1.1 分发。")}</p>
-              <p>{tr("自带的中文字体：思源宋体（Noto Serif SC，Adobe 与 Google）和由霞鹜文楷裁剪的 Lens Kai，都按 SIL Open Font License 1.1 分发。")}</p>
+              <p>{tr("自带的中文字体：思源宋体（Noto Serif SC，Adobe 与 Google），由霞鹜文楷裁剪的 Lens Kai、由朱雀仿宋裁剪的 Lens Fang、由得意黑裁剪的 Lens Slant，都按 SIL Open Font License 1.1 分发。")}</p>
               <p>{tr("中文词头的笔画和部件来自 Make Me a Hanzi（Arphic Public License、LGPL），拼音和繁体来自 CC-CEDICT（CC BY-SA 4.0）。")}</p>
               <FontLicenses />
             </div>

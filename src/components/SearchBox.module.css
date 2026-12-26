@@ -42,11 +42,12 @@
   field-sizing: content;
   min-height: 1lh;
   max-height: 6lh;
-  margin: 12px 0;
+  margin: 11px 0;
   padding: 0;
   box-sizing: content-box;
   scrollbar-width: thin;
-  line-height: 1.4;
+  /* Literata 的字身高，1.4 倍会多出 1px、冒出滚动条 */
+  line-height: 1.5;
   resize: none;
   overflow-y: auto;
 }

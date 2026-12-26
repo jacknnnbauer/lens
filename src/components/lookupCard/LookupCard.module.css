@@ -14,7 +14,8 @@
 }
 
 .input {
-  flex: 1 1 auto;
+  /* 输入框自带的宽度随字体变，宽的字体会把右边的按钮挤成两行 */
+  flex: 1 1 0;
   min-width: 0;
   border: 0;
   outline: 0;
@@ -32,6 +33,7 @@
 }
 
 .pin {
+  flex: none;
   padding: 3px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;

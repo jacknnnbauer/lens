@@ -38,6 +38,17 @@ export function LibraryPanel({ titleId, onClose, active = true }: { titleId: str
     toast(n > 0 ? tr("找回了 {n} 部词典", { n }) : tr("这个文件夹里没有同名的词典文件"));
     await refresh();
   };
+  // 加回来的词典排在最后，列表长时看不见：说一声，并滚到它那里
+  const addBuiltin = async () => {
+    try {
+      await builtinDictAdd();
+      await refresh();
+      toast(tr("内置词典加好了，在列表最后"));
+      requestAnimationFrame(() => zone.current?.querySelector("li:last-child [data-grip]")?.scrollIntoView({ block: "nearest" }));
+    } catch (e) {
+      toast(String(e));
+    }
+  };
   const drag = useDragReorder(
     dicts.map((d) => d.id),
     (ids) => void setOrder(ids),
@@ -86,7 +97,7 @@ export function LibraryPanel({ titleId, onClose, active = true }: { titleId: str
           {tr("词典库")}
         </h2>
         {!dicts.some((d) => d.path?.endsWith("lens-ecdict.ifo")) && (
-          <button type="button" className={styles.ghost} onClick={() => void builtinDictAdd().catch((e) => toast(String(e)))}>
+          <button type="button" className={styles.ghost} onClick={() => void addBuiltin()}>
             {tr("添加内置词典")}
           </button>
         )}

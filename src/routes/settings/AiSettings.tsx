@@ -276,7 +276,7 @@ export function AiSettings() {
       <Card title={tr("词频与用量")}>
         <Row
           label={tr("COCA 2 万词频表")}
-          hint={tr("右侧栏显示当前词的 COCA 词频、语体与搭配。选择词频表 PDF（或解析好的 coca20k.json）。")}
+          hint={tr("右侧栏显示当前词的 COCA 词频、语体与搭配。选择 COCA 2 万词频表的 PDF，其他词表导不进来。")}
           note={message?.text ?? (coca?.loaded ? tr("已导入 · {n} 个词条", { n: coca.entries.toLocaleString() }) : tr("未导入"))}
           noteRole={message?.error ? "alert" : "status"}
         >

@@ -12,6 +12,7 @@ import { useSettings } from "../../stores/settings";
 import { ContextSenseCard, type SentenceCtx } from "../ContextSenseCard";
 import { ContextSentence } from "../ContextSentence";
 import { SearchIcon } from "../icons";
+import { MissTranslation } from "../MissTranslation";
 import { TranslateCard } from "../TranslateCard";
 import styles from "./LookupCard.module.css";
 
@@ -144,19 +145,23 @@ export function LookupCard({ input, save, pin, result, onLookup, sense, translat
         ) : emptyNote ? (
           <p className={styles.note}>{emptyNote}</p>
         ) : (
-          <div className={styles.note}>
-            <p>{tr("没有找到「{q}」", { q: query })}</p>
-            {suggestions.length > 0 && (
-              <p className={styles.suggest}>
-                {tr("你是不是要找：")}
-                {suggestions.map((s) => (
-                  <button key={s} type="button" className={styles.suggestBtn} onClick={() => onLookup(s)}>
-                    {s}
-                  </button>
-                ))}
-              </p>
-            )}
-          </div>
+          <>
+            <div className={styles.note}>
+              <p>{tr("没有找到「{q}」", { q: query })}</p>
+              {suggestions.length > 0 && (
+                <p className={styles.suggest}>
+                  {tr("你是不是要找：")}
+                  {suggestions.map((s) => (
+                    <button key={s} type="button" className={styles.suggestBtn} onClick={() => onLookup(s)}>
+                      {s}
+                    </button>
+                  ))}
+                </p>
+              )}
+            </div>
+            {/* query 去掉了首尾标点；翻译要原文（问号会影响意思） */}
+            <MissTranslation text={lookedUp || query} inPopup />
+          </>
         )}
         {translation && !translation.top && translateCard}
       </div>

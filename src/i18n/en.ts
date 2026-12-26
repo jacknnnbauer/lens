@@ -742,7 +742,7 @@ export const en: Record<string, string> = {
   "重新翻译": "Translate again",
   "要先在主窗口的 设置 › AI 服务 里配好 AI 服务。": "Set up an AI service first in the main window (Settings › AI).",
   "整句自动翻译": "Translate sentences automatically",
-  "查词页输入一整句、小窗划到句子时直接翻成中文；关闭时点「翻译」标题才调用。翻过的句子直接显示缓存": "Translates a whole sentence typed on the Lookup page or captured in the popup right away; when off, click the Translate title. Translated sentences come from the cache",
+  "查词页输入一整句、小窗划到句子，或者词典里都没查到时，直接翻成中文；关闭时点「翻译」标题才调用。翻过的句子直接显示缓存": "Translates a whole sentence typed on the Lookup page or captured in the popup right away, and anything your dictionaries don't have; when off, click the Translate title. Translated sentences come from the cache",
   "「英文怎么说」会发送你输入的内容和所选对象的描述；「拆解」「翻译」会发送要翻的句子和前后各一句。": "\"Say it in English\" sends what you typed and the chosen audience's description; \"Break down\" and \"Translate\" send the sentence and one sentence on each side.",
   "粘贴到 Word 保留颜色与粗斜体；HTML 源码同样适用": "keeps colors, bold and italics in Word; also applies to HTML source",
   "Markdown 图片转为链接": "Turn images into links in Markdown",

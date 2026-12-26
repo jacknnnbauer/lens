@@ -9,6 +9,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "
 import { useCaptureStatus } from "../../components/HotkeyNotice";
 import { htmlToMarkdown, sourceLine } from "../../copy/convert";
 import { BackupSettings } from "../../backup/BackupSettings";
+import { DataFolder } from "../../backup/DataFolder";
 import { SearchSettings } from "./SearchSettings";
 import { useUpdater } from "../../stores/updater";
 import { appPaths, checkUpdate, type AppPaths, type UpdateInfo, type Copy, type ExportPrefs, type Immersive, type Layout, type LayoutPreset } from "../../ipc/settings";
@@ -784,11 +785,7 @@ export function SettingsPage({ onBack, onOpenThemes }: { onBack: () => void; onO
         </Card>
         {paths && (
           <Card title={tr("存放位置")}>
-            <Row label={tr("数据文件夹")} note={paths.data}>
-              <button type="button" className={styles.ghost} onClick={() => void revealItemInDir(paths.settings)}>
-                {tr("在资源管理器中显示")}
-              </button>
-            </Row>
+            <DataFolder paths={paths} />
             <Row label={tr("日志")} note={paths.logs}>
               <button type="button" className={styles.ghost} onClick={() => void revealItemInDir(paths.logs)}>
                 {tr("在资源管理器中显示")}

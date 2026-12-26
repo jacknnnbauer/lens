@@ -332,6 +332,10 @@ export interface AppPaths {
   portable: boolean;
   /** 微软商店版：由商店更新 */
   store: boolean;
+  /** 能换数据文件夹（安装版） */
+  movable: boolean;
+  /** 数据不在默认位置 */
+  moved: boolean;
 }
 
 export function appPaths(): Promise<AppPaths> {

@@ -150,7 +150,8 @@ pub async fn open_web_dict(app: AppHandle, state: State<'_, AppState>, url: Stri
     WebviewWindowBuilder::new(&app, WEB_WINDOW, WebviewUrl::External(url))
         .title(title)
         .inner_size(960.0, 800.0)
-        .data_directory(state.root.join("webdict"))
+        // 网站的登录和缓存只认这台电脑，不跟着数据文件夹搬
+        .data_directory(crate::location::home(&state.root).join("webdict"))
         .on_navigation(|u| matches!(u.scheme(), "http" | "https"))
         // 搜索结果常用「新窗口打开」的链接：不另开窗口，在本窗口里跳过去（仍只允许 http(s)）
         .on_new_window({

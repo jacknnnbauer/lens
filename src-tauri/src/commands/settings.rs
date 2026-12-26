@@ -72,6 +72,10 @@ pub struct AppPaths {
     pub portable: bool,
     /// 微软商店版（MSIX 包）：由商店更新，不显示软件内更新
     pub store: bool,
+    /// 能换数据文件夹
+    pub movable: bool,
+    /// 数据不在默认位置
+    pub moved: bool,
 }
 
 /// 设置页「数据」一节：数据目录、设置文件与日志的位置。
@@ -85,6 +89,8 @@ pub async fn app_paths(state: State<'_, AppState>) -> Result<AppPaths> {
         version: env!("CARGO_PKG_VERSION"),
         portable: crate::portable::base().is_some(),
         store: crate::store::packaged(),
+        movable: super::location::movable(),
+        moved: crate::location::custom().is_some(),
     })
 }
 

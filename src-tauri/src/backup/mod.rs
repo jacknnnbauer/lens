@@ -206,7 +206,7 @@ fn verify(path: &Path, expected: usize) -> Result<()> {
 }
 
 /// 数据库是好的：返回版本和数量
-fn check_db(path: &Path) -> Result<(i32, Counts)> {
+pub fn check_db(path: &Path) -> Result<(i32, Counts)> {
     let c = Connection::open(path)?;
     let state: String = c.query_row("PRAGMA integrity_check(1)", [], |r| r.get(0))?;
     if state != "ok" {

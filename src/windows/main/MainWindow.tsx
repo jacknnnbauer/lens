@@ -6,6 +6,7 @@ import { UpdateBanner } from "../../components/UpdateBanner";
 import { toast } from "../../stores/toast";
 import { applyPrefs, when } from "../../backup/backup";
 import { restoredTake } from "../../ipc/backup";
+import { locationResult } from "../../ipc/location";
 import { Onboarding } from "../../components/vocab/Onboarding";
 import { TrayHint } from "../../components/TrayHint";
 import { StudyJobChip } from "../../components/StudyJobChip";
@@ -139,6 +140,20 @@ export function MainWindow() {
         lost > 0 ? { label: tr("打开词典库"), run: () => setLibraryOpen(true) } : null,
       );
     });
+    // 刚换过数据文件夹：放回界面偏好，说一声结果
+    void (async () => {
+      const r = await locationResult().catch(() => null);
+      if (!r) return;
+      if (r.error) return toast(tr("数据没有搬成，还在原来的位置"), r.error);
+      if (r.prefs) applyPrefs(r.prefs);
+      await refreshDicts();
+      const lost = useDicts.getState().dicts.filter((d) => d.missing).length;
+      toast(
+        r.used ? tr("现在用的是这个文件夹里的数据") : tr("数据已经搬好"),
+        lost > 0 ? tr("有 {n} 部词典找不到文件。", { n: lost }) : r.dir,
+        lost > 0 ? { label: tr("打开词典库"), run: () => setLibraryOpen(true) } : null,
+      );
+    })();
     // 资源管理器右键「用 Lens 打开」：启动时取一次，开着时收到事件再取
     const openPending = () => {
       void takePendingArticle().then(

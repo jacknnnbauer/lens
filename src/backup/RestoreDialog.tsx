@@ -7,19 +7,13 @@ import { backupRestore, type BackupCounts, type BackupManifest } from "../ipc/ba
 import dialog from "../weekly/WeeklyDialog.module.css";
 import { when } from "./backup";
 import styles from "./Backup.module.css";
+import { CountsTable } from "./CountsTable";
 
 export interface Candidate {
   path: string;
   backup: BackupManifest;
   now: BackupCounts;
 }
-
-const ROWS: Array<[keyof BackupCounts, string]> = [
-  ["words", "生词本"],
-  ["highlights", "划线"],
-  ["texts", "书和文章"],
-  ["lookups", "查词记录"],
-];
 
 export function RestoreDialog({ candidate: { path, backup, now }, onClose }: { candidate: Candidate; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null);
@@ -55,24 +49,7 @@ export function RestoreDialog({ candidate: { path, backup, now }, onClose }: { c
         <h2 id="restore-title" className={styles.title}>
           {tr("用这份备份换掉现在的数据？")}
         </h2>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <td />
-              <th scope="col">{tr("备份（{when}）", { when: when(backup.createdAt) })}</th>
-              <th scope="col">{tr("现在")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {ROWS.map(([key, name]) => (
-              <tr key={key}>
-                <th scope="row">{tr(name)}</th>
-                <td>{backup.counts[key].toLocaleString()}</td>
-                <td>{now[key].toLocaleString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <CountsTable left={[tr("备份（{when}）", { when: when(backup.createdAt) }), backup.counts]} right={[tr("现在"), now]} />
         <p className={styles.note}>{tr("现在的数据会先自动存一份，恢复错了可以再换回来。这台电脑上原有的书不会删。")}</p>
         {!backup.books && <p className={styles.note}>{tr("这份备份不含书的原文件：这台电脑上没有的书，要重新导入一次才能打开，划线和进度都在。")}</p>}
         {error && (

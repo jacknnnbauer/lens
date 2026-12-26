@@ -29,6 +29,7 @@ small.error {
 
 .title {
   margin: 4px 0 0;
+  font-family: var(--font-ui);
   font-size: 16px;
   color: var(--text);
 }
@@ -66,4 +67,38 @@ small.error {
   font-size: 13px;
   line-height: 1.6;
   color: var(--sub);
+}
+
+.below {
+  display: block;
+  margin-top: 4px;
+}
+
+.path {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.caution {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--warn);
+}
+
+.progress {
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform 0.2s ease-out;
 }

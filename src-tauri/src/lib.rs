@@ -35,6 +35,7 @@ mod hanzi;
 mod headword;
 mod i18n;
 mod lemma;
+mod location;
 mod logging;
 mod online;
 mod portable;
@@ -273,17 +274,14 @@ pub fn run() {
     }
     let mut context = tauri::generate_context!();
     // 便携版、微软商店版各用自己的单实例标识和网页数据目录，不和安装版互相干扰
-    let separate = portable.is_some() || store::packaged();
     if let Some(base) = portable {
         context.config_mut().identifier = portable::identifier(base);
     } else if store::packaged() {
         context.config_mut().identifier = "com.lens.app.store".into();
     }
-    if separate {
-        // 主窗口改到 setup 里创建，才能指定数据目录
-        for window in &mut context.config_mut().app.windows {
-            window.create = false;
-        }
+    // 主窗口改到 setup 里创建：先定下数据文件夹，才知道网页数据放哪
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
     }
     let mut builder = tauri::Builder::default();
     // 只允许一个实例：再次打开时把已有的主窗口拿到前台（必须最先注册）。
@@ -353,14 +351,8 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(protocol::handle(&app, &path)));
         })
         .setup(move |app| {
-            if separate {
-                let windows = app.config().app.windows.clone();
-                for config in &windows {
-                    portable::window(WebviewWindowBuilder::from_config(app.handle(), config)?).build()?;
-                }
-            }
             // LENS_DATA_DIR：开发时与已安装的版本隔开数据（配合 WEBVIEW2_USER_DATA_FOLDER）
-            let root = match (std::env::var_os("LENS_DATA_DIR"), portable) {
+            let home = match (std::env::var_os("LENS_DATA_DIR"), portable) {
                 (Some(dir), _) => std::path::PathBuf::from(dir),
                 (None, Some(base)) => portable::data_dir(base),
                 // 商店版用包自己的文件夹，和安装版的数据分开（见 store.rs）
@@ -369,7 +361,11 @@ pub fn run() {
                     None => app.path().data_dir()?.join("Lens"),
                 },
             };
-            std::fs::create_dir_all(&root)?;
+            let opened = location::start(home, commands::location::movable())?;
+            let root = opened.root.clone();
+            for config in &app.config().app.windows.clone() {
+                portable::window(WebviewWindowBuilder::from_config(app.handle(), config)?).build()?;
+            }
             let guard = logging::init(&root.join("logs"))?;
             logging::install_panic_hook();
             fatal::set_log_dir(root.join("logs"));
@@ -386,8 +382,16 @@ pub fn run() {
 
             let t_setup = std::time::Instant::now();
             let state = AppState::init(&root)?;
+            location::note_language();
             let schema = state.db.with_conn(db::migrations::current_version)?;
             let dicts = state.dicts.len()?;
+            // 刚搬过家：从新位置正常打开了，过一会儿再清理旧的，不和启动抢
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                if let Some(freed) = location::transfer::clean(&opened.home, &opened.root) {
+                    tracing::info!(mb = freed >> 20, "旧位置的数据已清理");
+                }
+            });
             tracing::info!(root = %state.root.display(), version = env!("CARGO_PKG_VERSION"), schema, dicts, "Lens 启动");
             let capture_settings = state.settings.get()?.capture;
             app.manage(state);
@@ -481,6 +485,10 @@ pub fn run() {
             commands::backup::backup_inspect,
             commands::backup::backup_restore,
             commands::backup::restored_take,
+            commands::location::location_plan,
+            commands::location::location_change,
+            commands::location::location_cancel,
+            commands::location::location_result,
             commands::settings::save_custom_theme,
             commands::settings::delete_custom_theme,
             commands::settings::export_theme,

@@ -408,8 +408,14 @@ pub fn error_chain(e: &dyn std::error::Error) -> String {
     parts.join("：")
 }
 
+/// 是不是 Ollama：选了它，或者自定义地址用的是它的端口（比如局域网里另一台电脑）
+fn is_ollama(conn: &Conn) -> bool {
+    conn.service == "ollama" || conn.endpoint.contains(":11434/")
+}
+
 /// 按服务调整请求：DeepSeek 原样；其他服务的免费、本机模型常是推理模型，先写一长段思考，
-/// 输出上限放宽到 2 倍（最多 16000；放得太宽，慢的推理模型会想好几分钟）；OpenRouter 再把推理压到最低
+/// 输出上限放宽到 2 倍（最多 16000；放得太宽，慢的推理模型会想好几分钟）；OpenRouter 再把推理压到最低；
+/// Ollama 直接关掉思考（qwen3 这类模型默认开着，思考也算在上限里，常常没写到答案就满了）
 pub fn tuned(conn: &Conn, body: &Value) -> Value {
     let mut b = body.clone();
     if conn.service == "deepseek" {
@@ -420,6 +426,9 @@ pub fn tuned(conn: &Conn, body: &Value) -> Value {
     }
     if conn.service == "openrouter" {
         b["reasoning"] = json!({ "effort": "low" });
+    }
+    if is_ollama(conn) {
+        b["reasoning_effort"] = json!("none");
     }
     b
 }
@@ -446,8 +455,8 @@ async fn post(conn: &Conn, body: &Value, timeout: Duration) -> Result<(u16, Stri
     Ok((status, text))
 }
 
-/// 不是每家都认的参数：JSON 模式、翻译模型的采样参数
-const OPTIONAL: [&str; 3] = ["response_format", "top_k", "repetition_penalty"];
+/// 不是每家都认的参数：JSON 模式、翻译模型的采样参数、关掉思考
+const OPTIONAL: [&str; 4] = ["response_format", "top_k", "repetition_penalty", "reasoning_effort"];
 
 /// 发请求并取回 JSON 响应。有的服务或模型不支持 JSON 模式（response_format）：
 /// 被拒绝时去掉这一项再试一次（提示里本来就写了要输出 JSON）
@@ -519,7 +528,7 @@ pub async fn generate(db: &crate::db::Db, conn: &Conn, label: &str, body: &Value
 fn settle_text(db: &Connection, ai: &Conn, label: &str, v: &Value, now: i64) -> Result<(String, f64)> {
     let cost = record_for(db, &ai.name, &ai.model, label, usage_of(v), now)?;
     if v.pointer("/choices/0/finish_reason").and_then(Value::as_str) == Some("length") {
-        return Err(truncated_error());
+        return Err(truncated_error(ai, v));
     }
     let out = v
         .pointer("/choices/0/message/content")
@@ -530,13 +539,32 @@ fn settle_text(db: &Connection, ai: &Conn, label: &str, v: &Value, now: i64) -> 
     Ok((out.to_string(), cost))
 }
 
-fn truncated_error() -> Error {
-    Error::Online(crate::i18n::t("输出被截断，请重试", "The output was cut off. Please try again").into())
+const CUT_OFF: (&str, &str) = ("输出被截断", "The output was cut off");
+
+/// 写到上限还没写完：说清楚写了多少，是不是花在思考上了
+fn truncated_error(ai: &Conn, v: &Value) -> Error {
+    let msg = |p: &str| v.pointer(p).and_then(Value::as_str).unwrap_or_default();
+    let thinking = !msg("/choices/0/message/reasoning").is_empty()
+        || !msg("/choices/0/message/reasoning_content").is_empty()
+        || msg("/choices/0/message/content").contains("<think>");
+    let used = usage_of(v).output;
+    let head = crate::i18n::t(CUT_OFF.0, CUT_OFF.1);
+    let why = if thinking {
+        crate::tf!(
+            "模型在思考上用完了额度（{} token），没写完答案。请在 {} 里关掉思考，或换一个不带思考的模型",
+            "the model spent its allowance ({} tokens) thinking and never finished the answer. Turn thinking off in {}, or pick a model without it",
+            used,
+            ai.name
+        )
+    } else {
+        crate::tf!("写了 {} token 还没写完。请重试，或换一个模型", "it stopped after {} tokens. Try again, or pick another model", used)
+    };
+    Error::Online(format!("{head}{}{why}", crate::i18n::t("：", ": ")))
 }
 
 /// 是不是「输出超过 max_tokens 被截断」：调用方可以把请求拆小再试
 pub fn is_truncated(e: &Error) -> bool {
-    matches!((e, &truncated_error()), (Error::Online(a), Error::Online(b)) if a == b)
+    matches!(e, Error::Online(m) if m.starts_with(CUT_OFF.0) || m.starts_with(CUT_OFF.1))
 }
 
 /// 通用的 JSON 输出调用（读前导读、精读本、拆解、英文怎么说用）：`system`、`user` 两段提示，JSON 模式输出
@@ -867,6 +895,45 @@ mod tests {
         let b = tuned(&ol, &body);
         assert_eq!(b["max_tokens"], 6000);
         assert!(b.get("reasoning").is_none());
+    }
+
+    #[test]
+    fn ollama_is_asked_not_to_think() -> Result<()> {
+        let body = json!({"model": "m", "max_tokens": 1500});
+        let effort = |json: &str| tuned(&connect(&cfg(json), Some("k".into())).unwrap(), &body).get("reasoning_effort").cloned();
+        assert_eq!(effort(r#"{"service":"ollama"}"#), Some(json!("none")));
+        // 自定义服务填的是 Ollama 的地址（比如局域网里另一台电脑）
+        assert_eq!(effort(r#"{"service":"custom","baseUrl":"http://192.168.1.5:11434/v1","serviceModel":"m"}"#), Some(json!("none")));
+        for other in [r#"{"service":"deepseek"}"#, r#"{"service":"openrouter"}"#, r#"{"service":"custom","baseUrl":"https://x.test/v1","serviceModel":"m"}"#] {
+            assert_eq!(effort(other), None, "{other}");
+        }
+        // 不认这一项的旧版 Ollama：去掉再发
+        let db = crate::db::Db::open_in_memory()?;
+        let (url, server) = fake_service(vec![(400, "{}".into()), said("{\"zh\":\"好\"}")]);
+        let conn = Conn { service: "ollama", ..connect(&cfg(&format!(r#"{{"service":"custom","baseUrl":"{url}","serviceModel":"m"}}"#)), None)? };
+        tauri::async_runtime::block_on(complete_json(&db, &conn, "x", "S", "U", "F", 500, Duration::from_secs(5)))?;
+        let got = server.join().unwrap();
+        assert_eq!(got[0]["reasoning_effort"], "none");
+        assert!(got[1].get("reasoning_effort").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_cut_off_reply_says_why() -> Result<()> {
+        let db = crate::db::Db::open_in_memory()?;
+        let conn = connect(&cfg(r#"{"service":"ollama"}"#), None)?;
+        let fail = |message: Value| {
+            let v = json!({"choices": [{"finish_reason": "length", "message": message}], "usage": {"prompt_tokens": 9, "completion_tokens": 3000}});
+            db.with_conn(|c| settle_text(c, &conn, "x", &v, 0)).unwrap_err()
+        };
+        for thinking in [json!({"content": "", "reasoning": "想"}), json!({"content": "", "reasoning_content": "想"}), json!({"content": "<think>想"})] {
+            let e = fail(thinking);
+            assert!(is_truncated(&e) && e.to_string().contains("思考") && e.to_string().contains("3000"), "{e}");
+        }
+        let e = fail(json!({"content": "{", "reasoning": ""}));
+        assert!(is_truncated(&e) && !e.to_string().contains("思考") && e.to_string().contains("3000"), "{e}");
+        assert!(!is_truncated(&Error::Online("别的错".into())));
+        Ok(())
     }
 
     #[test]

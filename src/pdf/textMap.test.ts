@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findQuote, fold, joinLines, mergeLines, outward } from "./textMap";
+import { crosses, findQuote, fold, joinLines, mergeLines, outward } from "./textMap";
 
 const find = (text: string, quote: string, prefix = "", suffix = "", partial = false) => {
   const r = findQuote(text, fold(text), { quote, prefix, suffix }, partial);
@@ -63,6 +63,32 @@ describe("findQuote", () => {
     expect(find("𝐀𝐁 say hello there", "hello there")).toBe("hello there");
     expect(find("say 𝐀𝐁", "say ab")).toBe("say 𝐀𝐁");
   });
+});
+
+it("the quote's own punctuation at both ends is part of the match", () => {
+  const page = 'He sat down. \u201cThe lamps went out,\nand no one saw it!\u201d Then (quietly) he left.';
+  const hit = (quote: string) => {
+    const at = findQuote(page, fold(page), { quote, prefix: "", suffix: "" });
+    return at && page.slice(...at);
+  };
+  expect(hit('"The lamps went out, and no one saw it!"')).toBe("\u201cThe lamps went out,\nand no one saw it!\u201d");
+  expect(hit("The lamps went out, and no one saw it")).toBe("The lamps went out,\nand no one saw it");
+  expect(hit("he left.")).toBe("he left.");
+  // half of a sentence that runs on to the next page: nothing is added where it is cut
+  const cut = "A long walk home, in the rain,";
+  const part = findQuote(cut, fold(cut), { quote: "A long walk home, in the rain, was all they had left.", prefix: "", suffix: "" }, true);
+  expect(part && cut.slice(...part)).toBe("A long walk home, in the rain");
+});
+
+it("a sentence cut by the page edge continues on the next page; one that only begins alike does not", () => {
+  const q = { quote: "The night watchman quarrelled about the harbour wall until the lamps went out.", prefix: "", suffix: "" };
+  const page = (t: string) => ({ text: t, folded: fold(t) });
+  const a = page("He slept. The night watchman quarrelled about the har- 12");
+  const b = page("Tales bour wall until the lamps went out. Then it rained for days on end, and nobody left the house.");
+  const alike = page("It rained. The night watchman sketched the winter market until the story spread.");
+  expect(crosses(q, a, b)).toBe(true);
+  expect(crosses(q, alike, b)).toBe(false);
+  expect(crosses(q, alike, page("Nothing of the kind."))).toBe(false);
 });
 
 it("joinLines puts broken words back together", () => {

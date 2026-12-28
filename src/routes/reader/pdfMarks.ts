@@ -3,7 +3,7 @@
 
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import type { Annotation } from "../../ipc/annotations";
-import { findQuote, fold, mergeLines, outward, type Box, type Folded, type Quote } from "../../pdf/textMap";
+import { crosses, findQuote, fold, mergeLines, outward, type Box, type Folded, type Quote } from "../../pdf/textMap";
 import { layerText, rangeOf, selectedPart, type LayerText } from "../../pdf/pageLayer";
 import { pagesOf, selectionText, type PageSelection } from "../../pdf/pageAnchor";
 import { pageFor } from "../../pdf/viewMap";
@@ -38,6 +38,8 @@ export class PdfMarks {
   private find: SearchResults | null = null;
   private now: { page: number; goal: PdfGoal } | null = null;
   private pages = new Map<number, PageText>();
+  /** 「第几页:哪条标注」是不是跨页的半句 */
+  private halves = new Map<string, boolean>();
   private folds = new Map<number, Promise<{ text: string; folded: Folded }>>();
   private landing: { page: number; goal: PdfGoal } | null = null;
   private seq = 0;
@@ -82,7 +84,27 @@ export class PdfMarks {
   /** 这条标注画在这一页的哪一段 */
   private spot(a: Annotation, n: number, t: PageText): [number, number] | null {
     const [from, to] = a.page !== null ? [a.page, a.page + 1] : pagesOf(this.pdfPages, a.chapter, this.doc.numPages);
-    return n >= from && n <= to ? findQuote(t.text, t.folded, a, true) : null;
+    if (n < from || n > to) return null;
+    const whole = findQuote(t.text, t.folded, a);
+    if (whole) return whole;
+    const part = findQuote(t.text, t.folded, a, true);
+    if (!part) return null;
+    // 只露出一半：看过前后页，确实是同一句才画
+    const key = `${n}:${a.id}`;
+    const sure = this.halves.get(key);
+    if (sure === undefined) {
+      this.halves.set(key, false);
+      void this.isHalf(a, n).then((yes) => {
+        this.halves.set(key, yes);
+        if (yes) this.paint(n);
+      });
+    }
+    return sure ? part : null;
+  }
+
+  private async isHalf(a: Annotation, n: number): Promise<boolean> {
+    const [prev, here, next] = await Promise.all([n - 1, n, n + 1].map((k) => (k >= 1 && k <= this.doc.numPages ? this.textOf(k).catch(() => null) : null)));
+    return !!here && ((!!next && crosses(a, here, next)) || (!!prev && crosses(a, prev, here)));
   }
 
   private paint(n: number) {

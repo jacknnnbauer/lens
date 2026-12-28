@@ -78,11 +78,25 @@ const only = (hay: string, part: string) => {
 export function findQuote(text: string, folded: Folded, q: Quote, partial = false): [number, number] | null {
   const parts = [q.quote, q.prefix, q.suffix].map(fold);
   const same = search(text, folded, parts, partial);
-  if (same) return same;
+  if (same) return withEdges(text, same, q.quote, parts[0].key);
   // 注号在一边有、一边没有：字够多时不算数字再比一遍（有注号的地方才会差这几个字，年份、数量都在前一遍比过了）
   const words = parts.map(withoutDigits);
   if (words[0].key.length < SURE) return null;
-  return search(text, withoutDigits(folded), words, partial);
+  const at = search(text, withoutDigits(folded), words, partial);
+  return at && withEdges(text, at, q.quote, words[0].key);
+}
+
+const EDGE = 4;
+const mark = (c: string | undefined) => !!c && /[\p{P}\p{S}]/u.test(c);
+
+/** 比的时候没算标点：这段话自己首尾带着的引号、句号补回来（只露出一半的那头不补） */
+function withEdges(text: string, [start, end]: [number, number], quote: string, key: string): [number, number] {
+  const found = fold(text.slice(start, end)).key;
+  let lead = found.slice(0, EDGE) === key.slice(0, EDGE) ? (quote.trim().match(/^[\p{P}\p{S}]+/u)?.[0].length ?? 0) : 0;
+  let tail = found.slice(-EDGE) === key.slice(-EDGE) ? (quote.trim().match(/[\p{P}\p{S}]+$/u)?.[0].length ?? 0) : 0;
+  for (; lead > 0 && mark(text[start - 1]); lead--) start--;
+  for (; tail > 0 && mark(text[end]); tail--) end++;
+  return [start, end];
 }
 
 function search(text: string, folded: Folded, [quote, prefix, suffix]: Folded[], partial: boolean): [number, number] | null {
@@ -134,6 +148,18 @@ function search(text: string, folded: Folded, [quote, prefix, suffix]: Folded[],
     if (want.length - k >= LONG || a <= MARGIN) return [folded.at[a], lastOf(folded, tail + PART - 1, text)];
   }
   return null;
+}
+
+/** 一句话真的跨在这两页上（前一页是开头、后一页是结尾，合起来差不多是整句），不只是开头几个字一样 */
+export function crosses(q: Quote, before: { text: string; folded: Folded }, after: { text: string; folded: Folded }): boolean {
+  const whole = fold(q.quote).key.length;
+  let got = 0;
+  for (const p of [before, after]) {
+    const at = findQuote(p.text, p.folded, q, true);
+    if (!at) return false;
+    got += fold(p.text.slice(...at)).key.length;
+  }
+  return got >= whole * 0.9 && got <= whole * 1.1;
 }
 
 /** 从原版页面选出来的文字：行尾断开的词接上，换行当空格 */

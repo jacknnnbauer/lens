@@ -6,13 +6,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { colorName, renameColor, useColorNames, type ColorNames } from "../../annotations/colorNames";
 import { ContextMenu, menuPoint, type MenuAt } from "../../components/ContextMenu";
 import { tr } from "../../i18n";
-import { ANNOTATION_COLORS, listAllAnnotations, setAnnotationNote, type AnnotationColor, type Excerpt } from "../../ipc/annotations";
+import { ANNOTATION_COLORS, deleteAnnotation, listAllAnnotations, setAnnotationNote, type AnnotationColor, type Excerpt } from "../../ipc/annotations";
 import { openBook, setBookPdfState, setBookProgress } from "../../ipc/articles";
 import { isoDate } from "../../export-templates/template";
 import { useQuoteCard } from "../../quoteCard/QuoteCardDialog";
 import { useReader } from "../../stores/reader";
 import { useRoute } from "../../stores/route";
 import { useSettings } from "../../stores/settings";
+import { toast } from "../../stores/toast";
 import { chapterTitle, dailyPicks, filterExcerpts, groupExcerpts } from "./excerpts";
 import styles from "./ExcerptsView.module.css";
 
@@ -21,6 +22,8 @@ const CLICK_MS = 240;
 
 /** 跳回书里：书先换到那一章，排好版后找到这一句闪一下。PDF 书用上次用的视图；只在原版页面上的那种总是开原版页面 */
 async function openAt(e: Excerpt) {
+  // 从 Kindle 导入的，那本书还不在书架上
+  if (e.id < 0) return toast(tr("书架上没有这本书，或者里面找不到这一句。导入这本书后会自动对上。"));
   const info = await openBook(e.articleId).catch(() => null);
   if (info) {
     await setBookProgress(e.articleId, e.chapter, 0);
@@ -69,6 +72,15 @@ export function ExcerptsView({ active, search, onItems }: { active: boolean; sea
     try {
       const row = await setAnnotationNote(e.id, note);
       setItems((list) => list?.map((x) => (x.id === e.id ? { ...x, note: row.note, updatedAt: row.updatedAt } : x)) ?? null);
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  const remove = async (id: number) => {
+    try {
+      await deleteAnnotation(id);
+      setItems((list) => list?.filter((x) => x.id !== id) ?? null);
     } catch (err) {
       setError(String(err));
     }
@@ -162,6 +174,8 @@ export function ExcerptsView({ active, search, onItems }: { active: boolean; sea
               run: () => useQuoteCard.getState().show({ quote: menu.e.quote, note: menu.e.note, title: menu.e.title, chapter: chapterTitle(menu.e) }),
             },
             { key: "note", label: tr("改批注"), run: () => setEditing(menu.e.id) },
+            // 在书里的到书里删；还没对上书的只能在这里删
+            ...(menu.e.id < 0 ? [{ key: "delete", label: tr("删除"), run: () => void remove(menu.e.id) }] : []),
           ]}
         />
       )}

@@ -76,7 +76,8 @@ fn now_ms() -> i64 {
 }
 
 fn get(conn: &Connection, id: i64) -> Result<Option<Annotation>> {
-    Ok(conn.query_row(&format!("SELECT {COLS} FROM annotation WHERE id = ?1"), params![id], row).optional()?)
+    let sql = if id < 0 { format!("SELECT {KINDLE_COLS} FROM kindle_mark m WHERE m.id = ?1") } else { format!("SELECT {COLS} FROM annotation WHERE id = ?1") };
+    Ok(conn.query_row(&sql, params![id.abs()], row).optional()?)
 }
 
 pub fn list(conn: &Connection, article_id: i64) -> Result<Vec<Annotation>> {
@@ -109,7 +110,22 @@ pub fn list_all(conn: &Connection) -> Result<Vec<Excerpt>> {
     let rows = st
         .query_map([], |r| Ok(Excerpt { annotation: row(r)?, title: r.get(11)?, author: r.get(12)?, chapter_title: r.get(13)? }))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
+    // 从 Kindle 导入、书还不在书架上的排在后面
+    let mut st = conn.prepare(&format!("SELECT {KINDLE_COLS}, m.title, m.author FROM kindle_mark m ORDER BY 2 DESC, m.loc, m.created_at, m.id"))?;
+    let waiting = st.query_map([], |r| Ok(Excerpt { annotation: row(r)?, title: r.get(11)?, author: r.get(12)?, chapter_title: None }))?;
+    let mut out = rows;
+    for w in waiting {
+        out.push(w?);
+    }
+    Ok(out)
+}
+
+/// kindle_mark 借用批注的样子：编号用负数；同一本书的 article_id 也是同一个负数（书里最早那条的编号）
+const KINDLE_COLS: &str = "-m.id, -(SELECT MIN(b.id) FROM kindle_mark b WHERE b.title = m.title), 0, m.quote, '', '', m.color, m.note, m.created_at, m.updated_at, NULL";
+
+/// 编号落在哪张表：负数是等着挂到书上的 Kindle 标注
+fn table(id: i64) -> (&'static str, i64) {
+    if id < 0 { ("kindle_mark", -id) } else { ("annotation", id) }
 }
 
 pub fn add(conn: &Connection, a: &NewAnnotation) -> Result<Annotation> {
@@ -125,12 +141,13 @@ pub fn add(conn: &Connection, a: &NewAnnotation) -> Result<Annotation> {
 
 /// `color` / `note` 为 None 表示不改；`note: Some(None)` 表示清掉笔记
 pub fn update(conn: &Connection, id: i64, color: Option<&str>, note: Option<Option<&str>>) -> Result<Annotation> {
+    let (table, key) = table(id);
     if let Some(c) = color {
         check_color(c)?;
-        conn.execute("UPDATE annotation SET color = ?2, updated_at = ?3 WHERE id = ?1", params![id, c, now_ms()])?;
+        conn.execute(&format!("UPDATE {table} SET color = ?2, updated_at = ?3 WHERE id = ?1"), params![key, c, now_ms()])?;
     }
     if let Some(n) = note {
-        conn.execute("UPDATE annotation SET note = ?2, updated_at = ?3 WHERE id = ?1", params![id, clean_note(n), now_ms()])?;
+        conn.execute(&format!("UPDATE {table} SET note = ?2, updated_at = ?3 WHERE id = ?1"), params![key, clean_note(n), now_ms()])?;
     }
     get(conn, id)?.ok_or_else(|| Error::Other(crate::i18n::t("这条批注已被删除", "This annotation has been deleted").into()))
 }
@@ -138,7 +155,8 @@ pub fn update(conn: &Connection, id: i64, color: Option<&str>, note: Option<Opti
 /// 删掉，返回删掉的那条（给撤销用）
 pub fn delete(conn: &Connection, id: i64) -> Result<Option<Annotation>> {
     let old = get(conn, id)?;
-    conn.execute("DELETE FROM annotation WHERE id = ?1", params![id])?;
+    let (table, key) = table(id);
+    conn.execute(&format!("DELETE FROM {table} WHERE id = ?1"), params![key])?;
     Ok(old)
 }
 

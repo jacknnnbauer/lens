@@ -159,7 +159,7 @@ export function ReviewSession({ onExit, onLookup }: Props) {
           >
             {item.word.contexts[0] ? (
               <span className={styles.quote}>
-                “<Sentence ctx={item.word.contexts[0]} />”
+                <Sentence ctx={item.word.contexts[0]} />
               </span>
             ) : (
               <span className={styles.bare}>{item.word.lemma}</span>

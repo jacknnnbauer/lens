@@ -45,5 +45,31 @@ export function locate(text: string, a: Anchor): [number, number] | null {
     const score = pre + suf;
     if (!best || score > best.score || (score === best.score && pre > best.pre)) best = { at, score, pre };
   }
-  return best ? [best.at, best.at + a.quote.length] : null;
+  return best ? [best.at, best.at + a.quote.length] : locateLoosely(text, a.quote);
+}
+
+/** 空白、软连字符、零宽字符：换一版排版就会变，比原文时不算 */
+const LOOSE = /[\s\u00ad\u200b-\u200d\ufeff]/;
+
+function squeeze(text: string): { text: string; at: number[] } {
+  let out = "";
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (LOOSE.test(text[i])) continue;
+    out += text[i];
+    at.push(i);
+  }
+  return { text: out, at };
+}
+
+/** 一章里常有好几条要这样找，正文只压一次 */
+let squeezed: { of: string; text: string; at: number[] } | null = null;
+
+/** 字都对、只有空白不同（Kindle 上的标注、重新导入的另一版） */
+function locateLoosely(text: string, quote: string): [number, number] | null {
+  const q = squeeze(quote).text;
+  if (!q) return null;
+  if (squeezed?.of !== text) squeezed = { of: text, ...squeeze(text) };
+  const i = squeezed.text.indexOf(q);
+  return i < 0 ? null : [squeezed.at[i], squeezed.at[i + q.length - 1] + 1];
 }

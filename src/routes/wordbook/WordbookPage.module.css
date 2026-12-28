@@ -197,6 +197,9 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px 16px;
   padding: 14px 16px 14px 20px;
+  /* 几千个词也不卡：看不见的行先不排版 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 92px;
 }
 
 .row + .row {

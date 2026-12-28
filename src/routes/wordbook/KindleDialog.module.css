@@ -1,0 +1,44 @@
+.hint {
+  margin: 0;
+  line-height: 1.7;
+  color: var(--sub);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  cursor: pointer;
+}
+
+.row input {
+  align-self: center;
+  margin: 0;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title small {
+  margin-left: 8px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.row > span:last-child {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--sub);
+}

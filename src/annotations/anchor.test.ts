@@ -46,6 +46,13 @@ describe("locate", () => {
     expect(locate(edited, a)).toEqual([hits[2], hits[2] + 6]);
   });
 
+  it("finds_a_quote_that_differs_only_in_spacing", () => {
+    const text = "So we beat on,\n  boats against the cur\u00adrent, borne back";
+    const at = locate(text, { quote: "on, boats against the current", prefix: "", suffix: "" })!;
+    expect(text.slice(...at)).toBe("on,\n  boats against the cur\u00adrent");
+    expect(locate(text, { quote: "\u00a0", prefix: "", suffix: "" })).toBeNull();
+  });
+
   it("returns_null_when_quote_changed", () => {
     const s = TEXT.indexOf("foolishness");
     const a = makeAnchor(TEXT, s, s + 11);

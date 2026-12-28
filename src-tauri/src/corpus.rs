@@ -322,6 +322,10 @@ pub fn touch() {
             if let Err(e) = sync(&app.state::<AppState>()) {
                 tracing::warn!(error = %e, "书库例句：同步索引失败");
             }
+            // 新来的书正好有 Kindle 标注在等它
+            if let Err(e) = crate::kindle::marks::settle(&app.state::<AppState>()) {
+                tracing::warn!(error = %e, "Kindle：标注挂到书上失败");
+            }
         }
         RUNNING.store(false, Ordering::SeqCst);
         // 结束前又有新改动、但没赶上这一轮

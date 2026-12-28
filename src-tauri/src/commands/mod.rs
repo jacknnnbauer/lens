@@ -10,6 +10,7 @@ pub mod digest;
 pub mod export;
 pub mod fulltext;
 pub mod history;
+pub mod kindle;
 pub mod location;
 pub mod lookup;
 pub mod online;

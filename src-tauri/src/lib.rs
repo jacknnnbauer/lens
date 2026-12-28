@@ -34,6 +34,7 @@ mod gloss;
 mod hanzi;
 mod headword;
 mod i18n;
+mod kindle;
 mod lemma;
 mod location;
 mod logging;
@@ -623,6 +624,9 @@ pub fn run() {
             commands::history::lookup_count,
             commands::history::extend_context,
             commands::history::get_context,
+            commands::kindle::kindle_find,
+            commands::kindle::kindle_preview,
+            commands::kindle::kindle_import,
             commands::words::save_word,
             commands::words::word_id,
             commands::words::list_words,

@@ -37,10 +37,15 @@ pub fn insert_context(conn: &Connection, c: &NewContext) -> Result<i64> {
         conn.execute("UPDATE context SET created_at = ?2, article_id = COALESCE(?3, article_id) WHERE id = ?1", params![id, now_ms(), c.article_id])?;
         return Ok(id);
     }
+    add_context(conn, c, now_ms())
+}
+
+/// 新加一条语境，时间由调用的人给（从别处导入的用当时的时间）
+pub fn add_context(conn: &Connection, c: &NewContext, at: i64) -> Result<i64> {
     conn.execute(
         "INSERT INTO context (lemma, surface, sentence, hl_start, hl_end, app, window_title, url, method, article_id, created_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-        params![c.lemma, c.surface, c.sentence, c.hl_start, c.hl_end, c.app, c.window_title, c.url, c.method, c.article_id, now_ms()],
+        params![c.lemma, c.surface, c.sentence, c.hl_start, c.hl_end, c.app, c.window_title, c.url, c.method, c.article_id, at],
     )?;
     Ok(conn.last_insert_rowid())
 }

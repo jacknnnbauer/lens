@@ -271,6 +271,37 @@ pub async fn word_family_ai(state: State<'_, AppState>, query: String, force: bo
     Ok(saved.into_family(&word))
 }
 
+/// 第一段中文释义，和它出自哪本词典
+fn first_gloss(dicts: &[LoadedDict], wordnet: Option<&crate::wordnet::WordNet>, word: &str) -> Option<(String, String)> {
+    let gloss_of = |w: &str| {
+        dicts.iter().find_map(|d| {
+            d.source
+                .lookup(w)
+                .ok()?
+                .iter()
+                .find_map(|e| {
+                    let (crate::dict::EntryBody::Html(t) | crate::dict::EntryBody::Text(t)) = &e.body;
+                    crate::gloss::chinese_gloss(t)
+                })
+                .map(|g| (g, d.source.meta().name.clone()))
+        })
+    };
+    // 词典没收这个变形（corroded、tarnished）：用原形（corrode、tarnish）的释义；候选原形要在 WordNet 里
+    gloss_of(word).or_else(|| {
+        crate::batch::parse::suffix_candidates(word)
+            .into_iter()
+            .filter(|c| c != word && wordnet.is_none_or(|wn| wn.has(c)))
+            .find_map(|c| gloss_of(&c))
+    })
+}
+
+/// 一批词的简释（从别处导入生词时用）；词典里没有的不在结果里
+pub(crate) fn briefs(state: &AppState, words: &[String]) -> Result<std::collections::HashMap<String, String>> {
+    let dicts: Vec<LoadedDict> = locals(profile_sources(state)?).into_iter().filter(|d| !is_reference(d.source.meta())).collect();
+    let wordnet = state.wordnet();
+    Ok(words.iter().filter_map(|w| Some((w.clone(), first_gloss(&dicts, wordnet.as_deref(), w)?.0))).collect())
+}
+
 /// 词汇网络表格视图：每个词的词性（内置 WordNet）和第一段中文释义（当前配置组里的本地双解词典）。
 #[tauri::command]
 pub async fn word_glosses(state: State<'_, AppState>, words: Vec<String>) -> Result<Vec<crate::gloss::WordGloss>> {
@@ -285,27 +316,7 @@ pub async fn word_glosses(state: State<'_, AppState>, words: Vec<String>) -> Res
                     .as_ref()
                     .and_then(|wn| crate::wordnet::pos_labels(wn.poses(&word)))
                     .or_else(|| crate::gloss::pos_by_suffix(&word).map(str::to_string));
-                let gloss_of = |w: &str| {
-                    dicts.iter().find_map(|d| {
-                        d.source
-                            .lookup(w)
-                            .ok()?
-                            .iter()
-                            .find_map(|e| {
-                                let (crate::dict::EntryBody::Html(t) | crate::dict::EntryBody::Text(t)) = &e.body;
-                                crate::gloss::chinese_gloss(t)
-                            })
-                            .map(|g| (g, d.source.meta().name.clone()))
-                    })
-                };
-                // 词典没收这个变形（corroded、tarnished）：用原形（corrode、tarnish）的释义；候选原形要在 WordNet 里
-                let gloss = gloss_of(&word).or_else(|| {
-                    crate::batch::parse::suffix_candidates(&word)
-                        .into_iter()
-                        .filter(|c| c != &word && wordnet.as_ref().is_none_or(|wn| wn.has(c)))
-                        .find_map(|c| gloss_of(&c))
-                });
-                let (gloss, dict) = gloss.unzip();
+                let (gloss, dict) = first_gloss(&dicts, wordnet.as_deref(), &word).unzip();
                 crate::gloss::WordGloss { word, pos, gloss, dict }
             })
             .collect()

@@ -169,6 +169,16 @@ pub fn all_lemmas(conn: &Connection) -> Result<Vec<(i64, String)>> {
     Ok(rows.collect::<std::result::Result<_, _>>()?)
 }
 
+/// 生词本里有这个词就补上空着的简释，没有就加一条。返回词 id。
+pub fn ensure(conn: &Connection, lemma: &str, brief: Option<&str>, at: i64) -> Result<i64> {
+    conn.execute("INSERT OR IGNORE INTO word (lemma, brief, created_at) VALUES (?1, ?2, ?3)", params![lemma, brief, at])?;
+    let id: i64 = conn.query_row("SELECT id FROM word WHERE lemma = ?1", params![lemma], |r| r.get(0))?;
+    if let Some(b) = brief.filter(|b| !b.trim().is_empty()) {
+        conn.execute("UPDATE word SET brief = ?2 WHERE id = ?1 AND (brief IS NULL OR brief = '')", params![id, b])?;
+    }
+    Ok(id)
+}
+
 /// 收藏（已收藏则合并）：补上简释、追加语境、追加标签。
 /// 没给 context_id 时，自动带上这个词最近一次划词捕获的语境句。返回词 id。
 pub fn save(
@@ -182,11 +192,7 @@ pub fn save(
         return Err(Error::Other("词为空".into()));
     }
     let tx = conn.unchecked_transaction()?;
-    tx.execute("INSERT OR IGNORE INTO word (lemma, brief, created_at) VALUES (?1, ?2, ?3)", params![lemma, brief, now_ms()])?;
-    let id: i64 = tx.query_row("SELECT id FROM word WHERE lemma = ?1", params![lemma], |r| r.get(0))?;
-    if let Some(b) = brief.filter(|b| !b.trim().is_empty()) {
-        tx.execute("UPDATE word SET brief = ?2 WHERE id = ?1 AND (brief IS NULL OR brief = '')", params![id, b])?;
-    }
+    let id = ensure(&tx, lemma, brief, now_ms())?;
     let context_id = match context_id {
         Some(c) => Some(c),
         None => tx

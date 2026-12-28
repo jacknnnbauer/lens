@@ -1,10 +1,11 @@
 // 生词本：收藏的词、语境句与来源、标签、熟悉度、语境卡。
 // 复习：「开始复习」进入 ReviewSession，调度由 Rust 的 FSRS 完成。
 
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { GrowthCard } from "../../components/vocab/GrowthCard";
 import { SourceLink, sourceText } from "../../components/SourceLink";
 import { CardWall } from "../../components/CardWall";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   deleteWord,
   editContextSentence,
@@ -30,6 +31,7 @@ import { toast } from "../../stores/toast";
 import { formatInterval, ReviewSession, startOfToday } from "./ReviewSession";
 import { Sentence } from "./Sentence";
 import { AnkiExportDialog } from "./AnkiExportDialog";
+import { KindleDialog } from "./KindleDialog";
 import { CardDefinition } from "../../components/CardDefinition";
 import { useDicts } from "../../stores/dicts";
 import { useSettings } from "../../stores/settings";
@@ -61,6 +63,8 @@ import { familiarWeight } from "../../headword/logic";
 import styles from "./WordbookPage.module.css";
 import { tr } from "../../i18n";
 
+/** 生词列表一次列多少 */
+const PAGE = 500;
 const SEARCH_DEBOUNCE_MS = 200;
 const STATUSES: Array<{ id: WordStatus | undefined; name: string }> = [
   { id: undefined, name: "全部" },
@@ -205,7 +209,7 @@ function ContextItem({ word, ctx, onChanged }: { word: Word; ctx: WordContext; o
         />
       ) : (
         <p className={styles.quote} title={tr("双击编辑这句")} onDoubleClick={() => start("sentence")}>
-          “<Sentence ctx={ctx} />”
+          <Sentence ctx={ctx} />
         </p>
       )}
       {editing === "sense" ? (
@@ -257,7 +261,7 @@ function ContextCard({ word, onLookup }: { word: Word; onLookup: (w: string) => 
         <>
           {ctx ? (
             <span className={styles.cardQuote}>
-              “<Sentence ctx={ctx} />”
+              <Sentence ctx={ctx} />
             </span>
           ) : (
             <span className={styles.cardWord} style={{ fontWeight: familiarWeight(word.familiarity) }}>{word.lemma}</span>
@@ -269,7 +273,7 @@ function ContextCard({ word, onLookup }: { word: Word; onLookup: (w: string) => 
           <span className={styles.cardWord} style={{ fontWeight: familiarWeight(word.familiarity) }}>{word.lemma}</span>
           {ctx && (
             <span className={styles.cardBackQuote}>
-              “<Sentence ctx={ctx} />”
+              <Sentence ctx={ctx} />
             </span>
           )}
         </>
@@ -278,6 +282,19 @@ function ContextCard({ word, onLookup }: { word: Word; onLookup: (w: string) => 
       {flipped && <CardDefinition word={word.lemma} onLookup={onLookup} />}
     </div>
   );
+}
+
+/** 列表末尾的标记：快滚到时接着往下列 */
+function More({ onReach }: { onReach: () => void }) {
+  const end = useRef<HTMLDivElement>(null);
+  const reach = useRef(onReach);
+  reach.current = onReach;
+  useEffect(() => {
+    const seen = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && reach.current(), { rootMargin: "800px" });
+    seen.observe(end.current!);
+    return () => seen.disconnect();
+  }, []);
+  return <div ref={end} />;
 }
 
 export function WordbookPage({ onLookup, active }: Props) {
@@ -296,10 +313,15 @@ export function WordbookPage({ onLookup, active }: Props) {
   const [counts, setCounts] = useState<ReviewCounts | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [kindle, setKindle] = useState<string[] | null>(null);
+
+  // 先列这么多，滚到底再接着往下列；换了筛选从头来
+  const [limit, setLimit] = useState(PAGE);
+  useEffect(() => setLimit(PAGE), [query, search]);
 
   const reload = useCallback(async () => {
     try {
-      const [w, t, s, rc] = await Promise.all([listWords({ ...query, search, limit: 500 }), listTags(), wordbookStats(), reviewCounts(startOfToday())]);
+      const [w, t, s, rc] = await Promise.all([listWords({ ...query, search, limit }), listTags(), wordbookStats(), reviewCounts(startOfToday())]);
       setWords(w);
       setTags(t);
       setStats(s);
@@ -308,13 +330,24 @@ export function WordbookPage({ onLookup, active }: Props) {
     } catch (e) {
       setError(String(e));
     }
-  }, [query, search]);
+  }, [query, search, limit]);
 
   useEffect(() => {
     if (!active || reviewing || view === "excerpts") return;
     const t = setTimeout(() => void reload(), search ? SEARCH_DEBOUNCE_MS : 0);
     return () => clearTimeout(t);
   }, [active, reload, search, reviewing, view]);
+
+  // 把 Kindle 上的 vocab.db、My Clippings.txt 拖进来
+  useEffect(() => {
+    if (!active || reviewing) return;
+    const off = getCurrentWebview().onDragDropEvent((e) => {
+      if (e.payload.type !== "drop") return;
+      const files = e.payload.paths.filter((p) => /\.(db|txt)$/i.test(p));
+      if (files.length > 0) setKindle(files);
+    });
+    return () => void off.then((f) => f());
+  }, [active, reviewing]);
 
   const setFamiliarity = async (w: Word, v: number) => {
     setWords((prev) => prev.map((x) => (x.id === w.id ? { ...x, familiarity: v } : x)));
@@ -397,7 +430,12 @@ export function WordbookPage({ onLookup, active }: Props) {
         <div className={styles.stats}>
           <div className={styles.stat}>
             <span>{tr("已收藏")}</span>
-            <strong>{stats.total}</strong>
+            <strong>
+              {stats.total}
+              <button type="button" className={styles.linkBtn} onClick={() => setKindle([])}>
+                {tr("从 Kindle 导入")}
+              </button>
+            </strong>
           </div>
           {counts && (
             <div className={styles.stat}>
@@ -507,7 +545,7 @@ export function WordbookPage({ onLookup, active }: Props) {
                   </div>
                   {ctx && (
                     <p className={styles.quote} data-word-lookup="">
-                      “<Sentence ctx={ctx} />”
+                      <Sentence ctx={ctx} />
                     </p>
                   )}
                   <div className={styles.meta}>
@@ -539,6 +577,8 @@ export function WordbookPage({ onLookup, active }: Props) {
       )}
         </>
       )}
+      {words.length >= limit && <More key={limit} onReach={() => setLimit((n) => n + PAGE)} />}
+      <KindleDialog from={kindle} onClose={() => setKindle(null)} onImported={() => void reload()} />
       <AnkiExportDialog open={exportOpen} onClose={() => setExportOpen(false)} query={{ status: query.status, tag: query.tag, search }} />
     </div>
   );

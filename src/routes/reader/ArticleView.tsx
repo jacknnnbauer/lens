@@ -288,7 +288,8 @@ export function ArticleView({ id, onBack }: Props) {
     setPdfView("reflow");
     pdfAt.current = null;
     // 每次打开都重新判断要不要前情提要（同一本书再打开一次也算）
-    recapChecked.current = null;
+    // 从摘录、语境句跳进来的是来看那一句，不出
+    recapChecked.current = useReader.getState().flash?.articleId === id ? id : null;
     openArticle(id).then(
       (a) => {
         if (!alive) return;

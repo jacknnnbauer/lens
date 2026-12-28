@@ -6,9 +6,14 @@
 .han {
   position: relative;
   display: inline-block;
-  width: 1em;
   text-align: center;
   transition: margin 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 得意黑一个字不到 1em 宽，平时按字体自己的宽度排；写笔顺要方格 */
+.han[data-drawn],
+.han[data-writing] {
+  width: 1em;
 }
 
 /* 左右拆开的字两边让一点，不碰到旁边的字 */

@@ -356,3 +356,13 @@ fn the_record_survives_notepad() {
     point_to(&p.home, &p.home).unwrap();
     assert!(!p.home.join(POINTER).exists());
 }
+
+#[test]
+fn a_system_without_file_locks_counts_as_held() {
+    use std::fs::TryLockError;
+    use std::io::ErrorKind;
+    assert!(held(Ok(())));
+    assert!(held(Err(TryLockError::Error(ErrorKind::Unsupported.into()))));
+    assert!(!held(Err(TryLockError::WouldBlock)));
+    assert!(!held(Err(TryLockError::Error(ErrorKind::PermissionDenied.into()))));
+}

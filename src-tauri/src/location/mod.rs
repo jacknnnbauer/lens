@@ -187,7 +187,16 @@ fn hold(dir: &Path, patience: Duration) -> Option<File> {
 
 fn try_hold(dir: &Path) -> Option<File> {
     let f = File::options().create(true).truncate(false).write(true).open(dir.join(LOCK)).ok()?;
-    f.try_lock().ok().map(|()| f)
+    held(f.try_lock()).then_some(f)
+}
+
+/// 安卓不支持文件锁（每次都是 Unsupported）：那里只会有一个 Lens，当作占住了，不能在启动时干等
+fn held(r: std::result::Result<(), fs::TryLockError>) -> bool {
+    match r {
+        Ok(()) => true,
+        Err(fs::TryLockError::Error(e)) => e.kind() == std::io::ErrorKind::Unsupported,
+        Err(fs::TryLockError::WouldBlock) => false,
+    }
 }
 
 fn in_use(dir: &Path) -> String {

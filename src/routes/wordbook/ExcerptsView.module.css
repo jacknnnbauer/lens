@@ -17,10 +17,8 @@
 
 /* ---------- 今日回顾 ---------- */
 .today {
-  padding: 14px 18px 6px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .today h2,

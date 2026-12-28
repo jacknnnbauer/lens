@@ -1,4 +1,6 @@
+/* 分隔线：底色是渐变的主题里，--line 会融进底色，改用淡一点的字色 */
 .column {
+  --rule: var(--line);
   width: 100%;
   max-width: 900px;
   margin: 0 auto;
@@ -6,6 +8,11 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+:global([data-theme="glass"]) .column,
+:global([data-theme="bloom"]) .column {
+  --rule: color-mix(in srgb, var(--text) 16%, transparent);
 }
 
 .head {
@@ -61,20 +68,20 @@
   box-shadow: 0 0 0 1px var(--line);
 }
 
+/* 一行数字，只用细线和下面隔开 */
 .stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 14px 28px;
+  padding: 10px 0 16px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
 }
 
 .stat span {
@@ -99,15 +106,24 @@
   color: var(--sub);
 }
 
+/* 能点开的数字 */
+.figure {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+}
+
 .frequent {
   margin: 0;
-  padding: 8px 12px;
+  padding: 0 0 16px;
   list-style: none;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  border: 1px dashed var(--line);
-  border-radius: 12px;
+  border-bottom: 1px solid var(--rule);
 }
 
 .frequent li {
@@ -121,6 +137,37 @@
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+
+/* 筛选：纯文字，选中的加粗 */
+.picks {
+  display: flex;
+  gap: 20px;
+}
+
+.picks button,
+.quiet {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--sub);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.picks button:hover,
+.quiet:hover,
+.quiet[aria-expanded="true"] {
+  color: var(--accent);
+}
+
+.picks button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.quiet {
+  padding: 6px 4px;
 }
 
 .sort {
@@ -138,10 +185,11 @@
 }
 
 .sort select {
-  padding: 3px 6px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--panel);
+  max-width: 220px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--sub);
 }
 
 .tags {
@@ -184,26 +232,21 @@
 }
 
 .list {
-  margin: 0;
+  margin: -8px 0 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--panel);
 }
 
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px 16px;
-  padding: 14px 16px 14px 20px;
+  gap: 8px 24px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
   /* 几千个词也不卡：看不见的行先不排版 */
   content-visibility: auto;
   contain-intrinsic-size: auto 92px;
-}
-
-.row + .row {
-  border-top: 1px solid var(--line);
 }
 
 .rowMain {
@@ -243,6 +286,8 @@
 
 .quote {
   margin: 0;
+  /* 只占字的宽度：右边的空白算这一行的，点了展开 */
+  align-self: flex-start;
   font-family: var(--font-note);
   font-size: 15px;
   line-height: 1.55;
@@ -279,12 +324,13 @@
 
 .dots {
   display: flex;
-  gap: 4px;
+  gap: 5px;
+  padding-top: 8px;
 }
 
 .dot {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
   padding: 0;
   border: 1px solid var(--faint);
   border-radius: 50%;

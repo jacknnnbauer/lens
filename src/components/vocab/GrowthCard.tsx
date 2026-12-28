@@ -1,16 +1,18 @@
-// 生词本顶部的词汇量卡片：当前数字、本月增长、成长曲线，可以重新测试。
+// 生词本顶部那行数字里的词汇量：没测过是「测一下」，测过点数字展开成长曲线，展开与否记住。
 
 import { useCallback, useEffect, useState } from "react";
 import { tr } from "../../i18n";
 import { localDay, vocabSummary, type VocabSummary } from "../../ipc/vocabTest";
 import { syncVocab } from "../../stores/vocabSync";
 import { Hint } from "../Hint";
+import { readPref, writePref } from "../../routes/reader/prefs";
 import { buildChart, daysBetween, type Chart, type ChartRange } from "./growthChart";
 import { VocabTestOverlay } from "./VocabTest";
 import styles from "./GrowthCard.module.css";
 
 /** 距上次测试满这么多天，轻提示可以重测 */
 const RETEST_DAYS = 90;
+const OPEN_PREF = "lens.wordbook.growthOpen";
 const RANGES: [ChartRange, string][] = [
   [30, "30 天"],
   [90, "90 天"],
@@ -62,6 +64,7 @@ export function GrowthCard({ active }: { active: boolean }) {
   const [data, setData] = useState<VocabSummary | null | undefined>(undefined);
   const [range, setRange] = useState<ChartRange>(30);
   const [testing, setTesting] = useState(false);
+  const [open, setOpen] = useState(() => readPref(OPEN_PREF, false, (v) => typeof v === "boolean"));
 
   const load = useCallback(async () => {
     await syncVocab();
@@ -83,65 +86,79 @@ export function GrowthCard({ active }: { active: boolean }) {
       )}
     </>
   );
-  if (data === undefined) return null;
-
-  if (data === null) {
+  if (!data) {
     return (
-      <section className={styles.card} aria-label={tr("我的词汇量")}>
-        <div className={styles.empty}>
-          <div>
-            <strong>{tr("我的词汇量")}</strong>
-            <p>{tr("三分钟测出你的词汇量，阅读时自动标出生词，之后这里会记录你的成长。")}</p>
-          </div>
-          <button type="button" className={styles.primary} data-hint="vocab-test" onClick={() => setTesting(true)}>
-            {tr("测一下我的词汇量")}
+      <div className={styles.figure}>
+        <span>{tr("词汇量")}</span>
+        {data === null && (
+          <button type="button" className={styles.start} data-hint="vocab-test" title={tr("三分钟测出你的词汇量，阅读时自动标出生词，之后这里会记录你的成长。")} onClick={() => setTesting(true)}>
+            {tr("测一下")}
           </button>
-        </div>
-        <Hint id="vocab-test" anchor="vocab-test" show={active}>
-          {tr("新功能：测出词汇量后，阅读时会按你的水平标生词。")}
-        </Hint>
+        )}
+        {data === null && (
+          <Hint id="vocab-test" anchor="vocab-test" show={active}>
+            {tr("新功能：测出词汇量后，阅读时会按你的水平标生词。")}
+          </Hint>
+        )}
         {test}
-      </section>
+      </div>
     );
   }
 
   const today = localDay();
   const since = daysBetween(data.lastTest.day, today);
   const chart = buildChart(data.days, data.tests, range, today);
+  const toggle = () => {
+    writePref(OPEN_PREF, !open);
+    setOpen(!open);
+  };
   return (
-    <section className={styles.card} aria-label={tr("我的词汇量")}>
-      <div className={styles.head}>
-        <div>
-          <span className={styles.label}>{tr("我的词汇量")}</span>
-          <strong className={styles.value}>{data.current.toLocaleString()}</strong>
-          <span className={styles.meta}>
-            {tr("本月 {n}", { n: `${data.monthGain >= 0 ? "+" : ""}${data.monthGain}` })} · {since === 0 ? tr("今天测试过") : tr("距上次测试 {n} 天", { n: since })}
-          </span>
-        </div>
-        <button type="button" className={styles.ghost} onClick={() => setTesting(true)}>
-          {tr("重新测试")}
-        </button>
-      </div>
-      {since >= RETEST_DAYS && <p className={styles.tip}>{tr("距上次测试已经很久了，可以重测一次校准。")}</p>}
-      <Curve chart={chart} />
-      {data.tests.some((t) => t.mode === "strict") && data.tests.some((t) => t.mode === "loose") && (
-        <p className={styles.legend}>
-          <span>
-            <i className={styles.dot} data-mode="strict" /> {tr("严格测试")}
-          </span>
-          <span>
-            <i className={styles.dot} data-mode="loose" /> {tr("宽松测试")}
-          </span>
-        </p>
-      )}
-      <div role="group" aria-label={tr("时间范围")} className={styles.ranges}>
-        {RANGES.map(([r, name]) => (
-          <button key={String(r)} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>
-            {tr(name)}
+    <>
+      <div className={styles.figure}>
+        <span>{tr("词汇量")}</span>
+        <strong>
+          <button type="button" className={styles.value} aria-expanded={open} title={tr("成长曲线")} onClick={toggle}>
+            {data.current.toLocaleString()}
           </button>
-        ))}
+          {since >= RETEST_DAYS ? (
+            <small>{tr("可以重测了")}</small>
+          ) : (
+            data.monthGain !== 0 && <small>{tr("本月 {n}", { n: `${data.monthGain > 0 ? "+" : ""}${data.monthGain}` })}</small>
+          )}
+        </strong>
+        {test}
       </div>
-      {test}
-    </section>
+      {open && (
+        <section className={styles.card} aria-label={tr("我的词汇量")}>
+          {since >= RETEST_DAYS && <p className={styles.tip}>{tr("距上次测试已经很久了，可以重测一次校准。")}</p>}
+          <Curve chart={chart} />
+          {data.tests.some((t) => t.mode === "strict") && data.tests.some((t) => t.mode === "loose") && (
+            <p className={styles.legend}>
+              <span>
+                <i className={styles.dot} data-mode="strict" /> {tr("严格测试")}
+              </span>
+              <span>
+                <i className={styles.dot} data-mode="loose" /> {tr("宽松测试")}
+              </span>
+            </p>
+          )}
+          <div className={styles.foot}>
+            <div role="group" aria-label={tr("时间范围")} className={styles.ranges}>
+              {RANGES.map(([r, name]) => (
+                <button key={String(r)} type="button" aria-pressed={range === r} onClick={() => setRange(r)}>
+                  {tr(name)}
+                </button>
+              ))}
+            </div>
+            <span className={styles.meta}>
+              {since === 0 ? tr("今天测试过") : tr("距上次测试 {n} 天", { n: since })}
+              <button type="button" className={styles.start} onClick={() => setTesting(true)}>
+                {tr("重新测试")}
+              </button>
+            </span>
+          </div>
+        </section>
+      )}
+    </>
   );
 }

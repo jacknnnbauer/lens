@@ -32,6 +32,7 @@ import { formatInterval, ReviewSession, startOfToday } from "./ReviewSession";
 import { Sentence } from "./Sentence";
 import { AnkiExportDialog } from "./AnkiExportDialog";
 import { KindleDialog } from "./KindleDialog";
+import { ContextMenu, type MenuAt, type MenuItem } from "../../components/ContextMenu";
 import { CardDefinition } from "../../components/CardDefinition";
 import { useDicts } from "../../stores/dicts";
 import { useSettings } from "../../stores/settings";
@@ -109,7 +110,7 @@ function WordDetail({ word, onChanged, onLookup }: { word: Word; onChanged: () =
   };
 
   return (
-    <div className={styles.detail}>
+    <div className={styles.detail} data-detail="">
       <div className={styles.fields}>
         <label>
           <span>{tr("简释")}</span>
@@ -314,6 +315,11 @@ export function WordbookPage({ onLookup, active }: Props) {
   const [reviewing, setReviewing] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [kindle, setKindle] = useState<string[] | null>(null);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
+  const wasOpen = useRef(false);
+  // 导入之后摘录要重新取一遍
+  const [imported, setImported] = useState(0);
+  const toggle = (id: number) => setOpen((o) => (o === id ? null : id));
 
   // 先列这么多，滚到底再接着往下列；换了筛选从头来
   const [limit, setLimit] = useState(PAGE);
@@ -372,6 +378,36 @@ export function WordbookPage({ onLookup, active }: Props) {
     );
   }
 
+  const transferItems: MenuItem[] = [{ key: "kindle", label: tr("从 Kindle 导入…"), run: () => setKindle([]) }];
+  if (view !== "excerpts") {
+    transferItems.push(
+      { key: "pages", label: tr("导出 PDF、HTML…"), rule: true, run: () => useBatch.getState().openDialog("wordbook") },
+      { key: "anki", label: tr("导出到 Anki、CSV…"), run: () => setExportOpen(true) },
+    );
+  } else if (exShown.length > 0) {
+    transferItems.push(
+      { key: "markdown", label: tr("导出 Markdown…"), rule: true, run: () => void exportExcerptsMarkdown(exShown) },
+      { key: "pdf", label: tr("导出 PDF…"), run: () => void exportExcerptsPdf(exShown) },
+    );
+  }
+  const transfer = (
+    <button
+      type="button"
+      className={styles.quiet}
+      aria-haspopup="menu"
+      aria-expanded={menu !== null}
+      // 按下时菜单自己会关；记住它原来开着，松手就不再打开
+      onPointerDown={() => (wasOpen.current = menu !== null)}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        if (!wasOpen.current) setMenu({ x: r.left, y: r.bottom + 6 });
+        wasOpen.current = false;
+      }}
+    >
+      {tr("导入导出")}
+    </button>
+  );
+
   const toReview = counts ? counts.due + counts.new : 0;
 
   return (
@@ -395,12 +431,7 @@ export function WordbookPage({ onLookup, active }: Props) {
               <span className="sr-only">{tr("搜索摘录")}</span>
               <input type="search" placeholder={tr("搜索原文、批注或书名")} value={exSearch} onChange={(e) => setExSearch(e.target.value)} spellCheck={false} />
             </label>
-            <button type="button" className={styles.ghost} disabled={exShown.length === 0} title={tr("按当前筛选导出，可放进 Obsidian 等笔记软件")} onClick={() => void exportExcerptsMarkdown(exShown)}>
-              {tr("导出 Markdown…")}
-            </button>
-            <button type="button" className={styles.ghost} disabled={exShown.length === 0} title={tr("按当前筛选导出，读书笔记排版")} onClick={() => void exportExcerptsPdf(exShown)}>
-              {tr("导出 PDF…")}
-            </button>
+            {transfer}
           </>
         ) : (
           <>
@@ -408,12 +439,7 @@ export function WordbookPage({ onLookup, active }: Props) {
           <span className="sr-only">{tr("搜索生词")}</span>
           <input type="search" placeholder={tr("搜索词或释义")} value={search} onChange={(e) => setSearch(e.target.value)} spellCheck={false} />
         </label>
-        <button type="button" className={styles.ghost} onClick={() => useBatch.getState().openDialog("wordbook")}>
-          {tr("批量导出…")}
-        </button>
-        <button type="button" className={styles.ghost} title={tr("按当前筛选导出：Anki 牌组包（带发音和卡片模板）、Anki 文本或 CSV")} onClick={() => setExportOpen(true)}>
-          {tr("导出到 Anki…")}
-        </button>
+        {transfer}
         <button type="button" className={styles.reviewBtn} disabled={toReview === 0} onClick={() => setReviewing(true)}>
           {tr("开始复习 · {n}", { n: toReview })}
         </button>
@@ -421,21 +447,15 @@ export function WordbookPage({ onLookup, active }: Props) {
         )}
       </header>
       {view === "excerpts" ? (
-        <ExcerptsView active={active} search={exSearch} onItems={setExShown} />
+        <ExcerptsView key={imported} active={active} search={exSearch} onItems={setExShown} />
       ) : (
         <>
-      <GrowthCard active={active} />
-
       {stats && (
         <div className={styles.stats}>
+          <GrowthCard active={active} />
           <div className={styles.stat}>
             <span>{tr("已收藏")}</span>
-            <strong>
-              {stats.total}
-              <button type="button" className={styles.linkBtn} onClick={() => setKindle([])}>
-                {tr("从 Kindle 导入")}
-              </button>
-            </strong>
+            <strong>{stats.total}</strong>
           </div>
           {counts && (
             <div className={styles.stat}>
@@ -454,14 +474,15 @@ export function WordbookPage({ onLookup, active }: Props) {
               <small> {tr("次")}</small>
             </strong>
           </div>
-          <div className={styles.stat}>
-            <span>{tr("查过 3 次以上未收藏")}</span>
+          <div className={styles.stat} title={tr("查过 3 次以上未收藏")}>
+            <span>{tr("常查未收藏")}</span>
             <strong>
-              {stats.frequentUnsaved.length}
-              {stats.frequentUnsaved.length > 0 && (
-                <button type="button" className={styles.linkBtn} aria-expanded={showFrequent} onClick={() => setShowFrequent((s) => !s)}>
-                  {tr(showFrequent ? "收起" : "查看")}
+              {stats.frequentUnsaved.length > 0 ? (
+                <button type="button" className={styles.figure} aria-expanded={showFrequent} aria-label={tr("常查未收藏")} onClick={() => setShowFrequent((s) => !s)}>
+                  {stats.frequentUnsaved.length}
                 </button>
+              ) : (
+                0
               )}
             </strong>
           </div>
@@ -484,7 +505,7 @@ export function WordbookPage({ onLookup, active }: Props) {
       )}
 
       <div className={styles.filters}>
-        <div role="group" aria-label={tr("状态")} className={styles.segmented}>
+        <div role="group" aria-label={tr("状态")} className={styles.picks}>
           {STATUSES.map((s) => (
             <button key={s.name} type="button" aria-pressed={query.status === s.id} onClick={() => setQuery((q) => ({ ...q, status: s.id }))}>
               {tr(s.name)}
@@ -493,7 +514,7 @@ export function WordbookPage({ onLookup, active }: Props) {
         </div>
         {view === "cards" && <CardDictSelect />}
         <label className={styles.sort} data-plain={view === "cards" || undefined}>
-          {tr("排序")}
+          <span className="sr-only">{tr("排序")}</span>
           <select value={query.sort} onChange={(e) => setQuery((q) => ({ ...q, sort: e.target.value as WordQuery["sort"] }))}>
             <option value="added">{tr("最近收藏")}</option>
             <option value="alpha">{tr("字母")}</option>
@@ -535,7 +556,14 @@ export function WordbookPage({ onLookup, active }: Props) {
           {words.map((w) => {
             const ctx = w.contexts[0];
             return (
-              <li key={w.id} className={styles.row}>
+              <li
+                key={w.id}
+                className={styles.row}
+                onClick={(e) => {
+                  if ((e.target as Element).closest("button, a, [data-word-lookup], [data-detail]") || getSelection()?.toString()) return;
+                  toggle(w.id);
+                }}
+              >
                 <div className={styles.rowMain}>
                   <div className={styles.line}>
                     <button type="button" className={styles.wordBtn} style={{ fontWeight: familiarWeight(w.familiarity) }} onClick={() => onLookup(w.lemma)}>
@@ -560,12 +588,8 @@ export function WordbookPage({ onLookup, active }: Props) {
                 </div>
                 <div className={styles.side}>
                   <Familiarity value={w.familiarity} word={w.lemma} onChange={(v) => void setFamiliarity(w, v)} />
-                  <button
-                    type="button"
-                    className={styles.linkBtn}
-                    aria-expanded={open === w.id}
-                    onClick={() => setOpen((o) => (o === w.id ? null : w.id))}
-                  >
+                  {/* 点这一行的空白处就展开；只用键盘时用这个 */}
+                  <button type="button" className="sr-only" aria-expanded={open === w.id} onClick={() => toggle(w.id)}>
                     {tr(open === w.id ? "收起" : "详情")}
                   </button>
                 </div>
@@ -577,8 +601,16 @@ export function WordbookPage({ onLookup, active }: Props) {
       )}
         </>
       )}
-      {words.length >= limit && <More key={limit} onReach={() => setLimit((n) => n + PAGE)} />}
-      <KindleDialog from={kindle} onClose={() => setKindle(null)} onImported={() => void reload()} />
+      {view !== "excerpts" && words.length >= limit && <More key={limit} onReach={() => setLimit((n) => n + PAGE)} />}
+      <KindleDialog
+        from={kindle}
+        onClose={() => setKindle(null)}
+        onImported={() => {
+          setImported((n) => n + 1);
+          void reload();
+        }}
+      />
+      {menu && <ContextMenu at={menu} label={tr("导入导出")} items={transferItems} onClose={() => setMenu(null)} />}
       <AnkiExportDialog open={exportOpen} onClose={() => setExportOpen(false)} query={{ status: query.status, tag: query.tag, search }} />
     </div>
   );
